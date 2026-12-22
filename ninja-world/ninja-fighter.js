@@ -169,11 +169,11 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   const hands = ['LeftFingers1', 'RightFingers1'].map(n => model.getObjectByName(n)), a = new THREE.Vector3(), b = new THREE.Vector3();
 
   // ---------- moves. Timing, travel and trail data are stored inside the GLB.
-  let info = moves ? moves.moves : {}; if (!moves) model.traverse(o => { if (o.userData.moves) info = JSON.parse(o.userData.moves); });
+  let info = moves ? { ...(moves.bareMoves || moves.moves) } : {}; if (!moves) model.traverse(o => { if (o.userData.moves) info = JSON.parse(o.userData.moves); });
   model.updateWorldMatrix(true, true);
   const bindWorld = Object.fromEntries(skins[0].skeleton.bones.map(b => [b.name, b.matrixWorld.clone()])), modelBind = model.matrixWorld.clone();
   const mixer = new THREE.AnimationMixer(model), actions = {};
-  const animations = moves ? moves.animations : gltf.animations;
+  const animations = moves ? moves.animations : gltf.animations, bare = {};
   for (const c of animations) {
     c.tracks = c.tracks.filter(t => !/^(Scarf|Sash)/.test(t.name) && !t.name.endsWith('.scale'));        // cloth is simulated live instead
     const act = actions[c.name] = mixer.clipAction(c); info[c.name] ||= { loop: true };
@@ -235,11 +235,12 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     // world offset back into the hair's own space
     v1.copy(lag).sub(headPos).clampLength(0, 0.11); head.getWorldQuaternion(q1); sway.value.copy(v1.applyQuaternion(q1.invert()).applyQuaternion(bindQ)).multiplyScalar(0.9);
     const m = info[current], t = actions[current].time, on = !!m.trail && t >= m.trail[0] && t <= m.trail[1];
+    if (m.edge && api.arms) api.arms.edge(m.edge, pi, po);
     if (m.limb) { limbs[m.limb][0].getWorldPosition(pi); limbs[m.limb][1].getWorldPosition(po); pi.lerp(po, m.limb.endsWith('Hand') ? 0.55 : 0.30); }
-    trail.mesh.material.uniforms.gain.value = 0.75 + 0.25 * power; trail.update(dt, on, pi, po);
+    trail.mesh.material.uniforms.gain.value = 0.75 + 0.25 * power; trail.update(dt, on && !m.edge, pi, po); api.arms?.update(dt, m, t);
   }
 
-  let current = null, time = 0, power = 0, target = 0, travelled = 0, slid = 0, queued = 0, hitDone = false;
+  let current = null, time = 0, power = 0, target = 0, travelled = 0, slid = 0, queued = 0, hitDone = 0;
   const rootAt = (r, t) => { if (!r) return 0; const x = Math.min(t * 60, r.length - 1), i = Math.floor(x); return r[i] + ((r[i + 1] ?? r[i]) - r[i]) * (x - i); };
   const nextInChain = () => { const i = CHAIN.indexOf(current); return i < 0 || i === CHAIN.length - 1 ? CHAIN[0] : CHAIN[i + 1]; };
   const api = {
@@ -257,8 +258,17 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     special() { if (seq) land(); queued = 0; start(form ? 'Sig' + form.element : 'Blast'); return current; },
     get free() { const m = info[current]; return !seq && !m.hold && (!!m.loop || (m.cancel !== undefined && actions[current].time >= m.cancel)); },
     get length() { return actions[current].getClip().duration; },
-    show(on) { model.visible = fx.root.visible = trail.mesh.visible = on; },
+    show(on) { model.visible = fx.root.visible = trail.mesh.visible = on; api.arms?.show(on); },
     bone(name, out) { return model.getObjectByName(name).getWorldPosition(out); },
+    // Weapons (ninja-arms.js): `clips` replace moves of the same name until arm(null). `joints` are the bones that hold the weapon.
+    arm(clips) {
+      if (seq) land(); const name = current; for (const k in actions) actions[k].stop();
+      for (const k in bare) { if (bare[k]) { actions[k] = bare[k].action; info[k] = bare[k].info; } else { delete actions[k]; delete info[k]; } delete bare[k]; }
+      for (const k in clips) { bare[k] = actions[k] ? { action: actions[k], info: info[k] } : null; const act = actions[k] = mixer.clipAction(clips[k].clip); info[k] = clips[k].info; if (info[k].loop) act.setLoop(THREE.LoopRepeat); else { act.setLoop(THREE.LoopOnce); act.clampWhenFinished = true; } }
+      queued = 0; start(actions[name] && info[name].loop ? name : 'Idle');
+    },
+    joint(node) { J.push({ b: node, raw: node.quaternion.clone(), seen: node.quaternion.clone(), was: node.quaternion.clone(), x: new THREE.Vector3(), v: new THREE.Vector3() }); },
+    get bareMoves() { return { ...info, ...Object.fromEntries(Object.entries(bare).filter(([, v]) => v).map(([k, v]) => [k, v.info])) }; },
     combo() { if (seq) land(); if (CHAIN.includes(current)) queued = CHAIN.length - 1 - CHAIN.indexOf(current); else { start(CHAIN[0]); queued = CHAIN.length - 1; } },
 // Plays the form's own transformation, then holds the form until powerDown() or the next transform().
     // Pass instant = true to appear in the form with no animation.
@@ -282,7 +292,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
       if (api.travel && m.root) object.translateZ((at - travelled) * object.scale.z);
       if (api.travel && m.side) object.translateX((sx - slid) * object.scale.x);
       travelled = at; slid = sx; secondary(dt);
-      if (m.hit !== undefined && !hitDone && actions[current].time >= m.hit) { hitDone = true; if (api.onHit) api.onHit({ move: current, position: (m.limb ? po : object.getWorldPosition(v2)).clone() }); }
+      for (const H = m.hits || (m.hit === undefined ? [] : [m.hit]), was = current; was === current && hitDone < H.length && actions[current].time >= H[hitDone];) { hitDone++; api.beat = hitDone; api.beats = H.length; if (api.onHit) api.onHit({ move: current, position: (m.limb || m.edge ? po : object.getWorldPosition(v2)).clone() }); }
       power += (target - power) * (1 - Math.exp(-dt * 5));
       const flick = power * (0.94 + 0.06 * Math.sin(time * 23));
       // body colours, hair shape and light follow the form
@@ -345,7 +355,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   function land() { if (!seq) return; if (seq.i < 2) wear(); fx.stage(3); seq = null; if (api.onStage) api.onStage('done', form); }        // cut a transformation short
   function start(name) {
     const first = current === null; for (const k in actions) if (k !== name) actions[k].stop();
-    actions[name].reset().setEffectiveWeight(1).play(); current = name; travelled = slid = 0; hitDone = false;
+    actions[name].reset().setEffectiveWeight(1).play(); current = name; travelled = slid = 0; hitDone = 0;
     settle = info[name].phase ? (info[name].phase === 'Burst' ? 20 : 12) : info[name].loop ? 9 : 22;                       // ease into stances, react fast to attacks
     if (!first) blend = 'start';
   }

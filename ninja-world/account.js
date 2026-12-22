@@ -26,6 +26,7 @@ export function merge(theirs, mine) {
   if (empty(theirs)) return mine; if (empty(mine)) return theirs;
   const both = (a, b) => [...new Set([...(a || []), ...(b || [])])], a = theirs.game, b = mine.game, power = a.power || b.power || null, same = !a.power || !b.power || a.power === b.power;
   const out = { game: { ...a, ...b, power, xp: same ? Math.max(+a.xp || 0, +b.xp || 0) : a.xp, level: b.power === power ? b.level : a.level, beaten: both(a.beaten, b.beaten), fresh: false } };
+  if (a.owned || b.owned) Object.assign(out.game, { owned: both(a.owned, b.owned), earned: Math.max(+a.earned || 0, +b.earned || 0) });
   const world = theirs.world || mine.world, outfit = (mine.outfit?.at || 0) > (theirs.outfit?.at || 0) ? mine.outfit : theirs.outfit || mine.outfit;
   if (world) out.world = { ...world, ...mine.world, found: both(theirs.world?.found, mine.world?.found), scrolls: both(theirs.world?.scrolls, mine.world?.scrolls) }; if (outfit) out.outfit = outfit; return out;
 }

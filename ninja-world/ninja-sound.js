@@ -2,7 +2,7 @@
 //   const sound = new Sound();  sound.unlock();            // call unlock() from a tap or key press; browsers require it
 //   sound.play('hit');  sound.special('Frost', 'cast');  sound.special('Frost', 'land');
 //   sound.charge(true); sound.charge(false);  sound.muted = true;
-const LOUD = { swing: 5, bigswing: 4, hit: 2.8, heavy: 1.6, guard: 3.2, dodge: 4, dash: 2.6, vanish: 3.4, appear: 3.6, shot: 2.6, thud: 1.8, down: 2, empty: 3 };
+const LOUD = { swing: 5, bigswing: 4, hit: 2.8, heavy: 1.6, guard: 3.2, dodge: 4, dash: 2.6, vanish: 3.4, appear: 3.6, shot: 2.6, thud: 1.8, down: 2, empty: 3, slash: 4, cut: 2.6, clang: 2.2, kiswing: 3, chain: 3, throw: 4, eat: 3, draw: 2.6 };
 export class Sound {
   constructor(ctx = null) { this.ctx = ctx; this.muted = false; this.last = {}; this.boost = 1; if (ctx) this.build(); }
   unlock() { if (!this.ctx) { const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) return; this.ctx = new C(); this.build(); } if (this.ctx.state !== 'running') this.ctx.resume?.()?.catch?.(() => {}); }
@@ -38,6 +38,14 @@ export class Sound {
       case 'hit': this.tone(t, 0.20, 0.75, 190 * r, 55); this.noise(t, 0.14, 0.6, 2600 * r, 700, { q: 0.7 }); this.noise(t, 0.025, 0.5, 5200, 3000, { q: 0.6 }); break;
       case 'heavy': this.tone(t, 0.50, 1.0, 150 * r, 34, { big: true }); this.noise(t, 0.28, 0.8, 1900 * r, 260, { q: 0.6, big: true }); this.noise(t, 0.03, 0.7, 6000, 2500, { q: 0.5 }); break;
       case 'guard': this.tone(t, 0.16, 0.30, 620 * r, 480, { type: 'triangle' }); this.tone(t, 0.12, 0.2, 1370 * r, 1100, { type: 'triangle' }); this.noise(t, 0.06, 0.4, 1500, 600); break;
+      case 'slash': this.noise(t, 0.16, 0.34, 1800 * r, 6200 * r, { q: 1.8, attack: 0.03 }); this.tone(t + 0.02, 0.18, 0.05, 2900 * r, 3500 * r, { type: 'triangle' }); break;
+      case 'cut': this.noise(t, 0.10, 0.75, 6800 * r, 1700, { q: 0.8 }); this.tone(t, 0.14, 0.5, 240 * r, 70); this.tone(t, 0.20, 0.09, 3300 * r, 2500, { type: 'triangle' }); break;
+      case 'clang': for (const [f, v] of [[1240, 0.26], [1873, 0.20], [2710, 0.16], [4120, 0.10]]) this.tone(t, 0.55, v, f * r, f * r * 0.992, { type: 'triangle', attack: 0.001, big: true }); this.noise(t, 0.05, 0.7, 6500, 3200, { q: 0.6 }); break;
+      case 'kiswing': this.tone(t, 0.26, 0.24, 150 * r, 330 * r, { type: 'sawtooth', attack: 0.04, wobble: 24, rate: 46 }); this.noise(t, 0.20, 0.2, 900, 3600, { q: 2, attack: 0.05 }); break;
+      case 'chain': for (let i = 0; i < 6; i++) this.tone(t + i * 0.028, 0.05, 0.12, (2100 + Math.random() * 1600), 2000, { type: 'square' }); this.noise(t, 0.2, 0.2, 2500, 5200, { q: 2, attack: 0.03 }); break;
+      case 'throw': this.noise(t, 0.16, 0.34, 1400, 4800, { q: 2.4, attack: 0.02 }); break;
+      case 'eat': [0, 0.12].forEach(d => this.noise(t + d, 0.06, 0.5, 1500, 700, { q: 1 })); [523, 659, 880].forEach((f, i) => this.tone(t + 0.22 + i * 0.07, 0.35, 0.16, f, f, { type: 'triangle', big: true })); break;
+      case 'draw': this.noise(t, 0.20, 0.3, 2400, 7000, { q: 3, attack: 0.08 }); this.tone(t + 0.14, 0.6, 0.12, 2350, 2330, { type: 'triangle', attack: 0.002, big: true }); this.tone(t + 0.14, 0.5, 0.08, 3540, 3500, { type: 'triangle', big: true }); break;
       case 'dodge': this.noise(t, 0.20, 0.32, 500, 1900, { q: 0.9, attack: 0.05 }); break;
       case 'dash': this.noise(t, 0.36, 0.5, 300, 2400, { q: 0.8, attack: 0.06 }); this.tone(t, 0.25, 0.2, 90, 220); break;
       case 'vanish': this.tone(t, 0.16, 0.30, 420, 2900, { type: 'triangle' }); this.noise(t, 0.12, 0.35, 5200, 1200, { q: 1.6 }); break;

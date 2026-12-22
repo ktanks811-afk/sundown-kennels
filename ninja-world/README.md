@@ -13,6 +13,9 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `duel.js`, `rivals.js` the fights and the 15 rivals (add rivals only at the end: saves count by position)
 - `first.js` the first start: name, clothes, and the free scroll with its odds
 - `train.js` levels: what training is worth and what each level costs; `hall.js` the training dojo and its dummies
+- `armory.js` coins, prices, what the player owns and holds; `shop.js` the shop building, `market.js` the shop screen. Coins are saved as everything ever earned, and what is owned is taken off
+- `gps.js` the guide to a place picked on the map: straight there in the air, over land on foot
+- `ninja-weapons.js` weapon and item models and numbers; `ninja-poses.js` and `ninja-arms.js` how they are held and swung; `ninja-armfx.js` cuts, throws and weapon specials; `ninja-tricks.js` afterimages, clones and flash steps. A weapon's moves replace the bare-hand moves of the same name, so the fight rules stay the same
 - `motion.js` scene wipes, speed lines and pops; the slants and entrances are at the end of the styles in `index.html`; the living home screen is in `dojo.js` and `stage.js`
 - `pad.js` game controllers: which button does what, and moving through menus
 - `account.js` sign up, log in and the save that follows a player between phones; its database side is `server/accounts.sql`. Switched off (`ON`) until that file is in the database
@@ -22,5 +25,6 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 
     python3 -m http.server 8000                 # then open http://localhost:8000
     TOUCH=1 node tests/run.cjs tests/b.cjs 740 360   # controls and layout on a phone (needs Playwright)
+    TOUCH=1 node tests/run.cjs tests/shop.cjs 844 390   # weapons, shop, map signs and GPS
     psql -v ON_ERROR_STOP=1 -f tests/accounts.sql    # accounts, on an empty local database; then PART=1, 2 and 3 of tests/account.cjs
     node tests/app.cjs <a copy of this folder>       # offline play and updating

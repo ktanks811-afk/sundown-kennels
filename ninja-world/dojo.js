@@ -5,6 +5,7 @@ import { SIGNATURES } from './ninja-specials.js';
 import { creator } from './ninja-creator.js';
 import { open, shut } from './duel.js';
 import { WORTH } from './train.js';
+import { PURSE } from './armory.js';
 const $ = id => document.getElementById(id);
 
 export function makeDojo(G) {
@@ -38,7 +39,7 @@ export function makeDojo(G) {
   const train = dt => {
     if (power > 0) { power -= dt; if (hero.current !== 'PowerUp') power = 0; else { if ((spark -= dt) < 0) { spark = 0.09; fx.charge(hero.object.position.clone(), G.glow[0]); } if (power <= 0) { hero.play('Idle'); fx.ring(hero.object.position.clone().setY(0.05), G.glow[0], { size: 2.6, life: 0.6 }); fx.spray(hero.object.position.clone().setY(1), G.glow, { n: 22, speed: 5 }); pushTo = 0; } } return; }
     if (!alone() || hero.transforming || hero.current !== 'Idle') { rest = 0; return; } if (auto) auto = false; if ((rest += dt) < 3.6) return; rest = 0; auto = true; hero.rest = 'Idle';
-    const n = turnNo++ % 4; if (n === 0) hero.combo(); else if (n === 1) { hero.play('PowerUp'); power = 1.7; } else hero.play(n === 2 ? 'Backflip' : 'Kick');
+    const n = turnNo++ % (G.armory.armed ? 5 : 4); if (n === 4) return hero.play('Flourish'); if (n === 0) hero.combo(); else if (n === 1) { hero.play('PowerUp'); power = 1.7; } else hero.play(n === 2 ? 'Backflip' : 'Kick');
   };
 
   // ---------- moves
@@ -62,7 +63,7 @@ export function makeDojo(G) {
   $('pick').onclick = () => G.pickForm(); $('close').onclick = () => shut($('all'));
 
   // ---------- creator
-  G.maker = creator({ game: G.game, renderer, hero, sound, onBusy: G.busy, onWear: () => { const p = hero.object.position; fx.ring(p.clone().setY(0.05), G.glow[0], { size: 1.7, life: 0.4 }); fx.spray(p.clone().setY(1.1), G.glow, { n: 14, speed: 3.4, shape: 'dot' }); shake = calm ? 0 : 0.35; }, onOpen: () => { if (hero.form) hero.powerDown(); show(G.level); place(); focusT = 1; }, onClose: home });
+  G.maker = creator({ game: G.game, renderer, hero, sound, onBusy: G.busy, onWear: () => { const p = hero.object.position; fx.ring(p.clone().setY(0.05), G.glow[0], { size: 1.7, life: 0.4 }); fx.spray(p.clone().setY(1.1), G.glow, { n: 14, speed: 3.4, shape: 'dot' }); shake = calm ? 0 : 0.35; }, onOpen: () => { G.armory.hold('fists'); if (hero.form) hero.powerDown(); show(G.level); place(); focusT = 1; }, onClose: () => { G.armory.holdOwn(); home(); } });
   $('make').onclick = () => { $('make').disabled = true; G.maker.show().catch(e => { console.error(e); G.busy('The clothes did not load. Check your connection and try again.', 4); }).finally(() => { $('make').disabled = false; }); };
 
   // ---------- what happens on screen when a move lands or a form changes
@@ -73,8 +74,8 @@ export function makeDojo(G) {
   G.castSpecial = (who, onHit) => { const el = who.form?.element || 'Ember', from = new THREE.Vector3(), dir = new THREE.Vector3(0, 0, 1).applyQuaternion(who.object.quaternion).setY(0).normalize(); palms(from); const floor = who.object.position.clone().addScaledVector(dir, 3.6); sound.special(el, 'cast'); fx.special(el, { from, to: floor.clone().setY(floor.y + 1.2), floor, colors: glowOf(), hit: (k, last) => { if (last || k > 0.35) { sound.special(el, 'land'); onHit?.(last); } } }); return el; };
   const showHit = ({ move, position }) => {
     if (move === 'Shot') return; if (move === 'Blast') { sound.special('None', 'cast'); return; }
-    if (ninja.moves[move].special) { const el = G.castSpecial(ninja, last => { shake = calm ? 0 : last ? 1 : 0.5; }); title(SIGNATURES[el], '', 1.7); return; }
-    if (!auto) sound.play(/Kick|house/.test(move) ? 'bigswing' : 'swing'); const f = flashes[nf++ % 3]; f.position.copy(position); f.userData = { t: 0, r: nf * 0.7 };
+    if (move === 'Art') return; if (ninja.moves[move].special) { const el = G.castSpecial(ninja, last => { shake = calm ? 0 : last ? 1 : 0.5; }); title(SIGNATURES[el], '', 1.7); return; }
+    if (!auto) G.armory.whoosh(/Kick|house/.test(move)); if (G.armory.armed) return; const f = flashes[nf++ % 3]; f.position.copy(position); f.userData = { t: 0, r: nf * 0.7 };
   };
   G.flash = showHit;
   // the camera leans in while power gathers, kicks back at the burst, and the sky takes on the form's colour
@@ -88,7 +89,7 @@ export function makeDojo(G) {
 
   const follow = new THREE.Vector3(), move = new THREE.Vector3(), f1 = new THREE.Vector3();
   const reset = () => { hero.show(true); G.rival?.show(false); hero.object.position.set(0, 0, 0); hero.object.rotation.set(0, 0, 0); hero.travel = true; hero.speed = 1; hero.rest = 'Idle'; hero.play('Idle'); follow.set(0, 0, 0); push = pushTo = shake = 0; hook(); };
-  $('fight').onclick = () => { if (!G.power) return $('gift').click(); G.duel.offer({ title: 'Fight the rival', text: '', worth: WORTH.practice, onStart: () => { card.classList.remove('on'); }, onLeave: () => { reset(); arrive(); show(G.level); } }); place(); };
+  $('fight').onclick = () => { if (!G.power) return $('gift').click(); G.duel.offer({ title: 'Fight the rival', text: '', worth: WORTH.practice, purse: PURSE.practice, onStart: () => { card.classList.remove('on'); }, onLeave: () => { reset(); arrive(); show(G.level); } }); place(); };
   show(G.level);
   return {
     place, home, show, go, get ninja() { return ninja; }, controls, special,
