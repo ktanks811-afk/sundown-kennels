@@ -13,6 +13,6 @@ const cdp=await c.newCDPSession(p);console.log('install errors',JSON.stringify((
 let n=0;for(let i=0;i<60&&(n=await stored())<41;i++)await p.waitForTimeout(500);console.log('stored',n);
 down=true;await p.reload();await up();await p.click('#enter');await p.waitForTimeout(700);await step(30);console.log('offline mode world',await p.evaluate(()=>document.body.className));await p.evaluate(()=>document.fonts.ready);await p.screenshot({path:'out/app3.png'});
 await p.evaluate(()=>__g.setMode(__g.dojo));await p.click('#make');await p.waitForFunction(()=>document.body.classList.contains('making'),null,{timeout:60000});console.log('offline creator ok');
-down=false;hits=[];fs.appendFileSync(path.join(SITE,'saves.js'),'\nself.__updated = 1;\n');execSync('node '+path.join(SITE,'tools/stamp.mjs'));
+down=false;hits=[];fs.appendFileSync(path.join(SITE,'saves.js'),'\nself.__updated = 1;\n');execSync('git init -q',{cwd:SITE});execSync('node '+path.join(SITE,'tools/stamp.mjs'));
 await p.reload();await up();await p.waitForTimeout(3000);const seen=()=>p.evaluate(()=>!!self.__updated);console.log('first start after update, new code:',await seen());await p.reload();await p.waitForTimeout(1500);await up();console.log('second start, new code:',await seen(),'fetched',[...new Set(hits)].join(' '),'stored',await stored());
 await b.close();srv.close()})().catch(e=>{console.log('FAIL',e.message.slice(0,600));process.exit(1)});
