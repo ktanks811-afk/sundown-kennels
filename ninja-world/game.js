@@ -38,7 +38,7 @@ const start = async saved => { try {
   const saveAll = () => { G.save(); explore?.save(); }; addEventListener('pagehide', saveAll); document.addEventListener('visibilitychange', () => { if (document.hidden) { sound.sleep(); G.duel?.drop(); saveAll(); } else if (sound.ctx) sound.unlock(); });
   const mutes = document.querySelectorAll('.mute'), showMute = () => mutes.forEach(b => { b.textContent = sound.muted ? 'Sound off' : 'Sound on'; }); showMute(); mutes.forEach(b => { b.onclick = () => { sound.muted = !sound.muted; if (sound.muted) sound.charge(false); showMute(); G.save(); }; });
   addEventListener('contextmenu', e => { if (!e.target.closest('input,textarea')) e.preventDefault(); }); document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('touchmove', e => { if (!e.target.closest('#scroll,#maker,nav,dialog,.rack')) e.preventDefault(); }, { passive: false });
-  const closeTop = () => { const d = ['asked', 'net', 'skills', 'poses', 'all', 'bring', 'getapp', 'account'].map($).find(d => d.open); if (d) shut(d); return !!d; };
+  const closeTop = () => { const d = ['asked', 'trader', 'net', 'skills', 'poses', 'all', 'bring', 'getapp', 'account'].map($).find(d => d.open); if (d) shut(d); return !!d; };
   addEventListener('keydown', e => { if (e.key === 'Escape' && !closeTop()) { if ($('menu').open) G.duel.back(); else explore?.market.close(); } }); $('shade').onclick = closeTop;
   const fit = () => { measure(); renderer.setSize(view.w, view.h, false); if (mode === dojo) dojo.place(); explore?.size(); };
   // An iPhone can report the old size for a moment after it is turned or the app opens.

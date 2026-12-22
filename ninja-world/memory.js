@@ -57,7 +57,7 @@ export class Mind {
     // he also learns while fighting: a move used far more than usual is read before the fight is over
     if (!(k in this.trust) && this.count[k] / HABITS[k].usual > [1.9, 1.3, 0.95][D] && read(this.count)[0] === k) { this.trust[k] = 0.85; if (!r.dead) { this.glint(); g.emit('learn', r, k); } return; }
     if (this.plan || this.cool > 0 || !this.knows(k) || !this.able(k)) return;
-    if (R() > Math.min(0.85, [0.34, 0.5, 0.64][D] + 0.05 * this.meets) * this.trust[k] * (this.dull ? 0.5 : 1)) { this.cool = 0.8; return; }
+    if (R() > Math.min(0.75, [0.32, 0.38, 0.5][D] + 0.03 * this.meets) * this.trust[k] * (this.dull ? 0.5 : 1)) { this.cool = 0.8; return; }
     this.plan = { k, t: 0, i: 0 }; this.hp = this.h.hp;
   }
   able(k) { const r = this.r, d = r.pos.distanceTo(this.h.pos); if (r.dead || r.away || r.down || r.n.transforming || r.dazed > 0 || casts(r.n.current) || /^(Hurt|Stagger|T_)/.test(r.n.current)) return false; return k === 'attack' ? d < 2.7 : k === 'heavy' ? d < 3.6 : k === 'guard' ? d < 3.6 : k === 'charge' ? d > 1.6 : k === 'shot' ? d > 1.9 : true; }
