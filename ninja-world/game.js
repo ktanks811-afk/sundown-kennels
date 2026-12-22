@@ -4,7 +4,7 @@ import { prepare, ready, installButton } from './app.js';
 import { arrive, makeAccount } from './account.js';
 const $ = id => document.getElementById(id), KEY = 'ninja-game-v1';
 const start = async saved => { try {
-  await prepare(); await arrive();
+  await prepare(); arrive();
   const game = $('game'), touch = matchMedia('(pointer:coarse)').matches, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   // This is a landscape game. On a phone held upright, everything is drawn a quarter turn round, so it always fills the screen sideways.
   // view.left and view.right are the strips beside the camera cutout: the picture covers them, the buttons stay out.
@@ -55,17 +55,13 @@ const start = async saved => { try {
   $('dobring').onclick = async () => {
     const say = t => { $('brought').textContent = t; }; let d; try { d = unpack($('code').value); } catch { return say('That is not a ninja code. Copy it again from the old page and paste all of it.'); }
     if (d.world && !explore) return say('The world is still loading. Try again in a moment.'); const done = []; $('dobring').disabled = true;
-    try { if (d.outfit) { say('Getting the clothes ready'); await G.maker.adopt({ ...d.outfit, at: Date.now() }); done.push(`your ninja, ${G.maker.name}`); } if (d.world) { explore.adopt(d.world); done.push(`${d.world.found.length} places and ${d.world.scrolls.length} scrolls`); } if (d.game) { if (Array.isArray(d.game.beaten)) for (const i of d.game.beaten) if (explore?.rings.some(r => r.i === i)) G.beaten.add(i); if (SIGNATURES[d.game.power] && !G.power) { G.power = d.game.power; G.xp = 0; } if (d.game.power === G.power) G.xp = Math.max(G.xp, Math.round(+d.game.xp) || 0); G.armory.join(d.game); dojo.show(Math.round(+d.game.level) || 1); } G.fresh = false; if (first.on) first.finish(); first.refresh(); G.save(); explore?.refresh(); say(done.length ? `Brought in ${done.join(', and ')}.` : 'Brought in.'); }
+    try { if (d.outfit) { say('Getting the clothes ready'); await G.maker.adopt(d.outfit); done.push(`your ninja, ${G.maker.name}`); } if (d.world) { explore.adopt(d.world); done.push(`${d.world.found.length} places and ${d.world.scrolls.length} scrolls`); } if (d.game) { if (Array.isArray(d.game.beaten)) for (const i of d.game.beaten) if (explore?.rings.some(r => r.i === i)) G.beaten.add(i); if (SIGNATURES[d.game.power] && !G.power) { G.power = d.game.power; G.xp = 0; } if (d.game.power === G.power) G.xp = Math.max(G.xp, Math.round(+d.game.xp) || 0); G.armory.join(d.game); dojo.show(Math.round(+d.game.level) || 1); } G.fresh = false; if (first.on) first.finish(); first.refresh(); G.save(); explore?.refresh(); say(done.length ? `Brought in ${done.join(', and ')}.` : 'Brought in.'); }
     catch (e) { console.error(e); say('That code could not be used. Copy it again from the old page.'); } $('dobring').disabled = false;
   };
   const everything = () => { let world = null; try { world = explore ? explore.state() : JSON.parse(localStorage.getItem('ninja-world-v1')); } catch {} return { ...(G.maker.outfit ? { outfit: G.maker.outfit } : {}), ...(world ? { world } : {}), game: G.keep() }; };
   const copy = async () => { const t = pack(everything()); $('code').value = t; try { await navigator.clipboard.writeText(t); $('brought').textContent = 'Copied. Paste it here on another phone or computer to carry on there.'; } catch { $('code').select(); $('brought').textContent = 'This is your code. Copy it from the box.'; } }; $('copy').onclick = copy;
 
-  // ---------- the player's account: what another phone earned meanwhile comes into the game that is running
-  const account = makeAccount(G, { bundle: everything, started: () => !!explore, async apply(d) {
-    for (const i of d.game.beaten) if (explore.rings.some(r => r.i === i)) G.beaten.add(i); if (SIGNATURES[d.game.power]) G.power = d.game.power; G.xp = Math.max(0, Math.round(+d.game.xp) || 0); G.fresh = false; G.armory.join(d.game);
-    if (d.world) explore.adopt({ ...explore.state(), found: d.world.found, scrolls: d.world.scrolls }); if (d.outfit && d.outfit.at !== G.maker.outfit?.at) await G.maker.adopt(d.outfit); if (first.on) first.finish(); first.refresh(); dojo.show(d.game.level); G.save(); explore.refresh();
-  } });
+  makeAccount(G, everything);
 
   // ---------- every frame
   let last = performance.now(); const pad = makePad(G, { dojo, first, world: () => explore }), step = dt => { pad.step(dt); mode.step(dt); }, draw = () => mode.draw();
@@ -75,7 +71,7 @@ const start = async saved => { try {
   self.claude?.hot?.snapshot?.(() => ({ game: G.keep(), world: explore ? explore.state() : saved?.world }));
   const rivalIn = loadNinja('rival.glb', { moves: G.hero, ...RIVAL }).then(async r => { r.show(false); stage.scene.add(r.object); G.rival = r; G.armory.rivalReady(r); G.duel = makeDuel(G); dojo.rivalReady(); });
   rivalIn.catch(e => { console.error(e); $('fight').textContent = 'Rival did not load'; });
-  try { const x = await makeExplore(G, saved?.world); await rivalIn.catch(() => {}); if (!window.__manual) await renderer.compileAsync(x.scene, x.camera).catch(() => {}); explore = G.explore = x; $('enter').textContent = 'Enter the world'; $('enter').disabled = $('drills').disabled = $('toshop').disabled = false; account.start(); } catch (e) { console.error(e); $('enter').textContent = 'World did not load'; }
+  try { const x = await makeExplore(G, saved?.world); await rivalIn.catch(() => {}); if (!window.__manual) await renderer.compileAsync(x.scene, x.camera).catch(() => {}); explore = G.explore = x; $('enter').textContent = 'Enter the world'; $('enter').disabled = $('drills').disabled = $('toshop').disabled = false; } catch (e) { console.error(e); $('enter').textContent = 'World did not load'; }
   ready();
 } catch (e) { console.error(e); if (/fetch|import|network/i.test(e?.message)) return self.retryLoad(); $('load').hidden = false; $('lmsg').textContent = 'The game could not start here. Try reloading, or open it in another browser.'; } };
 const hot = self.claude?.hot; hot?.ready ? hot.ready(start) : start(hot?.data);

@@ -24,7 +24,7 @@ export function creator({ game, renderer, hero, onOpen, onClose, onBusy, onWear,
   const ready = () => loading ||= loadWardrobe('wardrobe.glb', { onProgress: e => onBusy?.(`Loading the clothes, ${(e.loaded / 1048576).toFixed(1)} MB`) }).then(w => { W = w; onBusy?.(''); return w; }).catch(e => { loading = null; onBusy?.(''); throw e; });
   const wear = () => { hero.dress(W.build(o)); title.textContent = o.name || 'Ninja'; };
   // every change goes through here, so it can be undone
-  const change = (fn, redraw = true) => { past.push(JSON.stringify(o)); if (past.length > 60) past.shift(); fn(); o.at = Date.now(); wear(); onWear?.(); save(); if (redraw) paint(); bar.children[1].disabled = false; };
+  const change = (fn, redraw = true) => { past.push(JSON.stringify(o)); if (past.length > 60) past.shift(); fn(); wear(); onWear?.(); save(); if (redraw) paint(); bar.children[1].disabled = false; };
 
   // ---------- little pictures of each piece, drawn a few per frame
   const S = 152, rt = new THREE.WebGLRenderTarget(S, S, { samples: 4 }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, .05, 20), px = new Uint8Array(S * S * 4), lut = Uint8Array.from({ length: 256 }, (_, i) => { const x = i / 255; return Math.round(255 * (x <= .0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - .055)); }), shots = new Map();
@@ -77,7 +77,7 @@ export function creator({ game, renderer, hero, onOpen, onClose, onBusy, onWear,
   }
   let tries = 0; bar.append(
     el('button', { textContent: 'Random', onclick: () => change(() => { o = randomOutfit(W, { name: o.name }); }) }),
-    el('button', { textContent: 'Undo', disabled: true, onclick: () => { if (!past.length) return; o = JSON.parse(past.pop()); if (o) o.at = Date.now(); wear(); save(); paint(); bar.children[1].disabled = !past.length; } }),
+    el('button', { textContent: 'Undo', disabled: true, onclick: () => { if (!past.length) return; o = JSON.parse(past.pop()); wear(); save(); paint(); bar.children[1].disabled = !past.length; } }),
     el('button', { textContent: 'Moves', onclick: () => { const m = ['Combo', 'Kick', 'Backflip', 'Run', 'Special'][tries++ % 5]; hero.rest = 'Idle'; m === 'Combo' ? hero.combo() : m === 'Special' ? hero.special() : hero.play(m); if (m === 'Run') setTimeout(() => { if (hero.current === 'Run') hero.play('Idle'); }, 2500); } }),
     el('button', { textContent: 'Done', className: 'go', onclick: () => close() }));
   let isOpen = false, after = null; const close = () => { if (!isOpen) return; isOpen = false; job++; document.body.classList.remove('making'); hero.travel = true; hero.rest = 'Idle'; hero.play('Idle'); save(); onClose?.(); const f = after; after = null; f?.(); };
