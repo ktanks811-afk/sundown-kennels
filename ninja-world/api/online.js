@@ -4,11 +4,23 @@
 // Every message is one JSON object with its kind in `t`. The other side of the talk is online.js in the game.
 import http from 'node:http';
 import { WebSocketServer } from 'ws';
+import { getCache } from '@vercel/functions';
 
 const NAMES = ['Emberleaf', 'Stormwatch', 'Moonveil', 'Dragon Peak', 'Tidal Harbor', 'Ashen Crater'], CAP = 12;
 const GRACE = 9000, SILENT = 12000, ASK = 20000, SETUP = 25000, ROUND = 150000;      // milliseconds: a lost line, a frozen phone, an unanswered challenge, getting dressed, the longest duel
 const rooms = NAMES.map(name => ({ name, players: new Map() })), people = new Map(), inst = Math.random().toString(36).slice(2, 8);      // people: by their secret `sid`, which only their own phone knows
 let ids = 0, timer = null, beat = 0;
+
+// Vercel can run several copies of this at once, and players on two copies would never meet. So one copy leads: its name is kept in the cache
+// all copies share, and the others send players on (`else`) until they reach it. Each deployment has its own leader.
+const KEY = `ninja-online-${process.env.VERCEL_DEPLOYMENT_ID || 'local'}`, STALE = 20000, HEARTBEAT = 8000, pause = ms => new Promise(r => setTimeout(r, ms)); let sure = 0, asking = null;
+const leader = async () => { const v = await getCache().get(KEY); return v && Date.now() - v.at < STALE ? v.inst : null; }, claim = () => getCache().set(KEY, { inst, at: Date.now() }, { ttl: STALE / 1000 });
+const leads = async () => { if (Date.now() - sure < HEARTBEAT * 1.5) return true; let l = await leader(); if (!l) { await claim(); await pause(200); l = await leader() || inst; } if (l === inst) sure = Date.now(); return l === inst; };
+const isLeader = () => asking ||= leads().catch(e => { console.error(e); return true; }).finally(() => { asking = null; });
+async function heartbeat() {
+  try { const l = await leader(); if (!l || l === inst) { await claim(); sure = Date.now(); return; } } catch (e) { console.error(e); return; }
+  sure = 0; for (const p of people.values()) if (!p.duel) send(p, { t: 'else' });      // another copy leads now
+}
 
 const RUDE = /n[i1]gg|f[a4]gg?[o0]t|fuck|shit|cunt|bitch|rape|nazi|hitler|porn|penis|vagina|whore|slut|retard|k[i1]ke|pedo/;
 export const cleanName = v => { const s = String(v ?? '').normalize('NFKC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16); return !s || RUDE.test(s.toLowerCase().replace(/[ _.'-]/g, '')) ? 'Ninja' : s; };
@@ -52,27 +64,28 @@ const DO = {
 function tick() {
   const now = Date.now(); beat++;
   for (const r of rooms) { const l = []; for (const p of r.players.values()) if (p.fresh) { p.fresh = false; l.push([p.id, p.duel ? 1 : 0, ...p.w]); } if (l.length) all(r, { t: 'w', l }); }
-  if (beat % 5) return;
+  if (beat % (HEARTBEAT / 100) === 0) heartbeat(); if (beat % 5) return;
   for (const [sid, p] of people) {
     if (!p.ws && now - p.lost > GRACE) { leave(p); people.delete(sid); continue; }
     if (p.asked && now - p.asked.at > ASK) { const q = p.asked.to; unask(p); send(p, { t: 'no', id: q.id, why: 'quiet' }); }
     const d = p.duel; if (!d) continue; if (d.on) { if (now - p.heard > SILENT) endDuel(p, 'lost'); else if (now - d.at > ROUND) over(d, d.a.hp >= d.b.hp ? d.a : d.b, 'time'); } else if (d.a.ready !== d.b.ready && !p.ready && now - d.at > SETUP) endDuel(p, 'quiet');
   }
-  if (!people.size) { clearInterval(timer); timer = null; }
+  if (!people.size) { clearInterval(timer); timer = null; sure = 0; getCache().delete(KEY).catch(() => {}); }
 }
 
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16384 });
-const server = http.createServer((q, r) => { r.setHeader('content-type', 'application/json'); r.setHeader('cache-control', 'no-store'); r.end(JSON.stringify({ inst, servers: rooms.map(x => [x.name, x.players.size, CAP]) })); });
+const server = http.createServer(async (q, r) => { const lead = await leader().catch(e => String(e)); r.setHeader('content-type', 'application/json'); r.setHeader('cache-control', 'no-store'); r.end(JSON.stringify({ inst, lead, servers: rooms.map(x => [x.name, x.players.size, CAP]) })); });
 server.on('upgrade', (q, socket, head) => {
   let from = ''; try { from = new URL(q.headers.origin).host; } catch {} const here = q.headers['x-forwarded-host'] || q.headers.host;
   if (from !== here || people.size > 200) { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return socket.destroy(); }
   wss.handleUpgrade(q, socket, head, ws => {
     let p = null, n = 0, since = Date.now(); timer ||= setInterval(tick, 100); const late = setTimeout(() => { if (!p) ws.close(); }, 10000);
     ws.on('error', () => {});
-    ws.on('message', data => {
+    const first = isLeader();
+    ws.on('message', async data => {
       const now = Date.now(); if (now - since > 1000) { since = now; n = 0; } if (++n > 150) return ws.close(1008); let m; try { m = JSON.parse(data); } catch { return; } if (!m || typeof m !== 'object') return;
       if (!p) {      // the first message says who this is; someone whose line dropped carries on where they were
-        if (m.t !== 'hi' || typeof m.sid !== 'string' || !/^[\w-]{16,64}$/.test(m.sid)) return ws.close(1008); clearTimeout(late); const known = people.get(m.sid);
+        if (m.t !== 'hi' || typeof m.sid !== 'string' || !/^[\w-]{16,64}$/.test(m.sid)) return ws.close(1008); clearTimeout(late); if (!(m.n >= 15) && !people.has(m.sid) && !await first) { ws.send('{"t":"else"}'); return ws.close(4002); } if (p || ws.readyState !== 1) return; const known = people.get(m.sid);
         if (known) { p = known; const old = p.ws; p.ws = ws; old?.close(4001); } else people.set(m.sid, p = { id: ++ids, ws, room: null, me: null, w: null, duel: null, asked: null, busy: false, ready: false, hp: 1000, heard: 0, lost: 0, fresh: false, held: [] });
         send(p, { t: 'hi', id: p.id, inst, back: !!known && !!p.room, duel: !!p.duel }); for (const h of p.held.splice(0)) send(p, h); if (!p.room) send(p, list()); return;
       }

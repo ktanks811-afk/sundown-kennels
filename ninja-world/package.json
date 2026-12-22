@@ -3,5 +3,8 @@
   "private": true,
   "type": "module",
   "description": "Only the online servers in api/ need this. The game itself has no build step.",
-  "dependencies": { "ws": "^8.18.0" }
+  "dependencies": {
+    "@vercel/functions": "^4.0.7",
+    "ws": "^8.18.0"
+  }
 }
