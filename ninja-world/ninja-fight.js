@@ -10,6 +10,7 @@
 // start({ ranks, rivalRanks }) says how practised each one is: { attack: 1 to 5, ... }, see skills.js. Practice is reported as onEvent('skill', hero, { k, n }).
 // fight.hero and fight.rival hold hp, energy (0 to 1), form and combo for drawing the bars.
 import { Gang } from './gang.js';
+import { GAIN } from './forge.js';
 import * as THREE from 'three';
 import { FORMS } from './ninja-forms.js';
 import { ARTS, FAR, throwTool, cutMark, clash } from './ninja-armfx.js';
@@ -107,7 +108,7 @@ class Fighter {
   guarding(from) { if (!(this.n.current === 'Guard' || this.n.current === 'GuardHit')) return false; a.copy(from.pos).sub(this.pos).setY(0).normalize(); b.set(0, 0, 1).applyQuaternion(this.n.object.quaternion); return a.dot(b) > 0.1; }
   take(from, S, at = null) {
     const g = this.game, n = this.n; if (this.dead) return; at ||= this.chest(V()); const skill = S.skill || (S.special && S.metal ? 'weapon' : 'shot'), art = skill === 'weapon', cut = art || S.metal && /attack|heavy/.test(skill); if (skill !== 'power' && (skill !== 'special' || S.heavy)) from.practise(skill, { heavy: 2, shot: 2, special: 5, vanish: 1 }[skill] || 1); if (cut && !art) from.practise('weapon');
-    let dmg = (1 + 0.05 * (art ? 0 : from.rank(skill) - 1)) * (cut ? 1 + 0.04 * (from.rank('weapon') - 1) + (art && from.rank('weapon') >= 5 ? 0.25 : 0) : 1) * 0.85 * S.dmg * from.stats.power / this.stats.tough * (from.side ? g.might * (from.grunt ? 0.6 : 1) : 1); dmg *= Math.max(0.45, 1 - from.combo * 0.035);
+    let dmg = (1 + 0.05 * (art ? 0 : from.rank(skill) - 1)) * (cut ? 1 + 0.04 * (from.rank('weapon') - 1) + (art && from.rank('weapon') >= 5 ? 0.25 : 0) : 1) * (cut ? GAIN[from.n.arms?.step || 0] : 1) * 0.85 * S.dmg * from.stats.power / this.stats.tough * (from.side ? g.might * (from.grunt ? 0.6 : 1) : 1); dmg *= Math.max(0.45, 1 - from.combo * 0.035);
     if (from.puppet && !Number.isFinite(dmg)) return; const guard = this.guarding(from), armour = n.transforming || casts(n.current);
     if (guard) { dmg *= S.breaks ? 0.4 : S.special ? 0.35 : 0.14 - 0.02 * (this.rank('guard') - 1); this.practise('guard'); this.gain(0.02); g.sound?.play(S.metal && this.armed ? 'clang' : 'guard'); if (S.metal && this.armed) g.fx.spray(at.clone(), ['#fff3b0', '#ffffff'], { n: 14, speed: 5, size: 0.03 }); n.bone('LeftHand', c); g.fx.shield(c.clone(), from.chest(V()), this.colors[0]); } else { this.gain(0.022); g.sound?.play(S.cut ? 'cut' : S.heavy ? 'heavy' : 'hit'); if (S.cut && S.heavy) g.sound?.play('heavy'); if (!S.special) { a.copy(this.pos).sub(from.pos).setY(0).normalize(); g.fx.spray(at.clone(), ['#fff3b0', from.colors[0]], { n: S.heavy ? 18 : 9, speed: S.heavy ? 5.5 : 3.6, dir: a.multiplyScalar(0.4).clone() }); } if (S.heavy) { g.fx.ring(at.clone(), '#fff3d0', { size: 1.1, life: 0.28, flat: false, dir: from.chest(V()) }); g.shake(0.55); } }
     if (this.puppet) { this.freeze = armour ? 0 : S.freeze; if (!guard && !armour && !this.down) { turnTo(n.object, this.yawTo(from), 1); this.expect(S.react); } return; }      // their phone has the last word

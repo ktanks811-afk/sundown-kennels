@@ -3,6 +3,7 @@
 // Everything happens near the stage's origin; explore.js puts the origin at the counter.
 import * as THREE from 'three';
 import { PRICE } from './armory.js';
+import { GAIN, MATS } from './forge.js';
 import { WEAPONS, TOOLS } from './ninja-weapons.js';
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const NOTE = { kunai: 'Straight and fast', star: 'Three at once', bomb: 'Blows up', smoke: 'Blinds the rival', wind: 'Comes back and hits twice', food: 'Gives health back' };
@@ -11,10 +12,11 @@ export function makeMarket(G) {
   const { hero, sound, fx, view, motion, calm } = G, A = G.armory; let on = false, item = null, done = null, queue = [], idle = 0, spin = 0, spinV = 0, grab = null, wide = 0, shake = 0, clock = 0, last = '', built = false; const at = V(), f1 = V(), f2 = V();
   const isTool = x => TOOLS.includes(x), full = v => Math.min(100, Math.max(4, v * 100)) + '%';
   const label = () => {
-    const w = item, tool = isTool(w), has = A.owned.has(w.id), now = has && (tool ? A.tool : A.weapon) === w, b = $('buy'); $('shopname').textContent = w.name; $('shopart').textContent = tool ? NOTE[w.id] : w.art; $('shop').style.setProperty('--glow', w.color || '#ffd23f'); $('shopstats').hidden = tool;
-    if (!tool) [w.power / 2, (w.speed - 0.4) / 0.95, (w.reach + 0.12) / 1.1].forEach((v, i) => { $('shopstats').querySelectorAll('u')[i].style.width = full(v); });
+    const w = item, tool = isTool(w), has = A.owned.has(w.id), now = has && (tool ? A.tool : A.weapon) === w, b = $('buy'); const step = A.step(w.id), cost = A.needs(w.id); $('shopname').textContent = A.nameOf(w); $('shopart').textContent = tool ? NOTE[w.id] : w.art; $('shop').style.setProperty('--glow', A.colorOf(w) || '#ffd23f'); $('pips').hidden = tool || w.id === 'fists'; [...$('pips').children].forEach((p, i) => p.classList.toggle('on', i < step));
+    const f = $('forge'); f.hidden = !cost; if (cost) { const m = A.mats; f.disabled = !A.canForge(w.id); f.replaceChildren(step === 2 ? 'Make legendary' : 'Upgrade', Object.assign(document.createElement('span'), { className: 'cost' })); const c = f.lastChild; for (const k of ['coins', ...MATS]) if (cost[k]) { const e = document.createElement('em'); e.append(Object.assign(document.createElement('i'), { className: k === 'coins' ? 'coin' : k }), String(cost[k])); e.classList.toggle('short', (k === 'coins' ? A.coins : m[k]) < cost[k]); c.append(e); } } $('shopstats').hidden = tool;
+    if (!tool) [w.power * GAIN[step] / 2.35, (w.speed - 0.4) / 0.95, (w.reach + 0.12) / 1.1].forEach((v, i) => { $('shopstats').querySelectorAll('u')[i].style.width = full(v); });
     b.textContent = now ? 'In use' : has ? 'Use' : `Buy for ${PRICE[w.id]}`; b.disabled = now || !has && A.coins < PRICE[w.id];
-    for (const t of $('shop').querySelectorAll('.tile')) { const id = t.dataset.id, own = A.owned.has(id); t.setAttribute('aria-pressed', id === w.id); t.classList.toggle('used', id === A.weapon.id || id === A.tool?.id); t.lastChild.textContent = own ? '' : PRICE[id]; t.classList.toggle('dear', !own && A.coins < PRICE[id]); }
+    for (const t of $('shop').querySelectorAll('.tile')) { const id = t.dataset.id, own = A.owned.has(id); t.setAttribute('aria-pressed', id === w.id); t.classList.toggle('used', id === A.weapon.id || id === A.tool?.id); t.lastChild.textContent = own ? '' : PRICE[id]; t.dataset.step = A.step(id); t.classList.toggle('dear', !own && A.coins < PRICE[id]); }
   };
   const look = (x, loud = true) => {
     item = x; queue = []; idle = 0; if (!isTool(x)) { A.hold(x.id, false); if (x.id === 'fists') hero.play('Finish5'); if (loud) A.drawn(x); } else if (loud) { sound.play('throw'); if (hero.free) hero.play(x.id === 'food' ? 'Eat' : 'Shot'); } label(); motion.slam($('shopname'));
@@ -24,6 +26,13 @@ export function makeMarket(G) {
   const demo = () => { idle = 0; if (isTool(item)) { queue = [item.id === 'food' ? 'Eat' : 'Shot']; return; } A.arms.tricks.ready(); queue = ['Jab', 'Cross', 'Hook', 'Uppercut', 'Roundhouse', 'SpinKick', 'Kick', item.id === 'fists' ? 'Blast' : 'Art']; };
   $('trymoves').onclick = demo; $('shopout').onclick = () => close();
   $('buy').onclick = () => { if (A.owned.has(item.id)) { A.use(item.id); A.drawn(isTool(item) ? undefined : item); } else { if (!A.buy(item.id)) return; sound.play('win'); motion.burst(item.color); fx.ring(hero.object.position.clone().setY(0.05), item.color || '#ffd23f', { size: 2.4, life: 0.6 }); queue = [isTool(item) ? item.id === 'food' ? 'Eat' : 'Shot' : item.id === 'fists' ? 'Finish5' : 'Flourish']; } motion.pop($('shopcoins')); label(); };
+  // three blows on the anvil, then the weapon shows what it has become
+  $('forge').onclick = () => {
+    const id = item.id, now = A.canForge(id) && A.step(id) + 1; if (!now) return; const legend = now === 3; $('forge').disabled = true; A.hold(id); queue = []; hero.rest = 'Idle'; if (hero.free) hero.play('Guard'); const at = () => hero.bone('RightHand', V());
+    [0, 0.22, 0.44].forEach(t => fx.later(t, () => { sound.play('clang'); fx.spray(at(), ['#fff3b0', '#ff9a3c'], { n: 26, speed: 6, size: 0.045 }); fx.flash(at(), '#ffcf6b', 0.5); shake = calm ? 0 : 0.8; }));
+    fx.later(0.72, () => { if (!on) return; const c = A.colorOf(item); sound.play('burst', { level: legend ? 200 : 40 }); if (legend) { sound.play('win'); fx.boom(at(), [c, '#ffffff'], 1.9); } fx.ring(hero.object.position.clone().setY(0.05), c, { size: legend ? 4 : 2.4, life: 0.7 }); motion.burst(c); shake = calm ? 0 : legend ? 2 : 1; hero.play('Flourish'); if (legend) queue = ['SpinKick']; label(); motion.slam($('shopname')); });
+    A.forge(id); $('forge').disabled = true;
+  };
   const canvas = G.renderer.domElement; canvas.addEventListener('pointerdown', e => { if (on) { grab = view.x(e); spinV = 0; } }); canvas.addEventListener('pointermove', e => { if (!on || grab === null) return; const x = view.x(e); spinV = (x - grab) * 0.012; spin += spinV; grab = x; }); for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => { grab = null; });
   // turned sideways, a swipe along a strip is an upright swipe for the browser, so it is moved by hand
   for (const s of document.querySelectorAll('.rack')) { let y = null, far = 0; s.addEventListener('touchstart', e => { y = e.touches[0].clientY; far = 0; }, { passive: true }); s.addEventListener('touchmove', e => { if (!view.turned) return; e.preventDefault(); const n = e.touches[0].clientY; far += Math.abs(n - y); s.scrollLeft -= n - y; y = n; }, { passive: false }); s.addEventListener('click', e => { if (view.turned && far > 12) { e.stopPropagation(); e.preventDefault(); far = 0; } }, true); }

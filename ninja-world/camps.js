@@ -61,7 +61,7 @@ export function makeCamps(G, world, rings, hall, shop, kept) {
     // the fight: everything duel.offer needs except where the ninjas go
     foe(c) {
       const n = Math.min(TOP, c.done), s = strength(n), level = c.el * 20 + s.rank, spare = Array.from({ length: s.total - 3 }, (_, i) => ({ name: NAMES[(c.i + i + 2) % NAMES.length], hp: s.hp }));
-      return { title: c.name, text: `\u201c${c.line}\u201d ${api.sub(c)}.`, name: c.boss, camp: c, once: true, palette: paint(c, 0), level, difficulty: s.difficulty, worth: [s.points, s.points, s.points], purse: [s.coins, s.coins, s.coins], weapon: c.weapon, crystal: s.crystal,
+      return { title: c.name, text: `\u201c${c.line}\u201d ${api.sub(c)}.`, name: c.boss, camp: c, once: true, palette: paint(c, 0), level, difficulty: s.difficulty, worth: [s.points, s.points, s.points], purse: [s.coins, s.coins, s.coins], weapon: c.weapon, loot: { crystal: s.crystal, iron: 2 },
         gang: { pair: s.pair, reserve: spare, list: [{ n: G.rival, name: c.boss, hp: s.boss, level, boss: true }, ...crew.map((q, i) => ({ n: q, name: NAMES[(c.i + i) % NAMES.length], hp: s.hp, level }))] } };
     },
     cleared(c) { c.done++; c.when = Date.now(); look(c); G.save(); },
