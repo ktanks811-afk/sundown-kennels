@@ -18,4 +18,7 @@ const seen=()=>p.evaluate(()=>self.__updated||0),change=n=>{fs.appendFileSync(pa
 await p.reload();await p.waitForTimeout(1500);await up();console.log('first start after an update, new code:',await seen()===1,'fetched',[...new Set(hits)].join(' '));
 change(2);await p.click('#enter');await p.waitForTimeout(900);await step(5);await p.evaluate(()=>{const t=Date.now;Date.now=()=>t()+120000;document.dispatchEvent(new Event('visibilitychange'))});await p.waitForTimeout(5000);console.log('left alone while playing:',await seen()===1&&await p.evaluate(()=>document.body.classList.contains('world')));
 await p.evaluate(()=>__g.setMode(__g.dojo));await p.waitForFunction(()=>self.__updated===2,null,{timeout:60000,polling:500}).catch(()=>{});await up();console.log('back home, new code without closing the app:',await seen()===2,'stored',await stored());
+// a server that still hands out an old file right after a new version: nothing of it is kept, and the game goes on with the version it had
+const real=fs.readFileSync(path.join(SITE,'saves.js'),'utf8');change(3);const fresh=fs.readFileSync(path.join(SITE,'saves.js'),'utf8');fs.writeFileSync(path.join(SITE,'saves.js'),real);await p.reload();await p.waitForTimeout(1500);await up();console.log('mixed files are not used:',await seen()===2);
+fs.writeFileSync(path.join(SITE,'saves.js'),fresh);await p.reload();await p.waitForTimeout(1500);await up();console.log('and the next start has it all:',await seen()===3);
 await b.close();srv.close()})().catch(e=>{console.log('FAIL',e.message.slice(0,600));process.exit(1)});

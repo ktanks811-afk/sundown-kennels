@@ -4,9 +4,11 @@ const STORE = 'ninja-world', at = f => new URL(f, registration.scope).href, key 
 const BIG = /\.(glb|png|jpg)$/;
 const named = url => { const u = new URL(url), base = new URL(registration.scope); if (u.origin !== base.origin || !u.pathname.startsWith(base.pathname)) return null; const f = decodeURIComponent(u.pathname.slice(base.pathname.length)) || 'index.html'; return f in FILES ? f : null; };
 
+// Right after a new version goes live, a server can still hand out an old file for a moment. Only the file that belongs to this version is kept.
+const right = async (f, r) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await r.clone().arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join('').startsWith(FILES[f]);
 async function keep(f, cache) {
-  if (await cache.match(key(f))) return;
-  const r = await fetch(at(f), { cache: 'no-cache' }); if (!r.ok) throw new Error(`${f} ${r.status}`);
+  const had = await cache.match(key(f)); if (had && (BIG.test(f) || await right(f, had))) return;
+  const r = await fetch(at(f), { cache: 'no-cache' }); if (!r.ok) throw new Error(`${f} ${r.status}`); if (!await right(f, r)) throw new Error(`${f} is from another version`);
   await cache.put(key(f), r);
 }
 // The code is saved before this version takes over; the models and pictures follow while the game runs.
@@ -19,5 +21,5 @@ addEventListener('message', e => { if (e.data === 'update') skipWaiting(); if (e
 
 addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return; const f = named(e.request.url); if (!f) return;
-  e.respondWith((async () => { const c = await caches.open(STORE), hit = await c.match(key(f)); if (hit) return hit; const r = await fetch(e.request); if (r.status === 200) e.waitUntil(c.put(key(f), r.clone()).catch(() => {})); return r; })());
+  e.respondWith((async () => { const c = await caches.open(STORE), hit = await c.match(key(f)); if (hit) return hit; const r = await fetch(e.request); if (r.status === 200) { const copy = r.clone(); e.waitUntil(right(f, copy).then(ok => ok && c.put(key(f), copy)).catch(() => {})); } return r; })());
 });
