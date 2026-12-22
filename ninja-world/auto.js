@@ -12,7 +12,7 @@ import { techReady, held, lockTap } from './ninja-techs.js';
 import { puff } from './ninja-tricks.js';
 import { makeCinema } from './cinema.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), R = Math.random, clamp = THREE.MathUtils.clamp, a = V(), $ = id => document.getElementById(id);
-const CAST = /^(Sig|Blast|Art|T_|K_)/, HURT = /^(Hurt|Stagger)/, STRIKE = /^(Jab|Cross|Hook|Uppercut|Roundhouse|SpinKick|Kick)$/;
+const CAST = /^(Sig|Blast|Art|T_|K_)/, HURT = /^(Hurt|Stagger)/, STRIKE = /^(Jab|Cross|Hook|Uppercut|Roundhouse|SpinKick|Kick|W_\w+)$/;
 // how often each side answers in time: the player's ninja always well, a rival by difficulty
 const WITS = [0.45, 0.7, 1.05], MINE = 1.3;
 // energy both get for nothing, per second: nobody holds back
@@ -103,7 +103,7 @@ export function makeAuto({ G, fight: g, calm, onChange }) {
     if (foe.down && !(foe.float > 0)) { add(1.2, plan('charge', 0.5 + R() * 0.4)); add(0.8, plan('circle', 0.4)); }
     else if (d > 3.4) { add(3, plan('close', 0.6)); add(1.5, () => { me.move = P.out.move.copy(to); me.press('dodge'); P.plan = 'close'; P.t = 0.4; }); add(me.energy > 0.3 ? 1.4 : 0, go('shot', 0.35)); add(me.energy < 0.35 ? 2 : 0, plan('charge', 0.6 + R() * 0.5)); }
     else if (d > 1.9) { add(3, plan('close', 0.5)); add(me.energy > 0.35 ? 1.2 : 0, () => { me.press('vanish'); Object.assign(P, { plan: 'combo', hits: 4, start: true, t: 0.9 }); }); add(0.6, plan('circle', 0.3 + R() * 0.4)); add(0.6, go('shot', 0.3)); add(0.8, go('heavy', 0.5)); }
-    else { add(5, () => { P.plan = 'combo'; P.hits = 2 + Math.floor(R() * 4); me.press('attack'); P.t = 0.6; }); add(1.3, go('heavy', 0.55)); add(0.4, plan('guard', 0.3)); add(0.4, plan('back', 0.3)); }
+    else { add(5, () => { P.plan = 'combo'; P.hits = 4 + Math.floor(R() * 9); me.press('attack'); P.t = 0.6; }); add(1.3, go('heavy', 0.55)); add(0.4, plan('guard', 0.3)); add(0.4, plan('back', 0.3)); }
     let s = R() * C.reduce((q, c) => q + c[0], 0); for (const [w, f] of C) if ((s -= w) <= 0) return f(); P.t = 0.2;
   }
   return api;

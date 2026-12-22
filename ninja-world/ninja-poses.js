@@ -4,6 +4,7 @@
 //   poser.carry('Run', pose)             an existing clip with only the arms and weapon replaced
 // Everything is measured in the character's own space: +Z ahead, +X to the character's left, feet on y = 0.
 import * as THREE from 'three';
+import { calm } from './flow.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), D = Math.PI / 180, UP = V(0, 1, 0);
 export const REST = {
   hip: [0, 0, 0], yaw: -18, twist: -6, lean: 5, roll: 0, spin: 0, flip: 0, wheel: 0, twirl: 0, look: 0, nod: 0,      // hips offset; hips and chest turn (degrees, + is to the left); whole-body spin, flip, cartwheel, and a twirl round the body's own length
@@ -82,7 +83,7 @@ export class Poser {
   }
   bake(name, seconds, fps, at) {
     this.held = null; const N = Math.max(2, Math.round(seconds * fps) + 1), times = new Float32Array(N), rot = {}, hips = [], chain = [], pin = []; for (let i = 0; i < N; i++) { const t = times[i] = i / (N - 1) * seconds, o = at(t); for (const k in o) if (o[k].isQuaternion) { const a = rot[k] ||= [], q = o[k], j = a.length; if (j && a[j - 4] * q.x + a[j - 3] * q.y + a[j - 2] * q.z + a[j - 1] * q.w < 0) a.push(-q.x, -q.y, -q.z, -q.w); else a.push(q.x, q.y, q.z, q.w); } hips.push(...o.hips.toArray()); chain.push(...o.chain.toArray()); pin.push(o.pin, 1, 1); }
-    const tracks = Object.entries(rot).map(([k, a]) => new THREE.QuaternionKeyframeTrack(k + '.quaternion', times, a)); tracks.push(new THREE.VectorKeyframeTrack('Hips.position', times, hips)); if (this.chain) tracks.push(new THREE.VectorKeyframeTrack('ArmC.position', times, chain), new THREE.VectorKeyframeTrack('ArmC.scale', times, pin)); return new THREE.AnimationClip(name, seconds, tracks);
+    const tracks = Object.entries(rot).map(([k, a]) => new THREE.QuaternionKeyframeTrack(k + '.quaternion', times, a)); tracks.push(new THREE.VectorKeyframeTrack('Hips.position', times, hips)); if (this.chain) tracks.push(new THREE.VectorKeyframeTrack('ArmC.position', times, chain), new THREE.VectorKeyframeTrack('ArmC.scale', times, pin)); return calm(new THREE.AnimationClip(name, seconds, tracks), this.sharp || 26);
   }
   // Smooth curves through the keys, easing to a stop where a key says hold.
   clip(name, keys, seconds, fps = 60) {
