@@ -20,7 +20,7 @@ export async function makeExplore(G, saved) {
   // ---------- controls: left thumb moves, right thumb looks
   const stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, drag = new Map(), hold = { up: false, down: false, boost: false }, keys = {}; let sinceLook = 9, pinch = 0, zoom = 1, tapUp = false;
   const pad = $('wpad'), knob = pad.firstElementChild, px = view.x, py = view.y;
-  canvas.addEventListener('pointerdown', e => { if (!usable()) return; try { canvas.setPointerCapture(e.pointerId); } catch {} if (e.pointerType === 'touch' && stick.id === null && px(e) < view.w * 0.45 && py(e) > view.h * 0.35) { Object.assign(stick, { id: e.pointerId, ox: px(e), oy: py(e) }); const r = pad.offsetWidth / 2; pad.style.cssText = `left:${px(e) - r}px;top:${py(e) - r}px;bottom:auto`; } else drag.set(e.pointerId, [px(e), py(e)]); });
+  canvas.addEventListener('pointerdown', e => { if (!usable()) return; try { canvas.setPointerCapture(e.pointerId); } catch {} if (e.pointerType === 'touch' && stick.id === null && px(e) < view.w * 0.45 && py(e) > view.h * 0.35) { Object.assign(stick, { id: e.pointerId, ox: px(e), oy: py(e) }); const r = pad.offsetWidth / 2; pad.style.cssText = `left:${px(e) - r - view.left}px;top:${py(e) - r}px;bottom:auto`; } else drag.set(e.pointerId, [px(e), py(e)]); });
   canvas.addEventListener('pointermove', e => {
     if (e.pointerId === stick.id) { let x = (px(e) - stick.ox) / 56, y = (py(e) - stick.oy) / 56; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; knob.style.transform = `translate(${x * 42}px,${y * 42}px)`; return; }
     const l = drag.get(e.pointerId); if (!l || !usable()) return; const dx = px(e) - l[0], dy = py(e) - l[1]; l[0] = px(e); l[1] = py(e);
