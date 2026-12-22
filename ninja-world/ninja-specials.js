@@ -66,7 +66,9 @@ const crescent = (w = 0.34) => { const s = new THREE.Shape(); s.absarc(0, 0, 1, 
 const swell = (w, h) => { const g = new THREE.PlaneGeometry(2, 1, 22, 12), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), v = P.getY(i) + 0.5, k = Math.sqrt(Math.max(0, 1 - x * x)), q = v * 4.1, top = 0.62 + 0.09 * Math.sin(x * 9) + 0.05 * Math.sin(x * 23); P.setXYZ(i, x * w, h * k * top * (v < 0.55 ? v / 0.55 : 1 + 0.55 * Math.sin((v - 0.55) * 5.2) - 0.35 * (v - 0.55)), k * (v < 0.55 ? -0.5 + 0.5 * v : -0.22 + 1.15 * (1 - Math.cos((v - 0.55) * 4.2)) * 0.62) - 0.5 * x * x); } g.computeVertexNormals(); return g; };
 const petal = (l, w) => { const s = new THREE.Shape(); s.moveTo(0, 0); s.quadraticCurveTo(w, l * 0.55, 0, l); s.quadraticCurveTo(-w, l * 0.55, 0, 0); return new THREE.ShapeGeometry(s, 8); };
 
-const SPECIALS = {
+// the drawing tools, for the race specials in race-arts.js, which add themselves to SPECIALS and SIGNATURES
+export const TOOLS = { V, UP, TAU, clamp, ease, smooth, rnd, solid, light, toon, arc, spike, crescent, petal };
+export const SPECIALS = {
   // A fireball lobbed overhead that bursts into pillars of flame
   Ember(fx, { from, to, floor, colors: [a, b], hit }) {
     fx.fly(0.5, put => [put(new THREE.IcosahedronGeometry(0.42, 2), solid(b)), put(new THREE.IcosahedronGeometry(0.62, 2), light(a, 0.6)), put(new THREE.ConeGeometry(0.55, 2.2, 14, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -1), light(a, 0.5))], arc(from, to, 1.1), () => {

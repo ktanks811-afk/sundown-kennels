@@ -69,6 +69,7 @@ export class Sound {
   }
   // Each element has its own voice: one sound for the cast and one for the impact.
   special(el, part) {
+    el = this.voice?.(el, part) || el;                              // the race specials borrow voices, see race-arts.js
     if (!this.ready(el + part)) return; const t = this.ctx.currentTime + 0.002, N = (a, ...x) => this.noise(t + a, ...x), T = (a, ...x) => this.tone(t + a, ...x), B = { big: true }, cast = part === 'cast', thump = (k = 1) => { T(0, 0.5 * k, 0.9, 140, 30, B); N(0, 0.35 * k, 0.6, 2200, 180, { type: 'lowpass', big: true }); };
     switch (el) {
       case 'Ember': if (cast) { N(0, 0.6, 0.6, 300, 1400, { q: 0.5, attack: 0.1, big: true }); T(0, 0.5, 0.3, 90, 180, { type: 'sawtooth' }); } else { thump(1.2); for (let i = 0; i < 6; i++) N(0.1 + i * 0.07, 0.10, 0.3, 900 + 300 * i, 400, { q: 0.8 }); } break;
