@@ -1,9 +1,10 @@
 // Starts the game and switches between its two parts: the dojo (home screen, creator, forms, practice) and the open world.
 import { makePacer } from './pace.js';
 import { prepare, ready, installButton } from './app.js';
+import { arrive, makeAccount } from './account.js';
 const $ = id => document.getElementById(id), KEY = 'ninja-game-v1';
 const start = async saved => { try {
-  await prepare();
+  await prepare(); await arrive();
   const game = $('game'), touch = matchMedia('(pointer:coarse)').matches, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   // This is a landscape game. On a phone held upright, everything is drawn a quarter turn round, so it always fills the screen sideways.
   // view.left and view.right are the strips beside the camera cutout: the picture covers them, the buttons stay out.
@@ -36,7 +37,8 @@ const start = async saved => { try {
   const saveAll = () => { G.save(); explore?.save(); }; addEventListener('pagehide', saveAll); document.addEventListener('visibilitychange', () => { if (document.hidden) { sound.sleep(); G.duel?.drop(); saveAll(); } else if (sound.ctx) sound.unlock(); });
   const mutes = document.querySelectorAll('.mute'), showMute = () => mutes.forEach(b => { b.textContent = sound.muted ? 'Sound off' : 'Sound on'; }); showMute(); mutes.forEach(b => { b.onclick = () => { sound.muted = !sound.muted; if (sound.muted) sound.charge(false); showMute(); G.save(); }; });
   addEventListener('contextmenu', e => { if (!e.target.closest('input,textarea')) e.preventDefault(); }); document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('touchmove', e => { if (!e.target.closest('#scroll,#maker,nav,dialog')) e.preventDefault(); }, { passive: false });
-  addEventListener('keydown', e => { if (e.key !== 'Escape') return; if ($('all').open) shut($('all')); else if ($('bring').open) shut($('bring')); else if ($('getapp').open) shut($('getapp')); else if ($('menu').open) G.duel.back(); }); $('shade').onclick = () => { if ($('all').open) shut($('all')); else if ($('bring').open) shut($('bring')); else if ($('getapp').open) shut($('getapp')); };
+  const closeTop = () => { const d = ['all', 'bring', 'getapp', 'account'].map($).find(d => d.open); if (d) shut(d); return !!d; };
+  addEventListener('keydown', e => { if (e.key === 'Escape' && !closeTop() && $('menu').open) G.duel.back(); }); $('shade').onclick = closeTop;
   const fit = () => { measure(); renderer.setSize(view.w, view.h, false); if (mode === dojo) dojo.place(); explore?.size(); };
   // An iPhone can report the old size for a moment after it is turned or the app opens.
   const refit = () => { fit(); for (const t of [250, 1000]) setTimeout(() => { if (view.w !== (view.turned ? innerHeight : innerWidth) || view.h !== (view.turned ? innerWidth : innerHeight)) fit(); }, t); }; addEventListener('resize', refit); addEventListener('orientationchange', refit); addEventListener('pageshow', refit);
@@ -53,10 +55,17 @@ const start = async saved => { try {
   $('dobring').onclick = async () => {
     const say = t => { $('brought').textContent = t; }; let d; try { d = unpack($('code').value); } catch { return say('That is not a ninja code. Copy it again from the old page and paste all of it.'); }
     if (d.world && !explore) return say('The world is still loading. Try again in a moment.'); const done = []; $('dobring').disabled = true;
-    try { if (d.outfit) { say('Getting the clothes ready'); await G.maker.adopt(d.outfit); done.push(`your ninja, ${G.maker.name}`); } if (d.world) { explore.adopt(d.world); done.push(`${d.world.found.length} places and ${d.world.scrolls.length} scrolls`); } if (d.game) { if (Array.isArray(d.game.beaten)) for (const i of d.game.beaten) if (explore?.rings.some(r => r.i === i)) G.beaten.add(i); if (SIGNATURES[d.game.power] && !G.power) { G.power = d.game.power; G.xp = 0; } if (d.game.power === G.power) G.xp = Math.max(G.xp, Math.round(+d.game.xp) || 0); dojo.show(Math.round(+d.game.level) || 1); } G.fresh = false; if (first.on) first.finish(); first.refresh(); G.save(); explore?.refresh(); say(done.length ? `Brought in ${done.join(', and ')}.` : 'Brought in.'); }
+    try { if (d.outfit) { say('Getting the clothes ready'); await G.maker.adopt({ ...d.outfit, at: Date.now() }); done.push(`your ninja, ${G.maker.name}`); } if (d.world) { explore.adopt(d.world); done.push(`${d.world.found.length} places and ${d.world.scrolls.length} scrolls`); } if (d.game) { if (Array.isArray(d.game.beaten)) for (const i of d.game.beaten) if (explore?.rings.some(r => r.i === i)) G.beaten.add(i); if (SIGNATURES[d.game.power] && !G.power) { G.power = d.game.power; G.xp = 0; } if (d.game.power === G.power) G.xp = Math.max(G.xp, Math.round(+d.game.xp) || 0); dojo.show(Math.round(+d.game.level) || 1); } G.fresh = false; if (first.on) first.finish(); first.refresh(); G.save(); explore?.refresh(); say(done.length ? `Brought in ${done.join(', and ')}.` : 'Brought in.'); }
     catch (e) { console.error(e); say('That code could not be used. Copy it again from the old page.'); } $('dobring').disabled = false;
   };
-  const copy = async () => { const t = pack({ ...(G.maker.outfit ? { outfit: G.maker.outfit } : {}), ...(explore ? { world: explore.state() } : {}), game: G.keep() }); $('code').value = t; try { await navigator.clipboard.writeText(t); $('brought').textContent = 'Copied. Paste it here on another phone or computer to carry on there.'; } catch { $('code').select(); $('brought').textContent = 'This is your code. Copy it from the box.'; } }; $('copy').onclick = copy;
+  const everything = () => { let world = null; try { world = explore ? explore.state() : JSON.parse(localStorage.getItem('ninja-world-v1')); } catch {} return { ...(G.maker.outfit ? { outfit: G.maker.outfit } : {}), ...(world ? { world } : {}), game: G.keep() }; };
+  const copy = async () => { const t = pack(everything()); $('code').value = t; try { await navigator.clipboard.writeText(t); $('brought').textContent = 'Copied. Paste it here on another phone or computer to carry on there.'; } catch { $('code').select(); $('brought').textContent = 'This is your code. Copy it from the box.'; } }; $('copy').onclick = copy;
+
+  // ---------- the player's account: what another phone earned meanwhile comes into the game that is running
+  const account = makeAccount(G, { bundle: everything, started: () => !!explore, async apply(d) {
+    for (const i of d.game.beaten) if (explore.rings.some(r => r.i === i)) G.beaten.add(i); if (SIGNATURES[d.game.power]) G.power = d.game.power; G.xp = Math.max(0, Math.round(+d.game.xp) || 0); G.fresh = false;
+    if (d.world) explore.adopt({ ...explore.state(), found: d.world.found, scrolls: d.world.scrolls }); if (d.outfit && d.outfit.at !== G.maker.outfit?.at) await G.maker.adopt(d.outfit); if (first.on) first.finish(); first.refresh(); dojo.show(d.game.level); G.save(); explore.refresh();
+  } });
 
   // ---------- every frame
   let last = performance.now(); const pad = makePad(G, { dojo, first, world: () => explore }), step = dt => { pad.step(dt); mode.step(dt); }, draw = () => mode.draw();
@@ -66,7 +75,7 @@ const start = async saved => { try {
   self.claude?.hot?.snapshot?.(() => ({ game: G.keep(), world: explore ? explore.state() : saved?.world }));
   const rivalIn = loadNinja('rival.glb', { moves: G.hero, ...RIVAL }).then(async r => { r.show(false); stage.scene.add(r.object); G.rival = r; G.duel = makeDuel(G); dojo.rivalReady(); });
   rivalIn.catch(e => { console.error(e); $('fight').textContent = 'Rival did not load'; });
-  try { const x = await makeExplore(G, saved?.world); await rivalIn.catch(() => {}); if (!window.__manual) await renderer.compileAsync(x.scene, x.camera).catch(() => {}); explore = x; $('enter').textContent = 'Enter the world'; $('enter').disabled = $('drills').disabled = false; } catch (e) { console.error(e); $('enter').textContent = 'World did not load'; }
+  try { const x = await makeExplore(G, saved?.world); await rivalIn.catch(() => {}); if (!window.__manual) await renderer.compileAsync(x.scene, x.camera).catch(() => {}); explore = x; $('enter').textContent = 'Enter the world'; $('enter').disabled = $('drills').disabled = false; account.start(); } catch (e) { console.error(e); $('enter').textContent = 'World did not load'; }
   ready();
 } catch (e) { console.error(e); if (/fetch|import|network/i.test(e?.message)) return self.retryLoad(); $('load').hidden = false; $('lmsg').textContent = 'The game could not start here. Try reloading, or open it in another browser.'; } };
 const hot = self.claude?.hot; hot?.ready ? hot.ready(start) : start(hot?.data);

@@ -7,7 +7,7 @@ const $ = id => document.getElementById(id), A = 0, B = 1, X = 2, Y = 3, LB = 4,
 const FIGHT = { [X]: 'attack', [Y]: 'heavy', [A]: 'dodge', [B]: 'shot', [RB]: 'vanish', [RT]: 'special', [UP]: 'power' };
 // which buttons can be picked on each screen, and the one to begin on
 const SCREENS = {
-  all: ['#all button', '#list [aria-current=true]'], bring: ['#bring button', '#nobring'], getapp: ['#getapp button', '#gotapp'], menu: ['#menu button', '#begin'],
+  all: ['#all button', '#list [aria-current=true]'], bring: ['#bring button', '#nobring'], getapp: ['#getapp button', '#gotapp'], account: ['#account button, #account input', '#acgo, #acback'], menu: ['#menu button', '#begin'],
   map: ['.pin', null], maker: ['#maker .body button, #maker .body input:not([type=color]), #maker .foot button, #makebar button', '#maker .body [aria-pressed=true]'], first: ['#first button, #first input', '#first .go'],
   top: ['#wtop button', '#home'], home: ['#home0 button, #side button, #dock button', '#gift, #enter'],
 };
@@ -31,7 +31,7 @@ export function makePad(G, { dojo, first, world }) {
 
   // ---------- picking buttons. Places are measured in the game's own directions, which differ from the page's on a phone held upright
   const box = el => { const r = el.getBoundingClientRect(), [l, t, r2, b] = view.turned ? [r.top, innerWidth - r.right, r.bottom, innerWidth - r.left] : [r.left, r.top, r.right, r.bottom]; return { l, t, r: r2, b, x: (l + r2) / 2, y: (t + b) / 2 }; };
-  const where = () => { for (const d of ['all', 'bring', 'getapp', 'menu']) if ($(d).open) return d; if ($('atlas').classList.contains('on')) return 'map'; if (document.body.classList.contains('making')) return 'maker'; if (first.on) return 'first'; if (G.duel?.on) return 'fight'; if (document.body.classList.contains('world')) return top ? 'top' : 'world'; return 'home'; };
+  const where = () => { for (const d of ['all', 'bring', 'getapp', 'account', 'menu']) if ($(d).open) return d; if ($('atlas').classList.contains('on')) return 'map'; if (document.body.classList.contains('making')) return 'maker'; if (first.on) return 'first'; if (G.duel?.on) return 'fight'; if (document.body.classList.contains('world')) return top ? 'top' : 'world'; return 'home'; };
   const choices = () => [...document.querySelectorAll(SCREENS[screen][0])].filter(e => !e.disabled && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
   const holder = el => { for (let p = el.parentElement; p && p !== G.game; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflow)) return p; return null; };
   const show = el => { for (let p = holder(el); p; p = holder(p)) { const a = box(el), h = box(p), m = screen === 'map' ? 70 : 10, need = (lo, hi, L, H) => lo < L + m ? lo - L - m : hi > H - m ? hi - H + m : 0; p.scrollTop += need(a.t, a.b, h.t, h.b); p.scrollLeft += need(a.l, a.r, h.l, h.r); } };
@@ -47,10 +47,10 @@ export function makePad(G, { dojo, first, world }) {
   const go = way => {
     chosen = true; if (!picked) return; if (picked.type === 'range' && /left|right/.test(way)) { way === 'left' ? picked.stepDown(3) : picked.stepUp(3); picked.dispatchEvent(new Event('change')); return; }
     const a = box(picked), home = holder(picked), flat = way === 'left' || way === 'right', sign = way === 'left' || way === 'up' ? -1 : 1; let best = null, low = 1e9;
-    for (const e of choices()) { if (e === picked) continue; const b = box(e), ahead = (flat ? b.x - a.x : b.y - a.y) * sign, off = flat ? Math.max(0, b.t - a.b, a.t - b.b) : Math.max(0, b.l - a.r, a.l - b.r), drift = Math.abs(flat ? b.y - a.y : b.x - a.x); if (ahead < 6 || flat && screen !== 'map' && off > 40 && holder(e) === home) continue; if (screen === 'map' && drift > ahead * 1.6) continue; const score = ahead + off * 3 + drift * 0.3 + (holder(e) === home ? 0 : 1500); if (score < low) { low = score; best = e; } }
+    for (const e of choices()) { if (e === picked) continue; const b = box(e), ahead = (flat ? b.x - a.x : b.y - a.y) * sign, off = flat ? Math.max(0, b.t - a.b, a.t - b.b) : Math.max(0, b.l - a.r, a.l - b.r), drift = Math.abs(flat ? b.y - a.y : b.x - a.x); if (ahead < 6 || flat && screen !== 'map' && off > 40 && holder(e) === home) continue; if (screen === 'map' && drift > ahead * 1.6) continue; const score = ahead + off * 3 + (flat && off > 0 && screen !== 'map' ? 400 : 0) + drift * 0.3 + (holder(e) === home ? 0 : 1500); if (score < low) { low = score; best = e; } }
     if (best) pick(best);
   };
-  const press = () => { if (!picked || picked.disabled) return; chosen = true; if (screen === 'map') return picked.classList.contains('sel') ? $('go').click() : picked.click(); if (picked.type === 'text') return picked.focus(); picked.click(); };
+  const press = () => { if (!picked || picked.disabled) return; chosen = true; if (screen === 'map') return picked.classList.contains('sel') ? $('go').click() : picked.click(); if (/^(text|password)$/.test(picked.type)) return picked.focus(); picked.click(); };
   const back = () => { if (screen === 'menu') G.duel.back(); else if (screen === 'map') $('shut').click(); else if (screen === 'maker') { if (!first.on) G.maker.close(); } else if (screen === 'top') top = false; else if ($(screen)?.tagName === 'DIALOG') shut($(screen)); };
   const tab = d => { const t = [...document.querySelectorAll('#maker .tabs button')], i = t.findIndex(b => b.getAttribute('aria-selected') === 'true'); t[(i + d + t.length) % t.length].click(); chosen = false; settle(true); };
 

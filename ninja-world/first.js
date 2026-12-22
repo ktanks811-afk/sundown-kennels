@@ -36,10 +36,10 @@ export function makeFirst(G) {
 
   // ---------- 1. the name
   const name = el('input', { id: 'firstname', type: 'text', maxLength: 16, autocomplete: 'off', placeholder: 'Name' }), say = el('p', { className: 'say soft' }); name.setAttribute('autocapitalize', 'words'); name.setAttribute('spellcheck', 'false'); say.setAttribute('role', 'status');
-  const next = el('button', { className: 'go', textContent: 'Next' }), have = el('button', { textContent: 'I have a save', onclick: () => $('import').click() }), app = el('button', { textContent: 'Get the app first', onclick: () => $('install').click() });
+  const next = el('button', { className: 'go', textContent: 'Next' }), have = el('button', { textContent: 'I have a save', onclick: () => $('import').click() }), login = el('button', { id: 'firstlogin', textContent: 'Log in' }), app = el('button', { textContent: 'Get the app first', onclick: () => $('install').click() });
   const label = el('label', { className: 'soft', textContent: "What is your ninja's name?" }); label.htmlFor = name.id;
   const heading = el('h1', { className: 'big', textContent: 'Welcome, ninja' });
-  root.append(el('div', { className: 'name' }, heading, label, el('div', { className: 'line' }, name, el('button', { textContent: 'Random name', onclick: () => { const others = NAMES.filter(n => n !== name.value); name.value = others[Math.floor(Math.random() * others.length)]; } })), el('div', { className: 'line' }, next, have, app), say));
+  root.append(el('div', { className: 'name' }, heading, label, el('div', { className: 'line' }, name, el('button', { textContent: 'Random name', onclick: () => { const others = NAMES.filter(n => n !== name.value); name.value = others[Math.floor(Math.random() * others.length)]; } })), el('div', { className: 'line' }, next, login, have, app), say));
   // an iPhone scrolls the page to show the box above the keyboard and can leave it there
   name.onblur = () => scrollTo(0, 0); name.onkeydown = e => { if (e.key === 'Enter') { name.blur(); next.click(); } };
   next.onclick = async () => {
