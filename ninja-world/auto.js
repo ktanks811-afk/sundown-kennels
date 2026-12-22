@@ -94,7 +94,7 @@ export function makeAuto({ G, fight: g, calm, onChange }) {
     // the great moments come first
     if (g.ults?.has(me) && me.ult >= 1 && !foe.down) { g.ults.press(me); P.t = 0.6; P.plan = 'wait'; return; }
     if (W && W.word(me) === 'Beast') { me.press('power'); P.t = 1; return; }
-    const saving = !!W && !!me.form?.race && !me.tamed && !g.net;       // almost enough for the beast
+    const saving = !!W && !!me.form?.race && !me.tamed && !me.tame && !g.net;       // almost enough for the beast
     if (!me.form && me.energy >= me.cost('power') && watched > 2.5) { if (d > 1.7) return go('power')(); if (R() < 0.5) return plan('back', 0.35)(); }
     if (me.form && next1 && me.energy >= me.cost('power') && watched > 8) { if (d > 1.7) return go('power')(); if (R() < 0.5) return plan('back', 0.35)(); }
     const rich = me.energy >= me.cost('special'), wait = me.form ? saving ? 0.3 : 1 : 0.25;
