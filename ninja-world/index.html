@@ -21,7 +21,7 @@ html,body{height:100%;overscroll-behavior:none}body{margin:0;overflow:hidden;bac
 #dock{position:fixed;left:0;right:0;bottom:0;padding:8px 0 14px;display:grid;gap:8px;justify-items:center}
 #forms{display:flex;gap:8px;width:min(700px,100%);padding:0 12px}
 button{font:inherit;color:#fff;background:#1a1238;border:2px solid #1a1238;border-radius:6px;min-height:46px;padding:0 15px;cursor:pointer;flex:none;touch-action:manipulation;-webkit-user-select:none;user-select:none}
-button:disabled{opacity:.5}button:hover{background:#33246b}button[aria-pressed=true]{background:#fff;color:#1a1238}button:active{transform:translateY(2px)}
+button:disabled{opacity:.5}button:hover{background:#33246b}button[aria-pressed=true]{background:#fff;color:#1a1238}button:active{scale:.93}
 button:focus-visible,input:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
 .go{background:#ffd23f;color:#1a1238;padding:0 24px}.go:hover{background:#ffe27d}
 #pick{flex:1;display:flex;align-items:center;gap:10px;text-align:left;overflow:hidden;padding:0 12px}#pick span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#pick i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid #fff}
@@ -94,12 +94,37 @@ h1,h2,.big{font-family:Bangers,Impact,sans-serif;font-weight:400;line-height:1;l
 #mline{display:flex;align-items:center;gap:12px}#mline p{flex:1}#menu [hidden]{display:none!important}#wpad.off,body.fighting #wcard,body.dojo #wcard,body.making #home0{display:none}@container(max-height:480px){#wcard{top:25%}}#bring a{color:#8fe6f7}
 @container(max-height:420px){#menu{padding:8px 20px!important;gap:6px!important}#menu h2{font-size:28px}#menu .go{min-height:46px!important}}
 @container (orientation:landscape){#side{flex-direction:column}#home0 h1{font-size:48px}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* ---------- movement and slant: panels lean like brush strokes, screens arrive in pieces, presses give way */
+#game{--glow:#35e0e6}button{transition:scale .1s}
+#side button,#dock button,#home0 .line button,#quit,#wtop button,#makebar button,#first button,dialog .row button,#menu>button,#mpick,#close,#go{border-radius:3px;transform:skewX(-9deg)}#pick i{transform:skewX(9deg)}
+#side{align-items:flex-end}#side button{background:linear-gradient(90deg,var(--glow) 0 6px,#1a1238 6px);padding:0 16px 0 20px;min-width:158px;text-align:left}#side button:nth-child(2){margin-right:8px}#side button:nth-child(3){margin-right:16px}#side button:nth-child(4){margin-right:24px}#side button:nth-child(5){margin-right:32px}
+#home0 h1{transform:rotate(-3deg);transform-origin:0 100%}#home0 .train{margin-top:14px}.train i{transform:skewX(-20deg);border-radius:2px}.train u{position:relative;overflow:hidden;border-radius:0;background:linear-gradient(90deg,#ffd23f,var(--glow))}
+#enter{font:400 24px/1 Bangers,Impact,sans-serif;letter-spacing:.03em}#enter,.train u,#rollit,#begin{position:relative;overflow:hidden}
+#enter:not(:disabled)::after,.train u::after,#rollit::after,#begin::after{content:"";position:absolute;top:0;bottom:0;left:0;width:34px;background:linear-gradient(90deg,#fff0,#ffffffd0,#fff0);transform:translateX(-60px) skewX(-18deg);animation:sheen 3.2s infinite}
+#enter:not(:disabled){animation:rise .42s .30s cubic-bezier(.2,1.5,.4,1) backwards,glow 1.6s 1s infinite alternate}
+@keyframes sheen{0%,55%{transform:translateX(-60px) skewX(-18deg)}100%{transform:translateX(340px) skewX(-18deg)}}
+@keyframes glow{to{box-shadow:0 0 22px 3px #ffd23fb0}}
+@keyframes rise{from{translate:0 110px}}@keyframes fromright{from{translate:260px 0}}@keyframes fromleft{from{translate:-320px 0}}@keyframes drop{from{translate:0 -120px}}@keyframes popin{from{scale:0}}
+@keyframes slamin{0%{scale:2.4;opacity:0}60%{scale:.93;opacity:1}100%{scale:1}}@keyframes panel{from{translate:0 46px;scale:.9;opacity:0}}
+#home0 h1{animation:slamin .45s cubic-bezier(.3,.8,.4,1) backwards}#mypower{animation:fromleft .4s .15s cubic-bezier(.2,1.2,.4,1) backwards}#dock button{animation:rise .42s cubic-bezier(.2,1.5,.4,1) backwards}#dock button:nth-child(2){animation-delay:.06s}#dock button:nth-child(3){animation-delay:.12s}#dock button:nth-child(4){animation-delay:.2s}
+#side button{animation:fromright .42s cubic-bezier(.2,1.25,.4,1) backwards}#side button:nth-child(2){animation-delay:.06s}#side button:nth-child(3){animation-delay:.12s}#side button:nth-child(4){animation-delay:.18s}#side button:nth-child(5){animation-delay:.24s}
+#where{animation:fromleft .45s .1s cubic-bezier(.2,1.2,.4,1) backwards}#mini,#keys button,#moves button{animation:popin .35s .1s cubic-bezier(.2,1.6,.4,1) backwards}#wtop button{animation:drop .4s cubic-bezier(.2,1.4,.4,1) backwards}#moves button:nth-child(2),#keys button:nth-child(2){animation-delay:.17s}#moves button:nth-child(3),#keys button:nth-child(3){animation-delay:.24s}
+#h0{animation:fromleft .5s cubic-bezier(.2,1.1,.4,1) backwards}#h1{animation:fromright .5s cubic-bezier(.2,1.1,.4,1) backwards}#acts button{animation:popin .32s cubic-bezier(.2,1.6,.4,1) backwards}#acts button:nth-child(3n){animation-delay:.06s}#acts button:nth-child(3n+1){animation-delay:.12s}
+#h0 .bar{transform:skewX(-18deg);border-radius:2px}#h1 .bar{transform:skewX(18deg);border-radius:2px}.en.ready .now{animation:charged .5s infinite alternate}@keyframes charged{to{background:#fff6cf}}
+dialog[open]{animation:panel .26s cubic-bezier(.2,1.3,.4,1) backwards}dialog h2{transform:rotate(-2deg);transform-origin:0 50%}#menu[open] h2{animation:slamin .34s .08s backwards}#shade:not([hidden]){animation:fadein .2s}@keyframes fadein{from{opacity:0}}
+#atlas.on{animation:fadein .2s}#atlas.on header{animation:drop .3s cubic-bezier(.2,1.2,.4,1) backwards}#info.on{animation:fromright .3s cubic-bezier(.2,1.2,.4,1) backwards}#me svg{animation:here .7s infinite alternate}@keyframes here{to{scale:1.3}}.pin.sel::before{animation:here .5s infinite alternate}
+#maker{animation:fromright .34s cubic-bezier(.2,1,.4,1) backwards}#makebar button{animation:rise .36s cubic-bezier(.2,1.4,.4,1) backwards}#makename{animation:slamin .4s backwards}
+#first h1,#first .side h2{animation:slamin .42s backwards}#first .side button{animation:rise .36s .1s cubic-bezier(.2,1.3,.4,1) backwards}#first .tag{animation:popin .3s cubic-bezier(.2,1.6,.4,1) backwards}
+#wcard.on b,#card.on b{animation:slamin .34s cubic-bezier(.3,.8,.4,1) backwards}#wcard b,#card b,#banner b{transform:rotate(-3deg)}#load h1{animation:bob 1.1s infinite alternate ease-in-out}@keyframes bob{from{translate:0 -5px;rotate:-2deg}to{translate:0 5px;rotate:1deg}}
+#combo{transform:rotate(-6deg);transform-origin:0 50%}#danger,#lines{position:fixed;inset:0;left:calc(-1*var(--l));right:calc(-1*var(--r));pointer-events:none;opacity:0}#danger{background:radial-gradient(ellipse,#0000 55%,#e01030a0 115%)}body.fighting.hurt #danger{animation:danger .55s infinite alternate}@keyframes danger{from{opacity:.25}to{opacity:.95}}
+#lines{inset:-25%;-webkit-mask:radial-gradient(ellipse,#0000 36%,#000 72%);mask:radial-gradient(ellipse,#0000 36%,#000 72%)}
+#flash{overflow:hidden;background:none;opacity:1}#flash i{position:absolute;top:0;bottom:0;left:-20%;width:140%;background:var(--glow);transform:translateX(-135%) skewX(-14deg)}#flash i:nth-child(2){background:#d22b3c}#flash i:nth-child(3){background:#1a1238}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three/core/three.module.js","three/addons/":"./vendor/three/jsm/"}}</script>
 </head><body>
 <div id="edges"></div><div id="game"><canvas id="view"></canvas>
-<div id="home0"><h1>Ninja world</h1><div class="train soft" id="mypower" hidden><span></span><i><u></u></i></div><div class="line"><button id="gift" class="go" hidden>Open your free scroll</button><button id="install" class="go" hidden>Get the app</button></div></div>
+<div id="lines"></div><div id="danger"></div><div id="home0"><h1>Ninja world</h1><div class="train soft" id="mypower" hidden><span></span><i><u></u></i></div><div class="line"><button id="gift" class="go" hidden>Open your free scroll</button><button id="install" class="go" hidden>Get the app</button></div></div>
 <div id="side"><button id="make">Create character</button><button id="drills" disabled>Dojo training</button><button id="fight" disabled>Practice fight</button><button id="import">Bring my save</button><button class="mute">Sound on</button></div>
 <button id="quit">Leave</button>
 <div id="hud"><div class="who" id="h0"><b></b><div class="bar hp"><i class="lag"></i><i class="now"></i></div><div class="bar en"><i class="now"></i></div></div><div class="who" id="h1"><b></b><div class="bar hp"><i class="lag"></i><i class="now"></i></div><div class="bar en"><i class="now"></i></div></div></div>

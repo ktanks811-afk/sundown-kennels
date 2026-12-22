@@ -11,7 +11,7 @@ const start = async saved => { try {
   const measure = () => { view.turned = touch && innerHeight > innerWidth && innerWidth < 600; view.w = view.turned ? innerHeight : innerWidth; view.h = view.turned ? innerWidth : innerHeight; game.classList.toggle('turned', view.turned); game.style.width = view.w + 'px'; game.style.height = view.h + 'px';
     const s = getComputedStyle($('edges')); view.left = parseFloat(view.turned ? s.paddingTop : s.paddingLeft) || 0; view.right = parseFloat(view.turned ? s.paddingBottom : s.paddingRight) || 0; game.style.setProperty('--l', view.left + 'px'); game.style.setProperty('--r', view.right + 'px'); }; measure();
   const bar = p => { $('bar').firstElementChild.style.width = p + '%'; }, breathe = () => new Promise(r => setTimeout(r, 20));
-  const THREE = await import('three'), { loadNinja, RIVAL } = await import('./ninja-fighter.js'), { CombatFX, SIGNATURES } = await import('./ninja-specials.js'), { Sound } = await import('./ninja-sound.js'), { makeStage } = await import('./stage.js'), { makeDuel, open, shut } = await import('./duel.js'), { makeDojo } = await import('./dojo.js'), { makeExplore } = await import('./explore.js'), { makeFirst } = await import('./first.js'), { makeTraining } = await import('./train.js'), { makePad } = await import('./pad.js'), { pack, unpack } = await import('./saves.js');
+  const THREE = await import('three'), { loadNinja, RIVAL } = await import('./ninja-fighter.js'), { CombatFX, SIGNATURES } = await import('./ninja-specials.js'), { Sound } = await import('./ninja-sound.js'), { makeStage } = await import('./stage.js'), { makeDuel, open, shut } = await import('./duel.js'), { makeDojo } = await import('./dojo.js'), { makeExplore } = await import('./explore.js'), { makeFirst } = await import('./first.js'), { makeTraining } = await import('./train.js'), { makePad } = await import('./pad.js'), { makeMotion } = await import('./motion.js'), { pack, unpack } = await import('./saves.js');
 
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); const pacer = makePacer(Math.min(devicePixelRatio, 2), r => { renderer.setPixelRatio(r); renderer.setSize(view.w, view.h, false); }); renderer.setPixelRatio(pacer.ratio); renderer.shadowMap.enabled = true; renderer.setSize(view.w, view.h, false);
   // A new player has nothing saved on this device yet, or closed the game before opening the scroll.
@@ -25,7 +25,7 @@ const start = async saved => { try {
     stageSound(s, f) { const S = G.sound; if (s === 'gather') S.play('gather', { level: f.level }); if (s === 'strain') S.play('roar', { depth: G.dojo?.ninja === G.rival && G.rival ? 0.95 : 0.25, level: f.level }); if (s === 'burst') S.play('burst', { level: f.level }); if (s === 'down') S.play('down'); },
     fullscreen() { if (touch && !document.fullscreenElement) document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); },
   };
-  const { stage, sound, camera } = G; G.fx = new CombatFX(stage.scene); sound.muted = !!kept.muted;
+  G.motion = makeMotion(calm); const { stage, sound, camera } = G; G.fx = new CombatFX(stage.scene); sound.muted = !!kept.muted;
   bar(8); G.hero = await loadNinja('ninja.glb', { onProgress: e => bar(8 + 84 * Math.min(1, e.loaded / 7061832)) }); stage.scene.add(G.hero.object); G.training = makeTraining(G); const dojo = G.dojo = makeDojo(G), first = makeFirst(G);
 
   let mode = dojo, explore = null; const setMode = m => { if (m === mode) return; mode.exit(); mode = m; m.enter(); pacer.reset(); };
@@ -42,7 +42,7 @@ const start = async saved => { try {
   const refit = () => { fit(); for (const t of [250, 1000]) setTimeout(() => { if (view.w !== (view.turned ? innerHeight : innerWidth) || view.h !== (view.turned ? innerWidth : innerHeight)) fit(); }, t); }; addEventListener('resize', refit); addEventListener('orientationchange', refit); addEventListener('pageshow', refit);
 
   // ---------- moving between the two parts
-  const fade = f => { $('flash').style.opacity = 1; setTimeout(() => { f(); setTimeout(() => { $('flash').style.opacity = 0; }, 150); }, 300); };
+  const fade = f => { sound.play('bigswing'); G.motion.wipe(f); };
   // nobody goes out without a power: the scroll comes first
   const enter = then => { if (!explore) return; if (!G.power) return $('gift').click(); G.fullscreen(); fade(() => { setMode(explore); then?.(); }); }; $('enter').onclick = () => enter(); $('drills').onclick = () => enter(() => explore.visit(explore.hall)); $('home').onclick = () => fade(() => setMode(dojo)); $('wforms').onclick = () => G.pickForm(n => { if (G.hero.form && !G.hero.transforming) { G.hero.transform(n); } });
 

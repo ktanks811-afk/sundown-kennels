@@ -13,6 +13,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `duel.js`, `rivals.js` the fights and the 15 rivals (add rivals only at the end: saves count by position)
 - `first.js` the first start: name, clothes, and the free scroll with its odds
 - `train.js` levels: what training is worth and what each level costs; `hall.js` the training dojo and its dummies
+- `motion.js` scene wipes, speed lines and pops; the slants and entrances are at the end of the styles in `index.html`; the living home screen is in `dojo.js` and `stage.js`
 - `pad.js` game controllers: which button does what, and moving through menus
 - `app.js`, `sw.js`, `manifest.webmanifest` the installable app
 

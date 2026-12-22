@@ -14,7 +14,7 @@ const CSS = `#maker{display:none}body.making #maker{display:grid}body.making hea
 #makename{display:none;position:fixed;left:16px;top:12px;max-width:38%;font:400 clamp(24px,4.4cqw,44px)/1 Bangers,Impact,sans-serif;-webkit-text-stroke:5px #1a1238;paint-order:stroke fill;overflow-wrap:anywhere;pointer-events:none}body.making #makename{display:block}
 @container (orientation:portrait){#maker{width:100%;top:46%}#makebar{bottom:calc(54% + 8px);max-width:none}#makename{max-width:80%}}`;
 
-export function creator({ game, renderer, hero, onOpen, onClose, onBusy, sound }) {
+export function creator({ game, renderer, hero, onOpen, onClose, onBusy, onWear, sound }) {
   const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const k in props) k.startsWith('aria') || k === 'role' ? e.setAttribute(k, props[k]) : k === 'css' ? e.style.cssText = props[k] : e[k] = props[k]; e.append(...kids); return e; };
   document.head.append(el('style', { textContent: CSS }));
   const tabs = el('div', { className: 'tabs', role: 'tablist' }), body = el('div', { className: 'body' }), foot = el('div', { className: 'foot' }), root = el('div', { id: 'maker' }, tabs, body, foot), title = el('div', { id: 'makename' }), bar = el('div', { id: 'makebar' }); game.append(root, title, bar);
@@ -24,7 +24,7 @@ export function creator({ game, renderer, hero, onOpen, onClose, onBusy, sound }
   const ready = () => loading ||= loadWardrobe('wardrobe.glb', { onProgress: e => onBusy?.(`Loading the clothes, ${(e.loaded / 1048576).toFixed(1)} MB`) }).then(w => { W = w; onBusy?.(''); return w; }).catch(e => { loading = null; onBusy?.(''); throw e; });
   const wear = () => { hero.dress(W.build(o)); title.textContent = o.name || 'Ninja'; };
   // every change goes through here, so it can be undone
-  const change = (fn, redraw = true) => { past.push(JSON.stringify(o)); if (past.length > 60) past.shift(); fn(); wear(); save(); if (redraw) paint(); bar.children[1].disabled = false; };
+  const change = (fn, redraw = true) => { past.push(JSON.stringify(o)); if (past.length > 60) past.shift(); fn(); wear(); onWear?.(); save(); if (redraw) paint(); bar.children[1].disabled = false; };
 
   // ---------- little pictures of each piece, drawn a few per frame
   const S = 152, rt = new THREE.WebGLRenderTarget(S, S, { samples: 4 }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, .05, 20), px = new Uint8Array(S * S * 4), lut = Uint8Array.from({ length: 256 }, (_, i) => { const x = i / 255; return Math.round(255 * (x <= .0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - .055)); }), shots = new Map();

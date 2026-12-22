@@ -8,13 +8,13 @@ import { WORTH } from './train.js';
 const $ = id => document.getElementById(id);
 
 export function makeDojo(G) {
-  const { hero, sound, fx, stage, view, camera, renderer, calm } = G, canvas = renderer.domElement; const ninja = hero; let active = false, focusT = 0, focusAt = null, picked = null;
+  const { hero, sound, fx, stage, view, camera, renderer, calm, motion } = G, canvas = renderer.domElement; const ninja = hero; let active = false, focusT = 0, focusAt = null, picked = null, hands = 0, sway = 0, swing = 0, intro = 1, rest = 0, turnNo = 0, power = 0, spark = 0, auto = false, was0 = 0;
   const fighting = () => active && !!G.duel?.on, making = () => !!G.maker?.open, card = $('card');
 
   // ---------- drag to turn, pinch or scroll to zoom; also works while the screen is turned sideways
-  const controls = { target: new THREE.Vector3(0, 1.02, 0), spin: new THREE.Vector2(), zoom: 1, off: new THREE.Spherical(), v: new THREE.Vector3(), update() { const s = this.off.setFromVector3(this.v.copy(camera.position).sub(this.target)); s.theta += this.spin.x; s.phi = Math.min(1.62, Math.max(0.5, s.phi + this.spin.y)); s.radius = Math.min(9, Math.max(1.8, s.radius * this.zoom)); this.spin.multiplyScalar(0.86); this.zoom = 1; camera.position.setFromSpherical(s).add(this.target); camera.lookAt(this.target); } };
+  const controls = { target: new THREE.Vector3(0, 1.02, 0), spin: new THREE.Vector2(), zoom: 1, off: new THREE.Spherical(), v: new THREE.Vector3(), update() { const s = this.off.setFromVector3(this.v.copy(camera.position).sub(this.target)); s.theta += this.spin.x; s.phi = Math.min(1.66, Math.max(0.5, s.phi + this.spin.y)); s.radius = Math.min(9, Math.max(1.8, s.radius * this.zoom)); this.spin.multiplyScalar(0.86); this.zoom = 1; camera.position.setFromSpherical(s).add(this.target); camera.lookAt(this.target); } };
   { const P = new Map(), usable = () => active && !fighting(); let gap = 0; const span = () => { const [a, b] = [...P.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
-    canvas.addEventListener('pointerdown', e => { if (!usable()) return; focusT = 0; try { canvas.setPointerCapture(e.pointerId); } catch {} P.set(e.pointerId, [view.x(e), view.y(e)]); if (P.size === 2) gap = span(); });
+    canvas.addEventListener('pointerdown', e => { if (!usable()) return; focusT = 0; hands = 4; try { canvas.setPointerCapture(e.pointerId); } catch {} P.set(e.pointerId, [view.x(e), view.y(e)]); if (P.size === 2) gap = span(); });
     canvas.addEventListener('pointermove', e => { const p = P.get(e.pointerId); if (!p || !usable()) return; const x = view.x(e), y = view.y(e); if (P.size === 1) { controls.spin.x -= (x - p[0]) * 0.0011; controls.spin.y -= (y - p[1]) * 0.0011; } p[0] = x; p[1] = y; if (P.size === 2) { const g = span(); if (gap > 0 && g > 0) controls.zoom *= gap / g; gap = g; } });
     const up = e => { P.delete(e.pointerId); gap = 0; }; canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('wheel', e => { if (usable()) { e.preventDefault(); controls.zoom *= Math.exp(e.deltaY * 0.001); } }, { passive: false }); }
   // frame the ninja in the space between the title and the buttons
@@ -25,7 +25,21 @@ export function makeDojo(G) {
     const f = fighting(), below = f ? (w > h ? 0 : Math.min(h * 0.3, 230)) : $('dock').offsetHeight, above = f && w > h ? 64 : Math.min(90, h * 0.1); camera.setViewOffset(w, h, 0, (below - above) / 2, w, h);
     return Math.max(2.45 * h / Math.max(200, h - below - above), 1.75 * h / w) / (2 * Math.tan(Math.PI / 12));
   };
-  const home = () => { camera.fov = 30; const d = Math.min(8.8, place()), p = hero.object.position; camera.position.copy(p).add(controls.v.set(0.42 * d, 1.05, 0.90 * d)); controls.target.copy(p).setY(1.02); controls.spin.set(0, 0); controls.update(); };
+  const home = () => { camera.fov = 30; const d = Math.min(8.8, place() * 0.93), p = hero.object.position; camera.position.copy(p).add(controls.v.set(0.42 * d, 0.68, 0.90 * d)); controls.target.copy(p).setY(1.02); controls.spin.set(0, 0); controls.update(); };
+
+  // ---------- the home screen never stands still: the camera arrives in a sweep and then drifts, and the ninja trains while nobody is pressing anything
+  const alone = () => active && !fighting() && !making() && !document.body.classList.contains('first') && !document.querySelector('dialog[open]');
+  const arrive = () => { home(); if (calm || making()) return; intro = 0; was0 = 1; const s = controls.off.setFromVector3(controls.v.copy(camera.position).sub(controls.target)); s.theta += 1.3; s.radius *= 0.6; camera.position.setFromSpherical(s).add(controls.target); camera.lookAt(controls.target); };
+  const drift = dt => {
+    if (calm || making()) return; const s = controls.off.setFromVector3(controls.v.copy(camera.position).sub(controls.target)); hands -= dt; if (Math.abs(controls.spin.x) > 0.003) hands = 3;
+    if (intro < 1) { intro = Math.min(1, intro + dt / 1.5); const left = (1 - intro) ** 3; s.theta -= 1.3 * (was0 - left); s.radius *= (1 - 0.4 * left) / (1 - 0.4 * was0); was0 = left; }
+    sway += ((hands < 0 && intro >= 1 ? 1 : 0) - sway) * (1 - Math.exp(-dt * 1.5)); swing += dt; s.theta += sway * 0.17 * 0.42 * Math.cos(swing * 0.42) * dt; s.radius *= 1 + sway * 0.05 * 0.3 * Math.cos(swing * 0.3) * dt; camera.position.setFromSpherical(s).add(controls.target);
+  };
+  const train = dt => {
+    if (power > 0) { power -= dt; if (hero.current !== 'PowerUp') power = 0; else { if ((spark -= dt) < 0) { spark = 0.09; fx.charge(hero.object.position.clone(), G.glow[0]); } if (power <= 0) { hero.play('Idle'); fx.ring(hero.object.position.clone().setY(0.05), G.glow[0], { size: 2.6, life: 0.6 }); fx.spray(hero.object.position.clone().setY(1), G.glow, { n: 22, speed: 5 }); pushTo = 0; } } return; }
+    if (!alone() || hero.transforming || hero.current !== 'Idle') { rest = 0; return; } if (auto) auto = false; if ((rest += dt) < 3.6) return; rest = 0; auto = true; hero.rest = 'Idle';
+    const n = turnNo++ % 4; if (n === 0) hero.combo(); else if (n === 1) { hero.play('PowerUp'); power = 1.7; } else hero.play(n === 2 ? 'Backflip' : 'Kick');
+  };
 
   // ---------- moves
   const lh = new THREE.Vector3(), rh = new THREE.Vector3(), palms = out => { ninja.bone('LeftFingers1', lh); ninja.bone('RightFingers1', rh); out.copy(lh).add(rh).multiplyScalar(0.5); }, glowOf = () => ninja.form ? ninja.form.glow : ['#35e0e6', '#d8ffff'];
@@ -34,7 +48,7 @@ export function makeDojo(G) {
 
   // ---------- the forms of the player's own element, up to the level they have trained to
   const list = $('list'), T = G.training, show = n => {
-    G.level = T.allow(n); const f = FORMS[G.level - 1]; $('pick').querySelector('span').textContent = `Level ${f.rank}. ${f.name}`; $('pick').querySelector('i').style.background = `linear-gradient(135deg,${f.hair[0]},${f.glow[0]})`; $('power').textContent = ninja.form?.level === G.level && !ninja.transforming ? 'Power down' : 'Power up';
+    G.level = T.allow(n); const f = FORMS[G.level - 1]; const label = $('pick').querySelector('span'), text = `Level ${f.rank}. ${f.name}`; if (label.textContent !== text) { label.textContent = text; motion.slide(label, 26); } G.glow = G.power ? f.glow : ['#35e0e6', '#d8ffff']; G.game.style.setProperty('--glow', G.glow[0]); $('pick').querySelector('i').style.background = `linear-gradient(135deg,${f.hair[0]},${f.glow[0]})`; $('power').textContent = ninja.form?.level === G.level && !ninja.transforming ? 'Power down' : 'Power up';
     document.body.classList.toggle('nopower', !G.power); $('prev').disabled = T.allow(G.level - 1) === G.level; $('next').disabled = T.allow(G.level + 1) === G.level;
   };
   const go = n => { show(n); ninja.transform(G.level); $('power').textContent = 'Power up'; }, chose = n => { shut($('all')); if (picked) { show(n); picked(G.level); } else go(n); G.save(); };
@@ -48,7 +62,7 @@ export function makeDojo(G) {
   $('pick').onclick = () => G.pickForm(); $('close').onclick = () => shut($('all'));
 
   // ---------- creator
-  G.maker = creator({ game: G.game, renderer, hero, sound, onBusy: G.busy, onOpen: () => { if (hero.form) hero.powerDown(); show(G.level); place(); focusT = 1; }, onClose: home });
+  G.maker = creator({ game: G.game, renderer, hero, sound, onBusy: G.busy, onWear: () => { const p = hero.object.position; fx.ring(p.clone().setY(0.05), G.glow[0], { size: 1.7, life: 0.4 }); fx.spray(p.clone().setY(1.1), G.glow, { n: 14, speed: 3.4, shape: 'dot' }); shake = calm ? 0 : 0.35; }, onOpen: () => { if (hero.form) hero.powerDown(); show(G.level); place(); focusT = 1; }, onClose: home });
   $('make').onclick = () => { $('make').disabled = true; G.maker.show().catch(e => { console.error(e); G.busy('The clothes did not load. Check your connection and try again.', 4); }).finally(() => { $('make').disabled = false; }); };
 
   // ---------- what happens on screen when a move lands or a form changes
@@ -60,41 +74,41 @@ export function makeDojo(G) {
   const showHit = ({ move, position }) => {
     if (move === 'Shot') return; if (move === 'Blast') { sound.special('None', 'cast'); return; }
     if (ninja.moves[move].special) { const el = G.castSpecial(ninja, last => { shake = calm ? 0 : last ? 1 : 0.5; }); title(SIGNATURES[el], '', 1.7); return; }
-    sound.play(/Kick|house/.test(move) ? 'bigswing' : 'swing'); const f = flashes[nf++ % 3]; f.position.copy(position); f.userData = { t: 0, r: nf * 0.7 };
+    if (!auto) sound.play(/Kick|house/.test(move) ? 'bigswing' : 'swing'); const f = flashes[nf++ % 3]; f.position.copy(position); f.userData = { t: 0, r: nf * 0.7 };
   };
   G.flash = showHit;
   // the camera leans in while power gathers, kicks back at the burst, and the sky takes on the form's colour
   const showStage = (s, f) => {
     G.stageSound(s, f);
     if (s === 'gather') { pushTo = 0.16; card.classList.remove('on'); } if (s === 'strain') { pushTo = 0.24; stage.tone.set(f.glow[0]); }
-    if (s === 'burst') { pushTo = -0.10; shake = calm ? 0 : 1; title(f.name, '', 1.9); }
+    if (s === 'burst') { pushTo = -0.10; shake = calm ? 0 : 1; motion.burst(); title(f.name, '', 1.9); }
     if (s === 'finish' || s === 'down') pushTo = 0; show(G.level);
   };
   const hook = () => { for (const n of [hero, G.rival]) if (n) { n.onHit = h => { if (n === ninja) showHit(h); }; n.onStage = (s, f) => { if (n === ninja) showStage(s, f); }; } };
 
   const follow = new THREE.Vector3(), move = new THREE.Vector3(), f1 = new THREE.Vector3();
   const reset = () => { hero.show(true); G.rival?.show(false); hero.object.position.set(0, 0, 0); hero.object.rotation.set(0, 0, 0); hero.travel = true; hero.speed = 1; hero.rest = 'Idle'; hero.play('Idle'); follow.set(0, 0, 0); push = pushTo = shake = 0; hook(); };
-  $('fight').onclick = () => { if (!G.power) return $('gift').click(); G.duel.offer({ title: 'Fight the rival', text: '', worth: WORTH.practice, onStart: () => { card.classList.remove('on'); }, onLeave: () => { reset(); home(); show(G.level); } }); place(); };
+  $('fight').onclick = () => { if (!G.power) return $('gift').click(); G.duel.offer({ title: 'Fight the rival', text: '', worth: WORTH.practice, onStart: () => { card.classList.remove('on'); }, onLeave: () => { reset(); arrive(); show(G.level); } }); place(); };
   show(G.level);
   return {
     place, home, show, go, get ninja() { return ninja; }, controls, special,
-    enter() { active = true; document.body.classList.add('dojo'); reset(); home(); show(G.level); },
+    enter() { active = true; document.body.classList.add('dojo'); reset(); arrive(); show(G.level); },
     exit() { if (making()) G.maker.close(); active = false; card.classList.remove('on'); document.body.classList.remove('dojo'); camera.clearViewOffset(); for (const f of flashes) f.visible = false; },
     rivalReady() { $('fight').disabled = false; if (active) hook(); },
     step(dt) {
       clock += dt; if (cardT > 0 && (cardT -= dt) <= 0) card.classList.remove('on');
-      const f = fighting(); if (f) { if (camera.fov === 30) place(); G.duel.update(dt, camera); } else { ninja.update(dt); fx.update(dt); }
+      const f = fighting(); if (f) { if (camera.fov === 30) place(); G.duel.update(dt, camera); } else { train(dt); ninja.update(dt); fx.update(dt); }
       const deep = ninja.transforming ? (ninja.powered && !ninja.current.startsWith('Burst') ? 0.9 : 1) : ninja.powered ? 0.72 : 0;
       this.flash(dt, camera);
       // the camera glides after the fighter; the canyon comes along, the loose rocks do not
       const o = ninja.object.position; if (f) { follow.copy(hero.object.position).lerp(G.rival.object.position, 0.5); follow.y = 0; } else { move.copy(o).sub(follow); const far = move.length(); move.multiplyScalar(Math.max(1 - Math.exp(-dt * 7), far > 0.45 ? 1 - 0.45 / far : 0)); follow.add(move); camera.position.add(move); controls.target.add(move); }
-      stage.dojo(dt, { at: follow, hero: o, deep, fighting: f, camera }); if (f) return;
+      stage.dojo(dt, { at: follow, hero: o, deep, fighting: f, camera, glow: G.glow, life: calm ? 0 : making() ? 0.4 : 1, tall: canvas.height }); if (f) return;
       if (making() && focusAt !== G.maker.focus) { focusAt = G.maker.focus; focusT = 1.1; }
       if (making() && focusT > 0) {                              // glide to the part being dressed, and round to the back for capes and gear
         const [y, d] = G.maker.focus, k = 1 - Math.exp(-dt * 7), sp = controls.off.setFromVector3(f1.copy(camera.position).sub(controls.target)), want = d === 4.6 ? Math.PI - .45 : .38; focusT -= dt; let turn = want - sp.theta; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
         sp.theta += turn * k; sp.phi += (1.47 - sp.phi) * k; sp.radius += (d * (view.w > view.h ? 1 : 1.5) - sp.radius) * k; controls.target.y += (y - controls.target.y) * k; camera.position.setFromSpherical(sp).add(controls.target);
       }
-      controls.update(); push += (pushTo - push) * (1 - Math.exp(-dt * (pushTo < 0 ? 12 : 2.2))); shake *= Math.exp(-dt * 7);
+      drift(dt); controls.update(); push += (pushTo - push) * (1 - Math.exp(-dt * (pushTo < 0 ? 12 : 2.2))); shake *= Math.exp(-dt * 7);
       const zoom = 1 / (1 - push * (calm ? 0.4 : 1)); if (Math.abs(zoom - was) > 1e-4) { camera.zoom = zoom; camera.updateProjectionMatrix(); was = zoom; }
       this.kick = [shake * 0.030 * Math.sin(clock * 61), shake * 0.030 * Math.sin(clock * 73 + 1)];
     },

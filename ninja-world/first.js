@@ -71,7 +71,7 @@ export function makeFirst(G) {
   const enter = el('button', { className: 'go', onclick: () => { finish(); $('enter').click(); } }), world = () => { enter.textContent = $('enter').textContent; enter.disabled = $('enter').disabled; }; new MutationObserver(world).observe($('enter'), { attributes: true, childList: true, characterData: true, subtree: true });
   const reveal = () => {
     const form = firstForm(G.power), o = rarityOf(G.power), tag = el('p', { className: 'tag', textContent: o.rarity }); tag.style.background = o.color; world(); step('done');
-    G.sound.play(o.chance < 20 ? 'win' : 'gong'); G.dojo.go(form.level);
+    G.sound.play(o.chance < 20 ? 'win' : 'gong'); G.motion.burst(); G.dojo.go(form.level);
     side.replaceChildren(tag, el('h2', { textContent: `${G.power} power` }), el('button', { className: 'alt', textContent: 'Try the special', onclick: e => { const b = e.target, ready = () => { if (!document.body.classList.contains('first')) return; if (G.hero.transforming) return setTimeout(ready, 100); b.disabled = false; G.dojo.special(); }; b.disabled = true; ready(); } }), enter, el('button', { className: 'alt', textContent: 'Train at the dojo', onclick: () => { finish(); $('drills').click(); } })); side.className = 'side';
   };
 
