@@ -52,7 +52,7 @@ class Fighter {
   spend(k) { const e = this.cost(k); if (this.energy < e) { if (!this.side) { this.game.sound?.play('empty'); this.game.emit('empty', this, k); } return false; } this.energy -= e; if (k === 'special') this.cheap = false; return true; }
   rank(k) { return this.ranks?.[k === 'weapon' ? `w:${this.weapon?.id}` : k] || 1; }
   practise(k, n = 1) { if (!this.side) { if (k === 'weapon') { if (!this.armed) return; k = `w:${this.weapon.id}`; } this.game.emit('skill', this, { k, n }); } }
-  cost(k) { return ((k === 'power' && this.form ? AWAKEN : k === 'special' && this.cheap ? 0.5 : 1) * (COST[k]) - cheaper(this, k) - (k === 'vanish' ? this.rank(k) - 1 : k === 'power' ? 2 * (this.rank(k) - 1) : k === 'special' && !(this.armed && !this.form) && this.rank(k) >= 3 ? 7 : 0)) / 100; }
+  cost(k) { return ((k === 'power' && this.form ? AWAKEN : COST[k]) * (k === 'special' && this.cheap ? 0.5 : 1) - cheaper(this, k) - (k === 'vanish' ? this.rank(k) - 1 : k === 'power' ? 2 * (this.rank(k) - 1) : k === 'special' && !(this.armed && !this.form) && this.rank(k) >= 3 ? 7 : 0)) / 100; }
   gain(e) { this.energy = Math.min(1, this.energy + e); }
 
   press(k) {
