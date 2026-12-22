@@ -28,7 +28,7 @@ swap('game.js', ['  // ---------- sound, sleep and touch', `  // ---------- only
     const free = () => { G.grind.all = true; for (const e of ELS) G.fusion.grant(e); for (const r of RACES) G.kin.state.points[r.id] = 1e6; G.grind.paint(); }; let had = !!store.get(KEY2); if (had) free();
     const name = () => { B.textContent = had ? store.get(KEY2 + '-zero') ? 'Back to the grind' : 'Start from level 1' : 'Unlock everything'; }; name();
     const change = (away, to, d) => { if (!store.set(KEY2 + away, G.keep()) || !store.set(KEY, d)) return; store.set(KEY2, to); G.save = () => {}; location.reload(); };
-    const zero = () => { const k = G.keep(), kin = k.kin; return { ...k, level: FORMS.findIndex(f => f.element === G.power) + 1, xp: 0, beaten: [], skills: {}, techs: undefined, fusion: undefined, grind: { v: 1 }, kin: { race: kin.race, bare: kin.bare, gave: true, points: {}, use: {}, souls: [], soul: '' } }; };
+    const zero = () => { const k = G.keep(), kin = k.kin; return { ...k, level: FORMS.findIndex(f => f.element === G.power) + 1, xp: 0, beaten: [], skills: {}, techs: undefined, fusion: undefined, grind: { v: 1 }, hunt: undefined, kin: { race: kin.race, bare: kin.bare, gave: true, points: {}, use: {}, souls: [], soul: '' } }; };
     B.onclick = () => {
       if (had) return change('-full', null, store.get(KEY2 + '-zero') || zero()); const full = store.get(KEY2 + '-full'); if (full) return change('-zero', 1, full);
       if (!G.grind.keep().grind.kept.includes('ult')) store.set(KEY2 + '-zero', G.keep()); store.set(KEY2, 1); had = true; free(); G.training.add(1e5); G.armory.earn(30000); $('next').disabled = false; $('next').click(); name(); }; }

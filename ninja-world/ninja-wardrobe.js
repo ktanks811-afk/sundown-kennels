@@ -5,6 +5,7 @@
 //   wardrobe.items('head')                    // every piece in a slot;  randomOutfit(wardrobe) makes a new look
 // An outfit is plain JSON, so it can be saved, copied or sent to another player as it is.
 import { MARKS } from './race-gear.js';
+import { FOLDS, LOOK, SHINE, TEXTILE, seams, softness, swung } from './cloth.js';
 import * as THREE from 'three';
 export const SLOTS = [['head', 'Headwear'], ['face', 'Masks'], ['neck', 'Neck'], ['top', 'Tops'], ['shoulder', 'Shoulders'], ['arms', 'Arms'], ['belt', 'Belts'], ['legs', 'Legs'], ['feet', 'Footwear'], ['back', 'Back']];
 export const NEEDED = { top: 'Chest bindings', legs: 'Ninja trousers' };           // these two can be changed but never empty
@@ -142,6 +143,19 @@ function orient(g, first, scalpStart) {                        // make each clos
 const piece = (n, p = '', c = null) => ({ n, ...(p ? { p } : {}), ...(c ? { c } : {}) });
 export const defaultOutfit = () => ({ v: 1, name: 'Ninja', shape: 'Athletic', height: 1, skin: '#e8a878', eyes: 'Fierce', iris: '#35e0e6', mark: '', hair: 'Dragon flame', hairRoot: '#1c1638', hairTip: '#6a5fd0', colors: ['#2b3568', '#8e1530', '#f0b440'],
   slots: { head: piece('Shinobi headband'), face: piece('Cloth half mask'), neck: piece('Long hero scarf', '', ['#d22b3c', '#8e1530', '#f0b440']), top: piece('Training vest'), arms: piece('Gold ring bracers'), belt: piece('Long sash', '', ['#d22b3c', '#8e1530', '#f0b440']), legs: piece('Ninja trousers'), feet: piece('Tabi boots'), back: piece('Back sword') } });
+// whole looks for one tap: they change the clothes and leave the ninja's face, hair and body alone
+const look = (name, colors, slots) => ({ name, colors, slots: Object.fromEntries(Object.entries(slots).map(([s, v]) => [s, Array.isArray(v) ? piece(...v) : piece(v)])) });
+export const LOOKS = [
+  look('Storm captain', ['#1f2a52', '#8e1530', '#f0b440'], { top: 'Storm captain coat', arms: 'Fingerless gloves', belt: ['Double belt'], legs: 'Strapped war trousers', feet: 'Fighter boots', back: 'Back sword', shoulder: 'Epaulettes' }),
+  look('Warlord', ['#5a1020', '#1b1c26', '#f0b440'], { head: 'Samurai helmet', top: 'Lamellar cuirass', shoulder: 'Warlord pauldrons', arms: 'Layered plate gauntlets', belt: 'Four panel war belt', legs: 'Slim trousers', feet: 'Dragon plate boots' }),
+  look('Dragon heir', ['#17594a', '#0e2f2a', '#f0b440'], { head: 'Phoenix crown', top: 'Dragon scale mail', shoulder: 'Dragon horn pauldrons', arms: 'Dragon claw gauntlets', belt: 'Oni mask belt', legs: 'Dragon hakama', feet: 'Tabi boots' }),
+  look('Sunburst', ['#f3f1ea', '#d9572b', '#f0b440'], { head: ['Rising sun band', '', ['#d9572b', '#8e1530', '#f0b440']], top: 'Sunburst haori', arms: 'Arm wraps', belt: ['Long sash', '', ['#d9572b', '#8e1530', '#f0b440']], legs: ['Dragon hakama', '', ['#2b2320', '#d9572b', '#f0b440']], feet: 'Straw sandals' }),
+  look('Outlaw', ['#24262f', '#7a1020', '#aeb4c2'], { face: 'Cloth half mask', neck: ['Ragged scarf', '', ['#7a1020', '#4a0a14', '#aeb4c2']], top: 'Shredded war coat', arms: 'Full arm wraps', belt: 'Kunai belt', legs: 'Strapped war trousers', feet: 'Buckle boots' }),
+  look('Storm king', ['#2b2350', '#5b2f91', '#6fd2e8'], { head: 'King crown', top: 'War harness', shoulder: 'Fur mantle', arms: 'Plate bracers', belt: 'Champion belt', legs: 'Layered war skirt', feet: 'Fur boots', back: 'Storm king cape' }),
+  look('Phoenix dancer', ['#c2263a', '#f79a2c', '#f7e05a'], { head: 'Phoenix crown', top: 'Chest bindings', shoulder: 'War shawl', arms: 'Flowing half sleeves', belt: 'Rope belt', legs: 'Phoenix tail skirt', feet: 'Cloud walkers' }),
+  look('Night monk', ['#26324a', '#10141f', '#c9a06a'], { neck: 'Bead necklace', top: 'Twin layer war robe', arms: 'Wrist wraps', belt: 'Bead belt', legs: 'Bandaged legs', feet: 'Wrapped sandals' }),
+];
+export const wearLook = (o, L) => { o.colors = [...L.colors]; o.slots = JSON.parse(JSON.stringify(L.slots)); };
 export function randomOutfit(W, keep = {}) {
   const pick = a => a[Math.floor(Math.random() * a.length)], H = Math.random(), hsl = (h, s, l) => '#' + new THREE.Color().setHSL((h + 1) % 1, s, l).getHexString(), deep = Math.random() < .7;
   const main = hsl(H, .25 + Math.random() * .4, deep ? .10 + Math.random() * .16 : .5 + Math.random() * .4), second = hsl(H + pick([.08, .5, .42, .58, .0, .33]), .55 + Math.random() * .3, deep ? .35 + Math.random() * .2 : .12 + Math.random() * .15), trim = pick(['#f0b440', '#f3f1ea', '#aeb4c2', '#d22b3c', '#6fd2e8', hsl(H + .5, .7, .55)]);
@@ -152,7 +166,7 @@ export function randomOutfit(W, keep = {}) {
 
 export async function loadWardrobe(url, { onProgress } = {}) {
   const buf = await new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(url, onProgress), dv = new DataView(buf), jl = dv.getUint32(12, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl))).extras, B0 = 28 + jl, bones = info.bones, by = {}, cache = new Map();
-  for (const it of info.items) (by[it.s] ||= []).push(it);
+  for (const it of info.items) (by[it.s] ||= []).push(it); for (const s in by) by[s].sort((a, b) => (b.m || 0) - (a.m || 0));       // m: the master pieces come first
   const armB = new Set(bones.map((b, i) => /UpperArm|LowerArm|Hand|Finger|Thumb/.test(b) ? i : -1)), legB = new Set(bones.map((b, i) => /Leg|Foot|Toes/.test(b) ? i : -1)), chain = new Set(bones.map((b, i) => /Cape|Scarf|Sash/.test(b) ? i : -1));
   function get(slot, name) {
     const key = slot + '/' + name; if (cache.has(key)) return cache.get(key); const it = (by[slot] || []).find(x => x.n === name); if (!it) return null;
@@ -161,7 +175,7 @@ export async function loadWardrobe(url, { onProgress } = {}) {
     const idx = new Uint16Array(buf.slice(B0 + it.o + n * 20, B0 + it.o + n * 20 + it.t * 6)); let low = 9; for (let i = 0; i < n; i++) low = Math.min(low, p[i * 3 + 2]);
     const headish = slot === 'head' || slot === 'face' || slot === 'eyes' || slot === 'mark' || slot === 'back' || name === 'head' || name === 'scalp';
     for (let i = 0; i < n; i++) { const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2]; where('a', x, y, z); const u = out[0]; reg[i] = headish ? '' : slot === 'arms' ? 'a' : slot === 'feet' || name === 'feet' ? 'l' : slot === 'legs' || name === 'legs' ? (z < .90 && wl[i] > .3 ? 'l' : 't') : wa[i] > .5 && u > .04 ? 'a' : 't'; if (slot === 'shoulder') reg[i] = u > -.02 && Math.abs(x) > .14 ? 'a' : 't'; if (/Finger|Thumb/.test(bones[J[i * 4]]) || Math.abs(p[i * 3 + 1]) > .3) reg[i] = ''; }
-    const pc = { it, p, nr, zone, ao, J, W, reg, idx, wa, wl, low }; cache.set(key, pc); return pc;
+    const pc = { it, p, nr, zone, ao, J, W, reg, idx, wa, wl, low, seam: seams(p, zone, idx), soft: softness(it) }; cache.set(key, pc); return pc;
   }
   const add = (G, pc, both) => scan(pc, (r, x, y, z) => { const sd = x < 0 ? 1 : 0; where(r, x, y, z); G.put(r, sd, Grid.at(r, out[0], out[1]), out[2]); if (both && r === 'l') { where('t', x, y, z); G.put('t', 0, Grid.at('t', out[0], out[1]), out[2]); } });
   const own = pc => ({ ...pc, p: pc.p.slice(), reg: pc.reg });
@@ -177,6 +191,7 @@ export async function loadWardrobe(url, { onProgress } = {}) {
   function build(o) {
     const S = {}; for (const [s] of SLOTS) { const q = o.slots[s], pc = q && get(s, q.n) || (NEEDED[s] && get(s, NEEDED[s])); if (pc) S[s] = Object.assign(own(pc), { look: q || {} }); }
     const base = ['trunk', 'legs', 'feet', 'hands', 'head'].filter(n => !(n === 'feet' && S.feet?.it.hide === 'feet') && !(n === 'hands' && S.arms?.it.hide === 'hands')).map(n => own(get('base', n)));
+    const skinAt = new Grid(0); for (const pc of base) if (pc.it.n !== 'hands' && pc.it.n !== 'head') add(skinAt, pc, true);
     // bottom layer first. Each later piece is moved clear of the ones before it.
     const G = new Grid(0), over = { base: new Grid(0), legs: new Grid(0), top: new Grid(0) }; const boots = new Grid(0), sleeves = new Grid(0);
     if (S.feet) { add(boots, S.feet); tuck(S.legs, boots, .005, .030); } add(G, S.legs, true);
@@ -188,14 +203,24 @@ export async function loadWardrobe(url, { onProgress } = {}) {
     for (const s in S) if (s !== 'back') { const pc = S[s], sk = (s === 'top' && long) || s === 'belt', to = [over.base, ...(s === 'feet' || s === 'belt' || s === 'top' ? [over.legs] : []), ...(s !== 'top' && s !== 'legs' && s !== 'feet' ? [over.top] : [])]; scan(pc, (r, x, y, z) => { if (sk && r === 't' && z < 1.0) return; const sd = x < 0 ? 1 : 0; where(r, x, y, z); const i = Grid.at(r, out[0], out[1]); for (const g of to) g.put(r, sd, i, out[2]); }); }
     const list = [...base, ...Object.values(S)], eyes = get('eyes', o.eyes) || get('eyes', 'Fierce'), mk = o.mark && get('mark', o.mark); if (!/Blindfold|Battle goggles|Energy visor/.test(S.face?.it.n || '')) list.push(own(eyes)); if (mk) list.push(own(mk));
     // body shape, applied to skin and clothes alike
-    const F = { chest: 1, waist: 1, hips: 1, arm: 1, leg: 1, ...SHAPES[o.shape] };
+    const skirted = /kilt|skirt|tabard/i.test(S.legs.it.n), deep = skirted ? .10 : S.top.low < .9 ? .06 : 0, F = { chest: 1, waist: 1, hips: 1, arm: 1, leg: 1, ...SHAPES[o.shape] };
     let nv = 0, ni = 0; for (const pc of list) { nv += pc.p.length / 3; ni += pc.idx.length; }
-    const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), col = new Float32Array(nv * 3), zone = new Float32Array(nv), pat = new Float32Array(nv), thin = new Float32Array(nv), shade = new Float32Array(nv), pc2 = new Float32Array(nv * 3), J = new Uint16Array(nv * 4), Wt = new Float32Array(nv * 4), index = []; let v0 = 0, glow = 0;
+    const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), col = new Float32Array(nv * 3), zone = new Float32Array(nv), pat = new Float32Array(nv), thin = new Float32Array(nv), shade = new Float32Array(nv), pc2 = new Float32Array(nv * 3), drape = new Float32Array(nv * 4), J = new Uint16Array(nv * 4), Wt = new Float32Array(nv * 4), index = []; let v0 = 0, glow = 0;
     for (const pc of list) {
       const { p, it, look = {} } = pc, n = p.length / 3, skinny = it.s === 'base', dyes = (look.c || o.colors).map(linear), P = Math.max(0, PATTERNS.indexOf(look.p || it.pat || 'plain')), hidden = new Uint8Array(n);
       if (it.s === 'base' || it.s === 'legs' || it.s === 'top') for (let i = 0; i < n; i++) { const r = pc.reg[i]; if (!r) continue; const sd = p[i * 3] < 0 ? 1 : 0; where(r, p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); hidden[i] = over[it.s].around(r, sd, out[0], out[1]) > out[2] + .0035 ? 1 : 0; }
       if (it.s === 'base' && it.n === 'legs') for (let i = 0; i < n; i++) if (p[i * 3 + 2] > .78) hidden[i] = 1;            // there are always trousers up here
       if (it.n === 'hands' && S.arms?.it.hide === 'handL') for (let i = 0; i < n; i++) if (p[i * 3] > 0) hidden[i] = 1;
+      // how loose each point hangs: what stands clear of the body and has nothing hard in it. It is worked out before the body shape changes the numbers
+      const loose = new Float32Array(n), place = new Uint8Array(n), soft = it.s === 'base' ? 0 : pc.soft, span = clamp(.97 - pc.low, .2, .55), sheet = it.s === 'legs' && skirted;
+      if (it.s === 'top' || it.s === 'legs' || it.s === 'belt' || it.s === 'arms' || it.s === 'shoulder') for (let i = 0; i < n; i++) {
+        const r = pc.reg[i], a = i * 3; if (!r || !soft || chain.has(pc.J[i * 4]) || (pc.zone[i] > 2 && pc.zone[i] !== 6)) continue; const x = p[a], y = p[a + 1], z = p[a + 2], sd = x < 0 ? 1 : 0;
+        if (r === 'a') { where('a', x, y, z); const clear = out[2] - (skinAt.read('a', sd, out[0], out[1]) || .05); loose[i] = clamp((clear - .022) / .075, 0, 1) * clamp((out[0] - .12) / .2, 0, 1); place[i] = x < 0 ? 2 : 1; }
+        else if (z < 1) { const leg = r === 'l' && !sheet; where('l', x, y, z); const clear = leg ? out[2] - (skinAt.read('l', sd, out[0], out[1]) || .05) : 1; loose[i] = leg ? .55 * clamp((clear - .035) / .06, 0, 1) * clamp((.62 - z) / .4, 0, 1) : span / .55 * clamp((.97 - z) / span, 0, 1) ** 1.15; }
+      }
+      // how far behind the hanging cloth a thigh is drawn, so that a raised knee lifts the skirt instead of coming through it
+      const skinBack = ['trunk', 'legs', 'feet'].includes(it.n) && skinny, behind = (z, Z) => skinny ? (skinBack ? .008 + deep * clamp((z - .42) / .18, 0, 1) * clamp((1.03 - z) / .04, 0, 1) : 0) : it.s === 'legs' ? (sheet && Z !== 3 ? 0 : .004 + deep * clamp((z - .42) / .18, 0, 1) * clamp((1.03 - z) / .04, 0, 1)) : 0;
+      const flowing = it.s === 'legs' && /hakama|bell bottom|flow/i.test(it.n);
       const shift = it.s === 'back' ? .13 * (F.chest - 1) : 0;
       for (let i = 0; i < n; i++) {
         const a = i * 3, b = v0 + i, z = p[a + 2];
@@ -207,12 +232,13 @@ export async function loadWardrobe(url, { onProgress } = {}) {
         pos[b * 3] = p[a]; pos[b * 3 + 1] = p[a + 2]; pos[b * 3 + 2] = -p[a + 1]; nrm[b * 3] = pc.nr[a]; nrm[b * 3 + 1] = pc.nr[a + 2]; nrm[b * 3 + 2] = -pc.nr[a + 1];
         const Z = pc.zone[i], c = Z < 3 ? dyes[Z] : Z === SKIN ? linear(o.skin) : Z === IRIS ? linear(o.iris) : Z === HAIR ? linear(o.hairRoot) : linear(FIXED[Z]), sh = .5 + .5 * pc.ao[i], t = (1 - sh) * .35;
         col[b * 3] = c.r * (sh + t * .55); col[b * 3 + 1] = c.g * (sh + t * .45); col[b * 3 + 2] = c.b * (sh + t * .85); zone[b] = Z; shade[b] = sh; thin[b] = chain.has(pc.J[i * 4]) ? 1 : 0; pat[b] = Z === 0 ? P : 0; pc2[b * 3] = dyes[1].r; pc2[b * 3 + 1] = dyes[1].g; pc2[b * 3 + 2] = dyes[1].b;
+        const hang = (loose[i] > .001 && !place[i] && (flowing || sheet || pc.reg[i] !== 'l')) || (flowing && p[a + 2] < .97) || (thin[b] && it.cape) ? 1 : 0; drape[b * 4] = loose[i]; drape[b * 4 + 1] = place[i] + (Z < 3 || Z === 6 ? soft : 0) * .9; drape[b * 4 + 2] = pc.seam[i] + (hang ? 2 : 0); drape[b * 4 + 3] = behind(z, Z);
         for (let k = 0; k < 4; k++) { J[b * 4 + k] = pc.J[i * 4 + k]; Wt[b * 4 + k] = pc.W[i * 4 + k] / 255; }
       }
       for (let t = 0; t < pc.idx.length; t += 3) { const a = pc.idx[t], b = pc.idx[t + 1], c = pc.idx[t + 2]; if (!(hidden[a] && hidden[b] && hidden[c])) index.push(v0 + a, v0 + b, v0 + c); }
       v0 += n;
     }
-    const g = new THREE.BufferGeometry(), at = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(a, s)); at('position', pos, 3); at('normal', nrm, 3); at('color', col, 3); at('zone', zone, 1); at('pat', pat, 1); at('shade', shade, 1); at('thin', thin, 1); at('dye2', pc2, 3); at('skinIndex', J, 4); at('skinWeight', Wt, 4); g.setIndex(index);
+    const g = new THREE.BufferGeometry(), at = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(a, s)); at('position', pos, 3); at('normal', nrm, 3); at('color', col, 3); at('zone', zone, 1); at('pat', pat, 1); at('shade', shade, 1); at('thin', thin, 1); at('dye2', pc2, 3); at('drape', drape, 4); at('skinIndex', J, 4); at('skinWeight', Wt, 4); g.setIndex(index);
     const trim = S.head?.it.hair || 'all', hair = buildHair(o.hair, trim, get('base', 'scalp'), bones);
     return { suit: g, hair, bones, capes: S.back?.it.cape ? info.capes : null, hairColors: [o.hairRoot, o.hairTip], height: o.height || 1, skin: o.skin, lift: S.feet?.it.lift || 0, tris: index.length / 3 + hair.index.count / 3 };
   }
@@ -241,8 +267,9 @@ export function suitMaterial(ramp, u) {
   const m = new THREE.MeshToonMaterial({ name: 'Outfit', vertexColors: true, gradientMap: ramp });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = 'attribute float zone,pat,shade;varying float vShade;attribute vec3 dye2;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone=zone;vShade=shade;vPat=pat;vDye2=dye2;vRest=position;vRestN=normal;');
-    s.fragmentShader = `${WEAR}${MARKS}uniform vec3 cloth0,cloth1,cloth2,glowC,evoC;uniform float wornBy,evoEye;varying float vShade;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;
+    swung(s, u);
+    s.vertexShader = 'varying vec4 vDrape;attribute float zone,pat,shade;varying float vShade;attribute vec3 dye2;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone=zone;vShade=shade;vPat=pat;vDye2=dye2;vRest=position;vRestN=normal;vDrape=vec4(step(1.5,drape.z),fract(drape.y)/.9,drape.z,swAir.w*drape.x);');
+    s.fragmentShader = `${LOOK}${TEXTILE}${WEAR}${MARKS}varying vec4 vDrape;uniform vec3 cloth0,cloth1,cloth2,glowC,evoC;uniform float wornBy,evoEye;varying float vShade;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 float ed(float d){return smoothstep(-1.,1.,d/max(fwidth(d),1e-5));}
@@ -264,8 +291,11 @@ float pattern(int k,vec2 p){
 ` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     { int z=int(vZone+.5);vec3 an=abs(vRestN);vec2 q=vec2(an.z>=an.x?vRest.x:vRest.z,vRest.y);if(an.y>max(an.x,an.z)*1.6)q=vRest.xz;float k=vPat>.5?pattern(int(vPat+.5),q):0.;
       vec3 second=vDye2;vec3 form=z==0?cloth0:z==1?cloth1:cloth2;
-      diffuseColor.rgb=mix(diffuseColor.rgb,second,k*.85);if(z<3)diffuseColor.rgb=mix(diffuseColor.rgb,mix(form,cloth1,k*.85)*vShade,wornBy);if(z!=${GLOW}&&z!=${IRIS})diffuseColor.rgb=battered(diffuseColor.rgb,vRest,vRestN,z<3?1.:0.,vShade);
+      diffuseColor.rgb=mix(diffuseColor.rgb,second,k*.85);if(z<3)diffuseColor.rgb=mix(diffuseColor.rgb,mix(form,cloth1,k*.85)*vShade,wornBy);if(vDrape.y>.02||z==${6})diffuseColor.rgb=textile(diffuseColor.rgb,vRest,step(.5,vDrape.x),vDrape.w*.06,vDrape.z-2.*step(.5,vDrape.x),z==2?1.:0.,vDrape.y);
+      if(z==4)metalK=.75;else if(z==5)sheenK=.35;else if(z==2)sheenK=.55;else if(z==0||z==1)sheenK=vDrape.y<.02?.6:.10;if(z==10){vec4 fr=folds(vRest*vec3(75.,28.,75.));diffuseColor.rgb*=.72+.5*smoothstep(.38,.62,fr.x);}
+      if(z!=${GLOW}&&z!=${IRIS})diffuseColor.rgb=battered(diffuseColor.rgb,vRest,vRestN,z<3?1.:0.,vShade);
       if(z==${SKIN})diffuseColor.rgb=mix(diffuseColor.rgb,tintC*(.55+.45*vShade),tintK);if(z<6||z==${SKIN})diffuseColor.rgb=mix(diffuseColor.rgb,markC,marks(vRest,vRestN)*.85); }`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FOLDS).replace('#include <opaque_fragment>', SHINE + '\n#include <opaque_fragment>')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
     { int z=int(vZone+.5);if(z==${GLOW}||z==${IRIS})totalEmissiveRadiance+=mix(z==${IRIS}?mix(vColor.rgb,evoC,evoEye):vColor.rgb,glowC,wornBy*.8)*(z==${IRIS}?.75+evoEye*.9*(1.-wornBy):.75);if(z<6||z==${SKIN})totalEmissiveRadiance+=markC*marks(vRest,vRestN)*.55; }`);
   };

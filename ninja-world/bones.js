@@ -5,6 +5,7 @@
 //   bones.bend(key, k)                    0 is whole, 1 is broken through. The caller decides how fast
 //   bones.mend()
 import * as THREE from 'three';
+import { SWING } from './cloth.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, lerp = THREE.MathUtils.lerp, UP = V(0, 1, 0), M4 = () => new THREE.Matrix4();
 const BONE = '#fff3d6', SHADE = '#dcc9a6', HOLE = '#1b0f3a', TOOTH = '#ffffff', MARROW = '#c21b34';
 
@@ -36,6 +37,8 @@ const shellMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
   fragmentShader: `${HEAT}void main(){float f=pow(1.-abs(dot(normalize(vN),normalize(vE))),1.9),h=near();vec3 c=mix(vec3(.02,.10,.42),vec3(.22,.85,1.),f);c=mix(c,vec3(1.,.12,.16),h*.65);float l=line();gl_FragColor=vec4(c+vec3(.6,1.,1.)*l,clamp(.10+.62*f+.18*h+.7*l,0.,1.)*k);
   #include <colorspace_fragment>
   }` });
+// loose cloth has to swing here just as it does on the ninja
+const looseShell = u => { const m = shellMat.clone(); m.uniforms = { ...heat, ...u }; m.vertexShader = SWING + shellMat.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\n  transformed=swing(transformed);'); return m; };
 
 // ---------- building. A part is a flat list of triangles, so that it can be cut anywhere
 const hue = {}, rgb = c => hue[c] ||= new THREE.Color(c);
@@ -113,7 +116,7 @@ export class Bones {
     // the real ones only leave the camera's layer, because other code keeps using them; a copy of light stands in for each
     if (!on) { for (const [o, mask, copy] of this.swapped) { o.layers.mask = mask; copy?.removeFromParent(); } this.swapped = []; this.mend(); return; }
     const A = this.n.arms, held = new Set([A?.R, A?.L, A?.C, ...Object.values(this.meshes)].filter(Boolean)), found = [], walk = o => { if (held.has(o)) return; if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.material) found.push(o); o.children.forEach(walk); }; walk(this.n.object);
-    for (const o of found) { const m = Array.isArray(o.material) ? o.material[0] : o.material; let copy = null; if (o.isMesh && !o.isInstancedMesh && !m.transparent && m.side !== THREE.BackSide) { if (o.isSkinnedMesh) { copy = new THREE.SkinnedMesh(o.geometry, shellMat); copy.bind(o.skeleton, o.bindMatrix); } else copy = new THREE.Mesh(o.geometry, shellMat); copy.frustumCulled = false; o.add(copy); } this.swapped.push([o, o.layers.mask, copy]); o.layers.set(31); }
+    for (const o of found) { const m = Array.isArray(o.material) ? o.material[0] : o.material; let copy = null; if (o.isMesh && !o.isInstancedMesh && !m.transparent && m.side !== THREE.BackSide) { if (o.isSkinnedMesh) { copy = new THREE.SkinnedMesh(o.geometry, o.geometry.attributes.drape && this.n.drape ? this.loose ||= looseShell(this.n.drape.u) : shellMat); copy.bind(o.skeleton, o.bindMatrix); } else copy = new THREE.Mesh(o.geometry, shellMat); copy.frustumCulled = false; o.add(copy); } this.swapped.push([o, o.layers.mask, copy]); o.layers.set(31); }
   }
   // a point of the pose the bones were made in, where it is now, and back
   world(key, v, out = V()) { const p = this.list.find(q => q.key === key), J = this.joints[p.bone]; return out.copy(v).applyMatrix4(J.inv).applyMatrix4(J.b.matrixWorld); }
@@ -140,7 +143,7 @@ export class Bones {
   }
   bend(key, k) { const q = new THREE.Quaternion(), T = M4(), B = this.broken.find(b => b.key === key); if (B) for (const b of B.bits) { q.setFromAxisAngle(b.turn, b.angle * k); T.makeTranslation(b.pivot.x + b.push.x * k, b.pivot.y + b.push.y * k, b.pivot.z + b.push.z * k).multiply(M4().makeRotationFromQuaternion(q)).multiply(M4().makeTranslation(-b.pivot.x, -b.pivot.y, -b.pivot.z)); b.m.matrix.copy(b.J.inv).multiply(T); b.m.matrixWorldNeedsUpdate = true; } }
   mend() { for (const { bits } of this.broken) for (const { m } of bits) { m.removeFromParent(); m.children[0].geometry.dispose(); } if (this.broken.length) for (const name in this.meshes) for (const o of this.meshes[name].children) if (o.geometry !== whole[name]) { o.geometry.dispose(); o.geometry = whole[name]; } this.broken = []; }
-  dispose() { this.show(false); for (const k in this.meshes) this.meshes[k].removeFromParent(); }
+  dispose() { this.show(false); this.loose?.dispose(); for (const k in this.meshes) this.meshes[k].removeFromParent(); }
 }
 // Splinters that fly off a break. They use the same look as the bones.
 export function splinters(n) {
