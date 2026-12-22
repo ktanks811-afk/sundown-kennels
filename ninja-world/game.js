@@ -1,6 +1,6 @@
 // Starts the game and switches between its two parts: the dojo (home screen, creator, forms, practice) and the open world.
 import { makePacer } from './pace.js';
-import { prepare, ready, installButton } from './app.js';
+import { prepare, ready, installButton, stayFresh } from './app.js';
 import { arrive, makeAccount } from './account.js';
 const $ = id => document.getElementById(id), KEY = 'ninja-game-v1';
 const start = async saved => { try {
@@ -72,6 +72,6 @@ const start = async saved => { try {
   const rivalIn = loadNinja('rival.glb', { moves: G.hero, ...RIVAL }).then(async r => { r.show(false); stage.scene.add(r.object); G.rival = r; G.armory.rivalReady(r); G.duel = makeDuel(G); dojo.rivalReady(); });
   rivalIn.catch(e => { console.error(e); $('fight').textContent = 'Rival did not load'; });
   try { const x = await makeExplore(G, saved?.world); await rivalIn.catch(() => {}); if (!window.__manual) await renderer.compileAsync(x.scene, x.camera).catch(() => {}); explore = G.explore = x; G.online = makeOnline(G, () => enter()); $('online').disabled = false; $('enter').textContent = 'Enter the world'; $('enter').disabled = $('drills').disabled = $('toshop').disabled = false; } catch (e) { console.error(e); $('enter').textContent = 'World did not load'; }
-  ready();
+  ready(); stayFresh(() => { const c = document.body.classList; return c.contains('dojo') && !document.querySelector('dialog[open]') && !['world', 'making', 'first', 'fighting', 'shopping'].some(k => c.contains(k)) && !G.duel?.on && !explore?.market.on; });
 } catch (e) { console.error(e); if (/fetch|import|network/i.test(e?.message)) return self.retryLoad(); $('load').hidden = false; $('lmsg').textContent = 'The game could not start here. Try reloading, or open it in another browser.'; } };
 const hot = self.claude?.hot; hot?.ready ? hot.ready(start) : start(hot?.data);

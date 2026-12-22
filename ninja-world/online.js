@@ -103,7 +103,7 @@ export function makeOnline(G, enter) {
       : L.map(([who, now, cap], i) => el('div', { className: 'netrow' }, el('b', { textContent: who }), el('span', { textContent: `${now} of ${cap} players` }), el('button', { textContent: going === i ? 'Joining' : 'Join', className: 'go', disabled: now >= cap || going >= 0, onclick: () => { going = i; send({ t: 'join', room: i, me: me() }); paint(); } })))));
   };
   const lobby = () => { listed = ''; if (!joined()) { servers = []; going = -1; if (ws) send({ t: 'leave' }); else connect(); } open($('net')); paint(); };
-  $('online').onclick = $('wnet').onclick = lobby; $('netclose').onclick = () => shut($('net')); $('netretry').onclick = () => { servers = []; paint(); connect(); }; $('netleave').onclick = () => { shut($('net')); quit(); };
+  $('wnet').onclick = lobby; $('online').onclick = () => G.power ? lobby() : $('gift').click(); $('netclose').onclick = () => shut($('net')); $('netretry').onclick = () => { servers = []; paint(); connect(); }; $('netleave').onclick = () => { if (duel || !ws) { shut($('net')); return quit(); } send({ t: 'leave' }); clear(); told = listed = ''; servers = []; paint(); };
   $('net').addEventListener('close', () => { if (!joined() && going < 0) hangUp(); }); $('meet').onclick = () => challenge(closest);
   const tell = () => { told = JSON.stringify(me()); send({ t: 'me', me: me() }); };
 
