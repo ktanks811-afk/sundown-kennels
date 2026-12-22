@@ -2,7 +2,7 @@
 //   const sound = new Sound();  sound.unlock();            // call unlock() from a tap or key press; browsers require it
 //   sound.play('hit');  sound.special('Frost', 'cast');  sound.special('Frost', 'land');
 //   sound.charge(true); sound.charge(false);  sound.muted = true;
-const LOUD = { swing: 5, bigswing: 4, hit: 2.8, heavy: 1.6, guard: 3.2, dodge: 4, dash: 2.6, vanish: 3.4, appear: 3.6, shot: 2.6, thud: 1.8, down: 2, empty: 3, slash: 4, cut: 2.6, clang: 2.2, kiswing: 3, chain: 3, throw: 4, eat: 3, draw: 2.6 };
+const LOUD = { swing: 5, bigswing: 4, hit: 2.8, heavy: 1.6, guard: 3.2, dodge: 4, dash: 2.6, vanish: 3.4, appear: 3.6, shot: 2.6, thud: 1.8, down: 2, empty: 3, slash: 4, cut: 2.6, clang: 2.2, kiswing: 3, chain: 3, throw: 4, eat: 3, draw: 2.6, ready: 2.6 };
 export class Sound {
   constructor(ctx = null) { this.ctx = ctx; this.muted = false; this.last = {}; this.boost = 1; if (ctx) this.build(); }
   unlock() { if (!this.ctx) { const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) return; this.ctx = new C(); this.build(); } if (this.ctx.state !== 'running') this.ctx.resume?.()?.catch?.(() => {}); }
@@ -63,6 +63,7 @@ export class Sound {
       case 'lose': [330, 294, 247, 196].forEach((f, i) => this.tone(t + i * 0.17, 0.6, 0.26, f, f * 0.98, { type: 'triangle', big: true })); break;
       case 'thunder': this.noise(t, 0.05, 0.9 * m, 7000, 2200, { type: 'highpass', big: true }); this.noise(t + 0.02, 1.6 + m, 0.35 + 0.6 * m, 900 + 900 * m, 60, { type: 'lowpass', attack: 0.03 + 0.2 * (1 - m), big: true }); this.noise(t + 0.5, 1.8, 0.3, 260, 50, { type: 'lowpass', attack: 0.3, big: true }); this.tone(t, 0.9, 0.25 + 0.5 * m, 70, 26, { attack: 0.02, big: true }); break;
       case 'crash': this.tone(t, 0.3, 0.7, 120 * r, 38, { big: true }); this.noise(t, 0.35, 0.8, 1500 * r, 220, { q: 0.6, big: true }); for (let i = 0; i < 5; i++) this.noise(t + 0.05 + i * 0.05 * r, 0.06, 0.4, 900 + 500 * i, 400, { q: 1.4 }); break;
+      case 'ready': this.tone(t, 0.16, 0.22, 1320, 1330, { type: 'triangle' }); this.tone(t + 0.06, 0.34, 0.24, 1980, 1990, { type: 'triangle', big: true }); break;
       case 'empty': this.tone(t, 0.09, 0.2, 190, 140, { type: 'square' }); break;
     }
     this.boost = 1;

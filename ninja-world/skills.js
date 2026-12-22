@@ -4,6 +4,7 @@
 // What a rank does in a fight is in ninja-fight.js, next to the thing it changes; the words for it are here. Saved in ninja-game-v1 as skills.
 import { WEAPONS } from './ninja-weapons.js';
 import { open, shut } from './duel.js';
+import { trickOf } from './form-tricks.js';
 const $ = id => document.getElementById(id), LAST = 5, STEP = [1, 2, 3.5, 6];
 // need: points from rank 1 to 2; the later ranks cost more by STEP
 export const SKILLS = {
@@ -30,7 +31,7 @@ export function makeSkills(G, kept) {
   const face = k => { if (k.startsWith('w:')) { const c = el('canvas', { width: 148, height: 156 }); G.armory.paint(c, k.slice(2)); return c; } const s = el('span', { className: 'glyph' }); if (k === 'form') { s.classList.add('level'); s.textContent = G.training.level; const f = G.training.forms()[G.training.level - 1]; if (f) s.style.background = `linear-gradient(135deg,${f.hair[0]},${f.glow[0]} 60%,${f.glow[1]})`; return s; } s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SKILLS[k].icon}"/></svg>`; return s; };
   const detail = () => {
     const D = $('skillinfo'), box = (...k) => D.replaceChildren(...k); if (picked === 'form') {
-      const L = G.training.forms(), n = G.training.level, f = L[n - 1], next = L[n]; box(el('h2', { textContent: `${G.power} ${n}` }), pips(n, 20), el('b', { textContent: f?.name || '' }), ...(next ? [el('p', { className: 'next', textContent: `Level ${n + 1}: ${next.name}` })] : [])); const b = el('button', { id: 'skforms', textContent: 'Forms' }); b.onclick = () => { shut($('skills')); G.pickForm(G.formPicked); }; D.append(b); return; }
+      const L = G.training.forms(), n = G.training.level, f = L[n - 1], next = L[n]; box(el('h2', { textContent: `${G.training.element} ${n}` }), pips(n, 20), el('b', { textContent: f?.name || '' }), ...(f ? [el('p', { className: 'got' }, trickOf(f).name), el('p', { className: 'got' }, trickOf(f).twist.text)] : []), ...(next ? [el('p', { className: 'next' }, `Level ${n + 1}: ${trickOf(next).twist.text}`)] : [])); const b = el('button', { id: 'skforms', textContent: 'Forms' }); b.onclick = () => { shut($('skills')); G.pickForm(G.formPicked); }; D.append(b); return; }
     const i = infoOf(picked), { rank, part } = at(picked), bar = el('i', { className: 'fill' }, el('u')); bar.firstChild.style.width = `${part * 100}%`;
     box(el('h2', { textContent: `${i.name} ${rank}` }), bar, el('b', { textContent: rank > 1 ? i.now(rank) : '' }), ...[3, 5].map(r => el('p', { className: rank >= r ? 'got' : 'next' }, el('em', { textContent: r }), i[r])));
   };
