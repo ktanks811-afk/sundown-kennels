@@ -15,18 +15,20 @@ export const GRADES = LIST.map(r => r[3]);
 // these only come out at night
 export const NIGHT = new Set(['Tsukiyo', 'Kuro', 'Reiko']);
 
+// a dry, level spot with nothing solid close by, away from the places already taken
+export function levelSpot(world, cx, cz, from, taken) {
+  let best = null, low = 1e9; for (let d = from; d < from + 700; d += 35) for (let i = 0; i < 28; i++) {
+    const a = i / 28 * 6.2832 + d, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (!world.biomeAt(x, z) || Math.max(Math.abs(x), Math.abs(z)) > 5900) continue; let lo = 1e9, hi = -1e9;
+    for (let k = 0; k < 17; k++) { const r = k ? (k % 2 ? 6 : 11) : 0, h = world.heightAt(x + Math.cos(k * 0.7854) * r, z + Math.sin(k * 0.7854) * r); lo = Math.min(lo, h); hi = Math.max(hi, h); } if (lo < 4) continue;
+    const cost = (hi - lo) * 40 + (d - from) * 0.5; if (cost >= low) continue;
+    if ([[0, 0], [30, 30], [30, -30], [-30, 30], [-30, -30]].some(([p, q]) => world.near(x + p, z + q).some(s => Math.hypot(s.x - x, s.z - z) < s.r + 28)) || taken.some(r => Math.hypot(r.x - x, r.z - z) < 500) || world.info.places.some(p => Math.hypot(p.x - x, p.z - z) < 250)) continue;
+    low = cost; best = { x, z, lo, hi };
+  } return best;
+}
+
 export function buildRivals(world) {
-  const { heightAt: H, near } = world, at = Object.fromEntries(world.info.places.map(p => [p.id, p])), mat = propMaterial(), rings = [];
-  // a dry, level spot with nothing solid close by
-  const spot = (cx, cz, from) => {
-    let best = null, low = 1e9; for (let d = from; d < from + 700; d += 35) for (let i = 0; i < 28; i++) {
-      const a = i / 28 * 6.2832 + d, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (!world.biomeAt(x, z) || Math.max(Math.abs(x), Math.abs(z)) > 5900) continue; let lo = 1e9, hi = -1e9;
-      for (let k = 0; k < 17; k++) { const r = k ? (k % 2 ? 6 : 11) : 0, h = H(x + Math.cos(k * 0.7854) * r, z + Math.sin(k * 0.7854) * r); lo = Math.min(lo, h); hi = Math.max(hi, h); } if (lo < 4) continue;
-      const cost = (hi - lo) * 40 + (d - from) * 0.5; if (cost >= low) continue;
-      if ([[0, 0], [30, 30], [30, -30], [-30, 30], [-30, -30]].some(([p, q]) => near(x + p, z + q).some(s => Math.hypot(s.x - x, s.z - z) < s.r + 28)) || rings.some(r => Math.hypot(r.x - x, r.z - z) < 500) || world.info.places.some(p => Math.hypot(p.x - x, p.z - z) < 250)) continue;
-      low = cost; best = { x, z, lo, hi };
-    } return best;
-  };
+  const { heightAt: H } = world, at = Object.fromEntries(world.info.places.map(p => [p.id, p])), mat = propMaterial(), rings = [];
+  const spot = (cx, cz, from) => levelSpot(world, cx, cz, from, rings);
   const beamMat = c => new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color(c) }, t: world.uniforms.time }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 c;uniform float t;varying vec2 u;void main(){gl_FragColor=vec4(c*pow(1.-u.y,1.5)*(.5+.12*sin(u.y*40.-t*5.)),1.);}' }), beam = new THREE.CylinderGeometry(3.2, 3.2, 300, 14, 1, true).translate(0, 150, 0);
   LIST.forEach(([name, el, rank, difficulty, id, line, weapon, tool], i) => {
     const p = at[id], s = id === 'arena' ? { x: p.x, z: p.z + 40, lo: H(p.x, p.z), hi: world.floorAt(p.x, p.z + 40) } : id === 'emberleaf' ? spot(p.x + 230, p.z + 440, 0) : spot(p.x, p.z, 300); if (!s) { console.error('No level ground for ' + name); return; }
