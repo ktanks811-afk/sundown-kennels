@@ -12,14 +12,14 @@ const toon = c => new THREE.MeshLambertMaterial({ color: c, flatShading: true, e
 
 export class CombatFX {
   constructor(scene) { this.root = new THREE.Group(); scene.add(this.root); this.list = []; this.time = 0; }
-  clear() { for (const e of this.list) this.drop(e); this.list = []; }
+  clear() { for (const e of this.list) this.drop(e); this.list = []; this.also?.clear(); }      // also: blood, see gore.js
   drop(e) { e.g.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); o.dispose?.(); }); e.g.removeFromParent(); }
   // One effect: a group, how long it lives, and a function of its age.
   add(life, build, tick, at) { const g = new THREE.Group(); if (at) { g.position.copy(at); this.lift?.(g.position); } this.root.add(g); const put = (geo, mat, order = 6) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.frustumCulled = false; g.add(m); return m; }; const parts = build(put, g), e = { g, life, t: 0, tick: (t, u, dt) => tick(parts, u, t, dt, g) }; e.tick(0, 0, 0); this.list.push(e); return e; }
   update(dt) {
     this.time += dt;
     for (const e of [...this.list]) { if (!e.g.parent) continue; e.t += dt; if (e.t >= e.life) { e.tick(e.life, 1, dt); e.end?.(); this.drop(e); e.dead = true; } else e.tick(e.t, e.t / e.life, dt); }
-    this.list = this.list.filter(e => !e.dead);
+    this.list = this.list.filter(e => !e.dead); this.also?.step(dt);
   }
   // ---------- small shared pieces
   // A cloud of little shapes thrown outwards. shape: chip, dot, petal, streak

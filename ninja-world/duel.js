@@ -16,6 +16,8 @@ import { bodyLook, rivalKin } from './lineage.js';
 import { RACES, raceOf, formName } from './races.js';
 import { formOf } from './ninja-forms.js';
 import { nextForm } from './race-fight.js';
+import { makeXray } from './xray.js';
+import { makeGore } from './gore.js';
 import { makeWild } from './beast-duel.js';
 import { makeFeast } from './feast.js';
 import { makeTag } from './tag.js';
@@ -41,7 +43,7 @@ export function makeDuel(G) {
     $('fate').hidden = !judging; eatAgain.hidden = paused || !prey; $('mgo').hidden = judging; $('diff').hidden = paused || foe.difficulty !== undefined; $('diff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === G.difficulty)); if (!$('menu').open) open($('menu'));
   };
   const onEvent = (type, who, d) => {
-    auto.note(type, who, d);
+    auto.note(type, who, d); xray.note(type, who, d); if (type === 'ko' || type === 'fell' && who?.dead) G.gore.fall(who);
     if (type === 'ko') offerSoul(who); if (type === 'devour') devour(); if (type === 'result') hideSoul();
     const mine = who === fight.hero;
     if (type === 'ready') say('Ready', 1.3); if (type === 'fight') { say('Fight!', 0.8); motion.burst(); } if (type === 'ko') { say('K.O.', 2.2); motion.burst(); punch = 1.6; }
@@ -76,6 +78,7 @@ export function makeDuel(G) {
   const evolve = () => { const at = new THREE.Vector3(), c = A0.arms.color; say(A0.arms.name, 1.6); motion.burst(c); fight.slowmo(0.7); sound.play('roar', { depth: 1, level: 240 }); sound.play('fuse'); [0, 0.12, 0.26].forEach((t, i) => fx.later(t, () => { if (!on) return; hero.bone('RightHand', at); fx.boom(at.clone(), [c, '#fff0d2'], 0.8 + 0.5 * i); fx.ring(at.clone(), c, { size: 1.6 + i, life: 0.5, flat: false, dir: at.clone().add(line) }); })); shake = calm ? 0 : 1.6; grown = grown.filter(n => n !== 'living').concat('living'); fight.hero.second = A0.second?.id || null; };
   const wreck = makeWreck({ scene: stage.ground, fx, sound });
   const fight = new Fight({ hero, rival, fx, sound, wreck, onEvent, onShake: k => { shake = calm ? 0 : Math.max(shake, k); } }); if (calm) fight.slowmo = () => {};
+  const gore = fight.gore = G.gore = makeGore(G, G.goreKept), xray = fight.xray = makeXray({ G, fight, calm, say });
   const wild = fight.wild = makeWild(G, fight, say), tag = G.tag = makeTag(G, G.mateKept, k => fight.press(k)), ults = fight.ults = makeUlts({ fight, stage, sound, motion, calm, land: () => G.explore?.land });
   const camAt = new THREE.Vector3(), look = new THREE.Vector3(), sky = fight.sky; sky.build(stage.scene, stage.ground, [camAt, look]);
   // watching: cut makes the usual camera start afresh behind the hero
@@ -182,12 +185,12 @@ export function makeDuel(G) {
       if (!calm && !fight.scene && !auto.directing) techView(fight, camAt, look, dt);
       if (clock > +$('grow').dataset.t) $('grow').classList.remove('on');
       if (fight.feast) { if (fight.feast.over) afterFeast(); else fight.feast.view(camAt, look, dt); }
-      if (fight.duo) { fight.duo.view(camAt, look, calm); cut = true; } else if (cut) { cut = false; high = 0; f3.copy(them.object.position).sub(own.object.position).setY(0); if (f3.lengthSq() > 0.1) line.copy(f3).normalize(); camAt.copy(own.object.position).addScaledVector(line, -4).add(f1.set(-line.z, 0, line.x).multiplyScalar(2)); camAt.y += 1.9; look.copy(them.object.position); look.y += 1; } tag.hud(fight);
+      if (fight.duo) { fight.duo.view(camAt, look, calm); cut = true; } else if (xray.view(camAt, look, dt, camera)) { cut = true; punch = 0; } else if (cut && auto.directing) { cut = false; auto.cut(); } else if (cut) { cut = false; high = 0; f3.copy(them.object.position).sub(own.object.position).setY(0); if (f3.lengthSq() > 0.1) line.copy(f3).normalize(); camAt.copy(own.object.position).addScaledVector(line, -4).add(f1.set(-line.z, 0, line.x).multiplyScalar(2)); camAt.y += 1.9; look.copy(them.object.position); look.y += 1; } tag.hud(fight);
       if (fight.ultra) { fight.ultra.view(camAt, look, dt); punch = 0; ultLast = true; } else if (ultLast) { ultLast = false; f1.copy(own.object.position).addScaledVector(line, -3.4); f1.x += -line.z * 2.2; f1.z += line.x * 2.2; camAt.copy(f1).setY(1.8); look.copy(own.object.position).lerp(them.object.position, 0.5).setY(1); }
       camera.position.copy(camAt); camera.lookAt(look);
       wild.view(camera, camAt, look, line, dt, auto.directing);
       shake *= Math.exp(-dt * 7); camera.position.x += shake * 0.030 * Math.sin(clock * 61); camera.position.y += shake * 0.030 * Math.sin(clock * 73 + 1);
-      if (!calm) camera.rotateZ(shake * 0.012 * Math.sin(clock * 47)); punch *= Math.exp(-dt * 8); const film = auto.directing; if (film && !calm) camera.rotateZ(auto.roll); const fov = (film ? auto.fov : (tall ? 54 : 40) + sky.fov) * (1 - (calm ? 0 : 0.09 * punch)); if (camera.fov !== fov || camera.zoom !== 1) { camera.fov = fov; camera.zoom = 1; camera.updateProjectionMatrix(); }
+      if (!calm) camera.rotateZ(shake * 0.012 * Math.sin(clock * 47)); punch *= Math.exp(-dt * 8); const film = auto.directing; if (film && !calm) camera.rotateZ(auto.roll); const fov = (xray.on && !xray.lite && !calm ? xray.fov * (tall ? 1.3 : 1) : film ? auto.fov : (tall ? 54 : 40) + sky.fov) * (1 - (calm ? 0 : 0.09 * punch)); if (camera.fov !== fov || camera.zoom !== 1) { camera.fov = fov; camera.zoom = 1; camera.updateProjectionMatrix(); }
       [fight.hero, fight.rival].forEach((f, i) => { const h = H[i], full = f.full || 1000, n = fight.team ? f.name : i ? fight.gang ? `${f.name}, ${fight.gang.left} left` : foe.name || 'Rival' : G.maker.name, t = f.form ? `${n}, ${f.form.name}` : n; if (h.name.textContent !== t) h.name.textContent = t; put(h.hp, f.hp / full); put(h.lag, f.shown / full); put(h.en, f.energy); h.hp.parentNode.classList.toggle('low', f.hp < full * 0.3); h.en.parentNode.classList.toggle('ready', f.energy >= f.cost('special')); });
       const me = fight.hero, pw = wild.word(me) || (!me.form ? 'Power up' : nextForm(me) && me.energy >= me.cost('power') ? 'Awaken' : 'Power down'), pb = $('acts').querySelector('[data-k=power]'); if (pb.textContent !== pw) pb.textContent = pw; $('acts').style.setProperty('--cue', me.colors[0]); for (const b of $('acts').children) { const c = COST[b.dataset.k] && me.cost(b.dataset.k); b.classList.toggle('cue', !!me.cue && me.cue.k === b.dataset.k); b.classList.toggle('no', !!c && me.energy < c && !(b.dataset.k === 'power' && me.form)); }
       ultB.hidden = !ults.has(me); if (!ultB.hidden) { ultB.style.setProperty('--k', me.ult.toFixed(3)); ultB.classList.toggle('full', me.ult >= 1); if (ultB.el2 !== me.ultimate.el) { ultB.el2 = me.ultimate.el; const c = ultHue(ultB.el2); ultB.style.setProperty('--a', c[0]); ultB.style.setProperty('--b', c[1]); ultB.firstElementChild.textContent = ULTMARK[ultB.el2]; } }
