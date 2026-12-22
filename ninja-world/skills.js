@@ -25,7 +25,8 @@ export const pack = ranks => KEYS.map(k => ranks[k] || 1), unpack = list => Obje
 export function makeSkills(G, kept) {
   const have = {}, { sound, motion } = G; let picked = 'attack', live = null, dirty = 0;
   const take = s => { for (const k of KEYS) { const v = +s?.[k]; if (Number.isFinite(v) && v > 0) have[k] = Math.max(have[k] || 0, v); } live = null; }; take(kept);
-  const at = k => split(k, have[k] || 0), el = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids); return e; }, pips = (n, of = LAST) => el('span', { className: 'pips' }, ...Array.from({ length: of }, (_, i) => el('i', { className: i < n ? 'on' : '' })));
+  const head = k => { const { need } = infoOf(k); let n = 0; for (let r = 1; r < (G.kin?.gift()[k] || 1); r++) n += need * STEP[r - 1]; return n; }, at = k => split(k, (have[k] || 0) + head(k)),      // what a race knows from birth comes on top
+    el = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids); return e; }, pips = (n, of = LAST) => el('span', { className: 'pips' }, ...Array.from({ length: of }, (_, i) => el('i', { className: i < n ? 'on' : '' })));
   const shown = () => ['form', ...Object.keys(SKILLS), ...G.armory.weapons.filter(w => w.id !== 'fists').map(w => `w:${w.id}`)];
   const face = k => { if (k.startsWith('w:')) { const c = el('canvas', { width: 148, height: 156 }); G.armory.paint(c, k.slice(2)); return c; } const s = el('span', { className: 'glyph' }); if (k === 'form') { s.classList.add('level'); s.textContent = G.training.level; const f = G.training.forms()[G.training.level - 1]; if (f) s.style.background = `linear-gradient(135deg,${f.hair[0]},${f.glow[0]} 60%,${f.glow[1]})`; return s; } s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SKILLS[k].icon}"/></svg>`; return s; };
   const detail = () => {
@@ -40,7 +41,7 @@ export function makeSkills(G, kept) {
   };
   const show = () => { if (!shown().includes(picked)) picked = 'attack'; paint(); open($('skills')); $('skillgrid').scrollTop = 0; }; $('wskills').onclick = $('hskills').onclick = show; $('skillout').onclick = () => shut($('skills'));
   return {
-    rank: k => at(k).rank, name: k => `${infoOf(k).name} ${at(k).rank}`, change: k => infoOf(k)[at(k).rank] || infoOf(k).now(at(k).rank), points: have, show,
+    rank: k => at(k).rank, name: k => `${infoOf(k).name} ${at(k).rank}`, change: k => infoOf(k)[at(k).rank] || infoOf(k).now(at(k).rank), points: have, show, fresh() { live = null; },
     ranks: () => live ||= Object.fromEntries(KEYS.map(k => [k, at(k).rank])), get average() { const L = Object.keys(SKILLS); return L.reduce((n, k) => n + at(k).rank, 0) / L.length; },
     use(k, n = 1) { if (!KEYS.includes(k)) return 0; const was = at(k).rank; if (was >= LAST) return 0; have[k] = (have[k] || 0) + n; const now = at(k).rank; if (now === was) { if (++dirty > 25) { dirty = 0; G.save(); } return 0; } live = null; dirty = 0; G.save(); return now; },
     keep: () => ({ skills: Object.fromEntries(Object.entries(have).map(([k, v]) => [k, Math.round(v * 10) / 10])) }), join: s => take(s?.skills),

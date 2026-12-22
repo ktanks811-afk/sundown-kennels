@@ -6,6 +6,7 @@ import { creator } from './ninja-creator.js';
 import { open, shut } from './duel.js';
 import { arrived } from './press.js';
 import { WORTH } from './train.js';
+import { erupt } from './race-arts.js';
 import { PURSE } from './armory.js';
 const $ = id => document.getElementById(id);
 
@@ -30,7 +31,7 @@ export function makeDojo(G) {
   const home = () => { camera.fov = 30; const d = Math.min(8.8, place() * 0.93), p = hero.object.position; camera.position.copy(p).add(controls.v.set(0.42 * d, 0.68, 0.90 * d)); controls.target.copy(p).setY(1.02); controls.spin.set(0, 0); controls.update(); };
 
   // ---------- the home screen never stands still: the camera arrives in a sweep and then drifts, and the ninja trains while nobody is pressing anything
-  const alone = () => active && !fighting() && !making() && !document.body.classList.contains('first') && !document.querySelector('dialog[open]');
+  const alone = () => active && !fighting() && !making() && !document.body.classList.contains('first') && !G.kin?.on && !document.querySelector('dialog[open]');
   const arrive = () => { home(); if (calm || making()) return; intro = 0; was0 = 1; const s = controls.off.setFromVector3(controls.v.copy(camera.position).sub(controls.target)); s.theta += 1.3; s.radius *= 0.6; camera.position.setFromSpherical(s).add(controls.target); camera.lookAt(controls.target); };
   const drift = dt => {
     if (calm || making()) return; const s = controls.off.setFromVector3(controls.v.copy(camera.position).sub(controls.target)); hands -= dt; if (Math.abs(controls.spin.x) > 0.003) hands = 3;
@@ -50,12 +51,12 @@ export function makeDojo(G) {
 
   // ---------- the forms of the player's own element, up to the level they have trained to
   const list = $('list'), T = G.training, show = n => {
-    G.level = T.allow(n); const f = FORMS[G.level - 1]; const label = $('pick').querySelector('span'), text = `Level ${f.rank}. ${f.name}`; if (label.textContent !== text) { label.textContent = text; motion.slide(label, 26); } G.glow = G.power ? f.glow : ['#35e0e6', '#d8ffff']; G.game.style.setProperty('--glow', G.glow[0]); $('pick').querySelector('i').style.background = `linear-gradient(135deg,${f.hair[0]},${f.glow[0]})`; $('power').textContent = ninja.form?.level === G.level && !ninja.transforming ? 'Power down' : 'Power up';
+    G.level = T.allow(n); const f = FORMS[G.level - 1]; const label = $('pick').querySelector('span'), text = `Level ${f.rank}. ${f.name}`; if (label.textContent !== text) { label.textContent = text; motion.slide(label, 26); } G.glow = G.power ? f.glow : ['#35e0e6', '#d8ffff']; G.game.style.setProperty('--glow', G.glow[0]); $('pick').querySelector('i').style.background = `linear-gradient(135deg,${f.hair[0]},${f.glow[0]})`; $('power').textContent = ninja.transforming ? 'Power up' : G.kin?.label(ninja.form?.race || ninja.form?.level === G.level ? ninja.form : null) || 'Power up';
     document.body.classList.toggle('nopower', !G.power); $('prev').disabled = T.allow(G.level - 1) === G.level; $('next').disabled = T.allow(G.level + 1) === G.level;
   };
   const go = n => { show(n); ninja.transform(G.level); $('power').textContent = 'Power up'; }, chose = n => { shut($('all')); if (picked) { show(n); picked(G.level); } else go(n); G.save(); };
   $('prev').onclick = () => { go(G.level - 1); G.save(); }; $('next').onclick = () => { go(G.level + 1); G.save(); };
-  $('power').onclick = () => { if (ninja.form?.level === G.level && !ninja.transforming) ninja.powerDown(); else go(G.level); };
+  $('power').onclick = () => { const f = ninja.form, next = f && !f.race && f.level === G.level && !ninja.transforming && G.kin.next(); if (next) ninja.transform(next); else if (f && (f.race || f.level === G.level) && !ninja.transforming) ninja.powerDown(); else go(G.level); };
   // cb: choose a form without playing its transformation here
   G.pickForm = (cb = null) => {
     picked = cb; $('alltitle').textContent = `${G.power} forms`; T.paint();
@@ -72,7 +73,7 @@ export function makeDojo(G) {
   const flashes = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.ShapeGeometry(star), new THREE.MeshBasicMaterial({ color: '#fffbe0', transparent: true, depthWrite: false, fog: false })); m.visible = false; m.userData = { t: 9, r: 0 }; m.renderOrder = 6; stage.scene.add(m); return m; });
   let nf = 0, cardT = 0, push = 0, pushTo = 0, shake = 0, was = 1, clock = 0; const title = (a, b, s) => { card.querySelector('b').textContent = a; card.querySelector('span').textContent = b; card.classList.add('on'); cardT = s; };
   // the signature attack with nobody to hit; also used in the open world
-  G.castSpecial = (who, onHit) => { const el = who.form?.element || 'Ember', from = new THREE.Vector3(), dir = new THREE.Vector3(0, 0, 1).applyQuaternion(who.object.quaternion).setY(0).normalize(); palms(from); const floor = who.object.position.clone().addScaledVector(dir, 3.6); sound.special(el, 'cast'); fx.special(el, { from, to: floor.clone().setY(floor.y + 1.2), floor, colors: glowOf(), hit: (k, last) => { if (last || k > 0.35) { sound.special(el, 'land'); onHit?.(last); } } }); return el; };
+  G.castSpecial = (who, onHit) => { const el = who.form?.sig || who.form?.element || 'Ember', from = new THREE.Vector3(), dir = new THREE.Vector3(0, 0, 1).applyQuaternion(who.object.quaternion).setY(0).normalize(); palms(from); const floor = who.object.position.clone().addScaledVector(dir, 3.6); sound.special(el, 'cast'); fx.special(el, { from, to: floor.clone().setY(floor.y + 1.2), floor, colors: glowOf(), hit: (k, last) => { if (last || k > 0.35) { sound.special(el, 'land'); onHit?.(last); } } }); return el; };
   const showHit = ({ move, position }) => {
     if (move === 'Shot') return; if (move === 'Blast') { sound.special('None', 'cast'); return; }
     if (move === 'Art') return; if (ninja.moves[move].special) { const el = G.castSpecial(ninja, last => { shake = calm ? 0 : last ? 1 : 0.5; }); title(SIGNATURES[el], '', 1.7); return; }
@@ -80,11 +81,13 @@ export function makeDojo(G) {
   };
   G.flash = showHit;
   // the camera leans in while power gathers, kicks back at the burst, and the sky takes on the form's colour
+  // the biggest forms need room above the head
+  const lean = f => { pushTo = f?.gear?.giant ? -0.22 - 0.16 * f.gear.giant : f?.race ? -0.06 : 0; };
   const showStage = (s, f) => {
     G.stageSound(s, f);
     if (s === 'gather') { pushTo = 0.16; card.classList.remove('on'); } if (s === 'strain') { pushTo = 0.24; stage.tone.set(f.glow[0]); }
-    if (s === 'burst') { pushTo = -0.10; shake = calm ? 0 : 1; motion.burst(); title(f.name, '', 1.9); }
-    if (s === 'finish' || s === 'down') pushTo = 0; show(G.level);
+    if (s === 'burst') { pushTo = -0.10; shake = calm ? 0 : f.race ? 1.6 : 1; motion.burst(f.race ? f.glow[0] : '#fff'); title(f.name, '', 1.9); if (f.race) erupt(fx, hero.object.position.clone(), f); }
+    if (s === 'finish' || s === 'down') lean(s === 'finish' ? f : null); show(G.level);
   };
   const hook = () => { for (const n of [hero, G.rival]) if (n) { n.onHit = h => { if (n === ninja) showHit(h); }; n.onStage = (s, f) => { if (n === ninja) showStage(s, f); }; } };
 
@@ -93,7 +96,7 @@ export function makeDojo(G) {
   $('fight').onclick = () => { if (!G.power) return $('gift').click(); G.duel.offer({ title: 'Fight the rival', text: '', worth: WORTH.practice, purse: PURSE.practice, onStart: () => { card.classList.remove('on'); }, onLeave: () => { reset(); arrive(); show(G.level); } }); place(); };
   show(G.level);
   return {
-    place, home, show, go, get ninja() { return ninja; }, controls, special,
+    place, home, show, go, lean, jolt(k) { shake = calm ? 0 : k; }, alone, get ninja() { return ninja; }, controls, special,
     enter() { active = true; document.body.classList.add('dojo'); reset(); arrive(); show(G.level); },
     exit() { if (making()) G.maker.close(); active = false; card.classList.remove('on'); document.body.classList.remove('dojo'); camera.clearViewOffset(); for (const f of flashes) f.visible = false; },
     rivalReady() { if (active) hook(); arrived($('fight')); },

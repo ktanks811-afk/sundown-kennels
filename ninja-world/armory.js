@@ -57,6 +57,8 @@ export function makeArmory(G, kept, rivals) {
     needs: id => id in LEGEND && owned.has(id) ? STEPS[forged[id] || 0] || null : null,
     canForge(id) { const c = api.needs(id), m = api.mats; return !!c && api.coins >= c.coins && MATS.every(k => m[k] >= (c[k] || 0)); },
     forge(id) { if (!api.canForge(id)) return 0; forged[id] = (forged[id] || 0) + 1; arms.restep(); G.save(); api.refresh(); return forged[id]; },
+    // a gift: owned without costing anything
+    grant(id, use = false) { if (!owned.has(id)) { earned += PRICE[id]; owned.add(id); } if (use) api.use(id); else { G.save(); api.refresh(); } },
     earn(n) { earned += Math.round(n); G.save(); api.refresh(); },
     get weapons() { return mine(WEAPONS); }, get tools() { return [NO_TOOL, ...mine(TOOLS)]; },
     nextWeapon() { api.use(cycle(mine(WEAPONS), weapon).id); return weapon; }, nextTool() { api.use(cycle([NO_TOOL, ...mine(TOOLS)], tool || NO_TOOL).id); return tool || NO_TOOL; },

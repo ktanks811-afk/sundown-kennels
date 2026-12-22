@@ -12,7 +12,7 @@ export class Gang {
     this.g = fight; this.pair = pair; this.reserve = [...reserve]; this.total = list.length + reserve.length; this.beaten = 0; this.t = 0; this.turns = [];
     this.mob = list.map((m, i) => { const f = i ? fighter(m.n) : fight.rival; f.foe = fight.hero; f.ranks = fight.rival.ranks; f.victory = fight.rival.victory; f.own = null; this.enlist(f, m, i ? 0 : 1); f.pos.set(START[i][0], 0, START[i][1]); f.goal = null; f.face(1); return f; });
   }
-  enlist(f, m, boss) { f.full = m.hp; f.reset(2, m.level || 1); f.name = m.name; f.grunt = !boss; f.tool = null; f.fallen = 0; f.gone = false; f.ai = { t: 0.5 + R(), plan: 'circle', move: V(), guard: false, charge: false, hits: 0, side: R() < 0.5 ? 1 : -1 }; if (f.grunt) f.energy = 0.3; }
+  enlist(f, m, boss) { f.full = m.hp; f.reset(2, m.level || 1); f.name = m.name; f.grunt = !boss; f.tool = null; f.fallen = 0; f.gone = false; if (f.grunt) f.kin = null; f.ai = { t: 0.5 + R(), plan: 'circle', move: V(), guard: false, charge: false, hits: 0, side: R() < 0.5 ? 1 : -1 }; if (f.grunt) f.energy = 0.3; }
   get left() { return this.total - this.beaten; } get living() { return this.mob.filter(f => !f.dead && !f.gone); }
   // the player's ninja turns to this one
   aim(f) { const g = this.g; if (!f || f === g.rival) return; g.rival = g.hero.foe = f; const T = g.hero.n.arms?.tricks; if (T?.act) T.act.foe = f; }

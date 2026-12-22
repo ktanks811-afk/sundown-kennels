@@ -1,4 +1,4 @@
-// The first start: name your ninja, dress them, then open one free scroll that rolls a power.
+// The first start: name your ninja, dress them, choose their race (lineage.js), then open one free scroll that rolls a power.
 //   first.start()    for a new player. Someone with a ninja but no power gets a button on the home screen that opens the scroll straight away
 import { FORMS } from './ninja-fighter.js';
 const $ = id => document.getElementById(id);
@@ -10,7 +10,10 @@ export const ODDS = [
   { rarity: 'Epic', chance: 12, color: '#7a2cc4', elements: ['Void', 'Crystal', 'Crimson', 'Spirit'] },
   { rarity: 'Legendary', chance: 3, color: '#b3261e', elements: ['Dragon'] },
 ];
-export const rollPower = (random = Math.random) => { let n = random() * 100; const row = ODDS.find(o => (n -= o.chance) < 0) || ODDS[0]; return row.elements[Math.floor(random() * row.elements.length)]; };
+// A race leans the scroll: the elements in its blood are four times as likely as the others of the same rarity, and dragon blood finds the Dragon more often.
+const rowsFor = likes => ODDS.map(o => ({ ...o, chance: likes.includes('Dragon') ? o.chance + ({ Common: -6, Legendary: 6 }[o.rarity] || 0) : o.chance })), weight = (e, likes) => likes.includes(e) ? 4 : 1;
+export const chanceOf = (likes = []) => Object.fromEntries(rowsFor(likes).flatMap(o => { const all = o.elements.reduce((n, e) => n + weight(e, likes), 0); return o.elements.map(e => [e, o.chance * weight(e, likes) / all]); }));
+export const rollPower = (random = Math.random, likes = []) => { let n = random() * 100; const L = Object.entries(chanceOf(likes)); return (L.find(([, c]) => (n -= c) < 0) || L[0])[0]; };
 const rarityOf = el => ODDS.find(o => o.elements.includes(el)), firstForm = el => FORMS.find(f => f.element === el);
 const MARK = { Ember: '炎', Storm: '雷', Tide: '潮', Frost: '氷', Gale: '風', Stone: '岩', Venom: '毒', Blossom: '花', Lunar: '月', Solar: '陽', Void: '虚', Crystal: '晶', Crimson: '紅', Spirit: '霊', Dragon: '龍' };
 const NAMES = ['Kazuro', 'Rengo', 'Shiro', 'Mizuki', 'Tarou', 'Akane', 'Hibari', 'Jinta', 'Yoru', 'Suzume', 'Daichi', 'Kohaku', 'Ryoma', 'Tsubaki', 'Arashi', 'Homura'];
@@ -45,7 +48,7 @@ export function makeFirst(G) {
   next.onclick = async () => {
     const chosen = name.value.trim(); if (!chosen) { say.textContent = 'Type a name, or tap Random name.'; return; }
     G.sound.unlock(); G.fullscreen(); next.disabled = true; say.textContent = 'Getting the clothes ready';
-    try { await G.maker.show({ name: chosen, done: 'Next', onDone: scroll }); say.textContent = ''; } catch (e) { console.error(e); say.textContent = 'The clothes did not load. Check your connection, then tap Next again.'; }
+    try { await G.maker.show({ name: chosen, done: 'Next', onDone: () => G.kin.race ? scroll() : G.kin.first(scroll) }); say.textContent = ''; } catch (e) { console.error(e); say.textContent = 'The clothes did not load. Check your connection, then tap Next again.'; }
     next.disabled = false;
   };
 
@@ -56,10 +59,10 @@ export function makeFirst(G) {
   const cell = e => el('div', { className: 'cell' }, el('b', { textContent: MARK[e], ariaHidden: 'true' }), el('span', { textContent: e }));
   const scroll = () => {
     roll.className = ''; side.className = 'side'; strip.replaceChildren(); strip.style.cssText = ''; step('scroll');
-    side.replaceChildren(el('h2', { textContent: 'Your free scroll' }), el('p', { textContent: `It holds one power for ${G.maker.name}. Roll to find out which.` }), el('dl', {}, ...ODDS.flatMap(o => [el('dt', { textContent: o.rarity }), el('dd', { textContent: `${o.chance} in 100` })])), el('button', { id: 'rollit', className: 'go', textContent: 'Roll', onclick: spin }));
+    side.replaceChildren(el('h2', { textContent: 'Your free scroll' }), el('p', { textContent: `It holds one power for ${G.maker.name}. Roll to find out which.` }), el('dl', {}, ...rowsFor(G.kin.likes()).flatMap(o => [el('dt', { textContent: o.rarity }), el('dd', { textContent: `${o.chance} in 100` })])), ...(G.kin.race ? [el('p', { id: 'leans', textContent: G.kin.likes().map(e => `${e} ${Math.round(chanceOf(G.kin.likes())[e])}`).join(', ') })] : []), el('button', { id: 'rollit', className: 'go', textContent: 'Roll', onclick: spin }));
   };
   const spin = () => {
-    if (G.power) return; const power = rollPower(), all = Object.keys(MARK), run = G.calm ? 1 : 24;
+    if (G.power) return; const power = rollPower(Math.random, G.kin.likes()), all = Object.keys(MARK), run = G.calm ? 1 : 24;
     // saved before the reel turns, so closing the game does not lose the power or give a second roll
     G.power = power; G.xp = 0; G.fresh = false; G.level = firstForm(power).level; G.save(); G.sound.unlock(); G.sound.play('gather');
     const cells = Array.from({ length: run }, (_, i) => all[(i * 4 + Math.floor(Math.random() * 3)) % 15]); strip.replaceChildren(...cells.map(cell), cell(power)); side.className = 'side wait'; roll.className = 'open';

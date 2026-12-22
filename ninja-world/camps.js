@@ -3,6 +3,7 @@
 //   camps.show(camp, pos, base, dt)                  the bandits round their fire while the player is near; camps.hide() puts them away
 //   camps.foe(camp)                                  what duel.offer needs, besides where to go before and after
 // Saved as `camps` in ninja-game-v1: for each camp how often it was cleared and when.
+import { rivalLook } from './lineage.js';
 import * as THREE from 'three';
 import { Kit, propMaterial, xf } from './kit.js';
 import { loadNinja, FORMS, RIVAL } from './ninja-fighter.js';
@@ -46,7 +47,7 @@ export function makeCamps(G, world, rings, hall, shop, kept) {
   const crew = []; let making = null, shown = null, clock = 0;
   const crewIn = () => making ||= (async () => { for (let i = 0; i < 2; i++) { const n = await loadNinja(null, { ...RIVAL, from: G.rival, moves: G.hero }); n.show(false); n.travel = false; new Arms(n, G.stage.scene); teach(n); G.stage.scene.add(n.object); crew.push(n); await G.breathe(); } })().catch(e => { console.error(e); making = null; crew.length = 0; });
   const paint = (c, i) => { const f = FORMS[c.el * 20 + 4]; return { cloth: [i ? new THREE.Color(c.cloth).lerp(new THREE.Color('#2b2530'), 0.25 * i).getStyle() : c.cloth, '#2b2530', i % 2 ? '#8a6a48' : '#d9c49a'], hair: [['#1c1720', '#4a3a44'], ['#6b3f22', '#b9743a'], ['#8d8a94', '#e8e4ea']][i % 3], glow: f.glow[0] }; };
-  const wear = c => { [G.rival, ...crew].forEach((n, i) => { n.repaint(paint(c, i)); if (n.form) n.powerDown(); n.rest = 'Idle'; n.play('Idle'); n.speed = 1; n.travel = false; const w = i ? GRUNTS[(c.i * 2 + i) % GRUNTS.length] : c.weapon; n.arms.equip(w, { quiet: true }); }); };
+  const wear = c => { [G.rival, ...crew].forEach((n, i) => { n.repaint(paint(c, i)); n.evolve(i ? null : rivalLook(c.boss, c.el * 20 + 5)); if (n.form) n.powerDown(); n.rest = 'Idle'; n.play('Idle'); n.speed = 1; n.travel = false; const w = i ? GRUNTS[(c.i * 2 + i) % GRUNTS.length] : c.weapon; n.arms.equip(w, { quiet: true }); }); };
   const SPOTS = [[0, 2.4, 0], [-2.5, 3.6, 0.5], [2.7, 3.2, -0.5]], ready = () => crew.length === 2;
   const hide = () => { if (!shown) return; shown = null; G.rival?.show(false); for (const n of crew) n.show(false); };
   const api = {

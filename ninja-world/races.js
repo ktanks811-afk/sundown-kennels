@@ -16,7 +16,7 @@ export const RACES = [
     gift: { vanish: 3, shot: 2, 'w:sickle': 2 }, likes: ['Ember', 'Solar', 'Spirit', 'Blossom'], lean: [1, 1.03, 0.98], fx: { bits: 0, move: 0, aura: 0 },
     hair: ['#7a2408', '#ffa53a'], glow: ['#ff7a1f', '#ffe08a'], cloth: ['#40201c', '#ff8a2a', '#fff0cf'], peak: ['#d9b46a', '#fffdf0'],
     steps: ['One Tail', 'Two Tails', 'Three Tails', 'Four Tails', 'Five Tails', 'Six Tails', 'Seven Tails', 'Eight Tails', 'Nine Tails', 'Moonfire Fox'],
-    gear: (t, m, k, c) => ({ strands: [{ bone: 'Hips', at: [0, 0.02, -0.11], count: Math.min(9, t), len: 0.95 + 0.055 * t + 0.08 * m, rad: 0.135 - 0.004 * t + 0.01 * m, kind: 'fluff', fan: Math.min(1.5, 0.22 * t), lift: 0.15 + 0.05 * t, curl: 0.9, wave: 0.42 + 0.18 * m, speed: 2.2 + m, c: [c.fur, c.tip] }],
+    gear: (t, m, k, c) => ({ strands: [{ bone: 'Hips', at: [0, 0.02, -0.11], count: Math.min(9, t), len: 0.95 + 0.055 * t + 0.08 * m, rad: 0.138 - 0.0085 * t + 0.006 * m, kind: 'fluff', fan: Math.min(1.5, 0.22 * t), lift: 0.15 + 0.05 * t, curl: 0.9, wave: 0.42 + 0.18 * m, speed: 2.2 + m, c: [c.fur, c.tip] }],
       ears: { kind: 'fox', size: 0.9 + 0.04 * t, c: [c.fur, c.tip] }, claws: t > 2 ? 0.5 + 0.06 * t : 0, whiskers: true, marks: { kind: 0, k: 0.25 + 0.07 * t }, cloak: t > 3 ? 0.35 + 0.06 * t + 0.12 * m : 0 }) },
   { id: 'onikai', name: 'Onikai', beast: 'Demon blood', mark: '鬼', art: 'Crimson Thorn Garden', perk: 'Every blow heals you a little',
     story: 'Their founder lost a duel with a demon and laughed so hard the demon let him keep half its heart. It still beats in all of them, and it is always hungry.',

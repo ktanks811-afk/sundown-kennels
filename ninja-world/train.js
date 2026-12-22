@@ -19,7 +19,7 @@ export function makeTraining(G) {
     // A level counts the same for every element, with a small edge for the rarer ones. Without this, level 1 Dragon would beat level 20 Ember.
     might: (rank = FORMS[G.level - 1].rank, element = G.power) => 0.9 * (rank - 1) / (TOP - 1) + [0, 0.03, 0.07, 0.1][Math.max(0, ODDS.findIndex(o => o.elements.includes(element)))],
     stats: () => statsFor(G.power || 'Ember', api.might()),
-    add(points) { const was = api.level; G.xp += Math.round(points); const now = api.level; if (now > was) G.level = base() + now; G.save(); api.paint(); return now > was ? now : 0; },
+    add(points) { const was = api.level; G.xp += Math.round(points); G.kin?.add(points); const now = api.level; if (now > was) G.level = base() + now; G.save(); api.paint(); return now > was ? now : 0; },
     // every training bar on the page shows the same thing
     paint() { const { n, left, need } = split(); document.querySelectorAll('.train').forEach(e => { e.hidden = !G.power; e.firstElementChild.textContent = G.power ? `${G.power} level ${n}` : ''; e.querySelector('u').style.width = `${need ? left / need * 100 : 100}%`; }); },
   };

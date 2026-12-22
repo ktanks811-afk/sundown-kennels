@@ -210,6 +210,12 @@ function haloMesh(H, c1, c2) {
 }
 const ease = t => 1 - (1 - t) ** 3, pop = t => t <= 0 ? 0 : t >= 1 ? 1 : 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
 
+// The quiet glow of an evolved ninja who is not powered up: one thin layer of flame, strength 0 to 1
+export function calmAura(glow, strength) {
+  const pts = Array.from({ length: 23 }, (_, i) => { const t = i / 22; return new THREE.Vector2((0.30 + 0.30 * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.2))) * (1 - t ** 2.6) + 0.002, t * 2.25); }), m = new THREE.Mesh(new THREE.LatheGeometry(pts, 28), auraMaterial({ level: 3, hair: glow, glow, aura: { kind: 0, strength: 0.42 * strength, detail: 1, twist: 0.6 } }, 0));
+  m.position.y = -0.04; m.frustumCulled = false; m.renderOrder = 3; return m;
+}
+
 // Everything drawn around the body for the current form. The body itself is recoloured by ninja-fighter.js.
 export class FormFX {
   constructor(object, bones) {

@@ -1,0 +1,143 @@
+// Who the ninja is underneath the clothes: their race, how far its forms are awakened, how their body has evolved, the path they walk, and rebirth.
+//   G.kin.open()            the Race screen; G.kin.first(next) is the same screen as a step of the first start
+//   G.kin.fight()           what the fight needs to know, see race-fight.js; null without a race
+//   G.kin.next(form)        the race form that awakens on top of this element form, or 0
+//   G.kin.add(points)       training counts for the race too; news() then returns what there is to tell, [title, text] each
+//   G.kin.fate(1 or 2)      mercy or taking their power, after a rival falls
+//   bodyLook({ race, stage, path, tier, born, bare })   what ninja.evolve() wears for it; also used for rivals and other players
+// Every race keeps its own progress, so changing race loses nothing. Saved in ninja-game-v1 as kin.
+import * as THREE from 'three';
+import { RACES, RANKS, raceOf, raceForm, awakened, formName, rivalRace } from './races.js';
+import { traitGear } from './race-gear.js';
+import { seal, erupt, artSound } from './race-arts.js';
+import { formOf, FORMS } from './ninja-forms.js';
+import { tricksOf } from './race-tricks.js';
+import { TIERS, BORN, tierOf, packKin, cleanKin } from './race-fight.js';
+import { infoOf } from './skills.js';
+import { chanceOf } from './first.js';
+import { TOP } from './train.js';
+const $ = id => document.getElementById(id), mix = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
+export const raceCost = n => 60 + 25 * (n - 1);
+const WAY = [null, { name: 'Light', hair: ['#c79a3a', '#fff8dc'], glow: ['#ffd45a', '#fffbe6'], does: ['Powering up heals you', 'Energy returns faster', 'Radiant final form'] }, { name: 'Dark', hair: ['#0c0610', '#8a1030'], glow: ['#e0123a', '#7a2ad0'], does: ['Your blows heal you', 'Specials hit harder', 'Eclipse final form'] }];
+
+// ---------- the body outside any form. stage 0 to 4 is reached at levels 5, 10, 15 and 20
+export function bodyLook({ race = null, stage = 0, path = 0, tier = 0, born = 0, bare = false } = {}) {
+  const R = raceOf(race), W = WAY[path], w = W ? 0.16 * tier : 0; if (bare || (!R && !stage && !born)) return null;
+  const hair = (R?.hair || ['#1b3a66', '#8ff0ff']).map((c, i) => mix(W ? mix(c, W.hair[i], w) : c, '#ffffff', i ? 0.13 * born : 0)), glow = (R?.glow || ['#35e0e6', '#d8ffff']).map((c, i) => W ? mix(c, W.glow[i], w) : c), fur = mix(hair[1], hair[0], 0.12);
+  hair[0] = mix(hair[0], hair[1], 0.09 * stage);
+  return { hair, k: [0, 0.3, 0.52, 0.74, 0.95][stage], shape: stage > 1 ? { Wild: 0.12 * stage, PowerUp: 0.07 * stage } : {}, eye: [0, 0.45, 0.7, 0.9, 1][stage], glow: glow[0], tip: glow[1], aura: Math.min(1, [0, 0, 0.32, 0.5, 0.72][stage] + 0.06 * born + 0.05 * tier),
+    marks: R && stage + born ? { kind: R.gear(5, 0, 0.5, { fur, tip: glow[1], glow: glow[0], bone: '#fff' }).marks.kind, k: Math.min(0.75, 0.13 * stage + 0.07 * born) } : null, gear: R ? traitGear(race, stage, [fur, glow[1]]) : null, colors: glow };
+}
+
+// the named rivals and camp captains have a race too. level: their element form, 1 to 300
+export const rivalKin = (name, level) => { const r = (Math.round(level) - 1) % 20 + 1; return { race: rivalRace(name), rank: Math.min(RANKS, Math.round(r * 1.25)), path: 0, tier: 0, born: 0 }; }, rivalLook = (name, level) => bodyLook({ race: rivalRace(name), stage: Math.min(4, Math.floor(((level - 1) % 20 + 1) / 5)) });
+
+const CSS = `#race{display:none;position:fixed;inset:0;pointer-events:none;--race:#ff7a1f;--tip:#ffe08a}body.racing #race{display:block}body.racing :is(#home0,#dock,#side,#card,#first){display:none!important}
+#race button{pointer-events:auto}#racename{position:absolute;left:20px;top:12px;max-width:40%}#racename h2{font-size:clamp(40px,15cqh,72px);transform:rotate(-3deg);transform-origin:0 100%}#racename b{display:block;margin-top:8px;font-size:21px}#racemark{position:absolute;left:1%;bottom:-8%;font:900 min(52cqh,230px)/1 "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif;color:var(--race);opacity:.30;pointer-events:none}
+#racebox{position:absolute;right:0;top:0;bottom:0;width:min(560px,60%);padding:10px 16px 10px 46px;display:flex;flex-direction:column;gap:8px;pointer-events:auto}#racebox::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(100deg,var(--race) 0 8px,#1a1238f2 8px);clip-path:polygon(38px 0,100% 0,100% 100%,0 100%);transition:background .3s}
+#racetabs{display:flex;gap:7px}#racetabs button{border-radius:3px;transform:skewX(-9deg);background:#33246b;min-height:42px}#racetabs button[aria-selected=true]{background:var(--race);color:#1a1238;font-weight:700}#raceout{margin-left:auto}#racetabs [hidden]{display:none}
+#raceout.hide{display:none}#racepage{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain;scrollbar-width:none;padding:2px 4px}#racepage p{margin:0}#racepage h3{margin:0;font:400 26px/1 Bangers,Impact,sans-serif;letter-spacing:.02em}
+.bloods{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}.blood{padding:0;min-height:52px;border:3px solid #1a1238;border-radius:0;transform:skewX(-9deg);font:900 25px/1 "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif;color:#1a1238;position:relative}.blood[aria-pressed=true]{border-color:#fff;color:#1a1238;scale:1.12;z-index:1}.blood.mine::after{content:"";position:absolute;left:-9px;top:-9px;width:18px;height:18px;background:#ffd23f;border:2px solid #1a1238;transform:rotate(45deg)}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:17px;align-items:center}.facts dt{color:var(--tip)}.facts dd{margin:0;display:flex;flex-wrap:wrap;gap:5px}.facts dd span{background:#33246b;padding:0 9px;transform:skewX(-9deg)}
+#racego{border-radius:3px;transform:skewX(-9deg);min-height:48px;font:400 24px/1 Bangers,Impact,sans-serif;letter-spacing:.03em;position:relative;overflow:hidden}#racego:disabled{opacity:1;background:#33246b;color:#fff}
+.rungs{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}.rungs button{padding:0;min-height:42px;border:2px solid #0000;border-radius:0;transform:skewX(-9deg);font-weight:700;font-size:17px;text-shadow:0 0 4px #000,0 0 4px #000;color:#fff}.rungs .locked{filter:grayscale(.85) brightness(.5)}.rungs [aria-pressed=true]{border-color:#fff;color:#fff;scale:1.1;z-index:1;filter:none}.rungs .using{box-shadow:0 0 0 2px #ffd23f}
+#racepage .train{width:100%}#racepage .train i{border-color:#7d6cc0}#racepage .pair button:not(.go){background:#33246b}.pair{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pair>:first-child{flex:1}.pair button{border-radius:3px;transform:skewX(-9deg)}
+.tricks{display:grid;grid-template-columns:1fr 1fr;gap:6px}.tricks div{padding:4px 12px;transform:skewX(-9deg);background:#33246b;opacity:.5;line-height:1.15;font-size:16px}.tricks .on{opacity:1;background:linear-gradient(90deg,var(--race) 0 5px,#33246b 5px)}.tricks b{display:block;color:var(--tip);font-size:18px}
+.ages{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}.ages span{padding:5px 8px;background:#33246b;transform:skewX(-9deg);text-align:center;opacity:.55;font-weight:700}.ages .on{opacity:1;background:var(--race);color:#1a1238}
+.souls{display:grid;grid-template-columns:1fr 1fr;gap:8px}.souls div{display:grid;gap:2px;padding:6px 12px;transform:skewX(-9deg);background:linear-gradient(90deg,#ffd45a55,#33246b)}.souls div+div{background:linear-gradient(270deg,#e0123a66,#33246b);text-align:right}.souls em{font-style:normal;opacity:.45;font-size:16px;line-height:1.15}.souls em.on{opacity:1}.souls b{font-size:19px}
+#racename h2{animation:slamin .34s cubic-bezier(.3,.8,.4,1) backwards}#racebox{animation:fromright .36s cubic-bezier(.2,1.1,.4,1) backwards}.blood,.rungs button{animation:popin .3s cubic-bezier(.2,1.6,.4,1) backwards}#racemark{animation:slamin .5s backwards}#racemark{animation-name:markin}@keyframes markin{from{scale:1.7;opacity:0}}#racego{animation:rise .36s .1s cubic-bezier(.2,1.3,.4,1) backwards}
+#hrace.new{background:#ffd23f;color:#1a1238}
+#fate{display:flex;gap:10px}#fate[hidden]{display:none!important}#fate button{flex:1;min-height:52px;font:400 23px/1 Bangers,Impact,sans-serif;letter-spacing:.03em;border-radius:3px;transform:skewX(-9deg);animation:rise .36s .1s cubic-bezier(.2,1.3,.4,1) backwards}#mercy{background:linear-gradient(100deg,#fff3c0,#ffd23f)!important;color:#1a1238!important}#seize{background:linear-gradient(100deg,#5a0f3a,#d7123a)!important;color:#fff!important}
+@container (orientation:portrait){#racebox{width:100%;top:44%;padding-left:16px}#racebox::before{clip-path:none}#racename{max-width:90%}}`;
+
+export function makeLineage(G, kept) {
+  const { hero, fx, sound, motion } = G, el = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids); return e; };
+  document.head.append(el('style', { textContent: CSS })); sound.voice = artSound;
+  const S = { race: null, points: {}, use: {}, light: 0, dark: 0, born: 0, top: 0, bare: false, gave: false }, whole = (v, hi = 1e9) => Math.min(hi, Math.max(0, Math.round(+v) || 0));
+  const take = k => { if (!k || typeof k !== 'object') return; if (raceOf(k.race) && !S.race) { S.race = k.race; S.bare = k.bare === true; } for (const { id } of RACES) { S.points[id] = Math.max(S.points[id] || 0, whole(k.points?.[id])); const u = whole(k.use?.[id], RANKS); if (u && !S.use[id]) S.use[id] = u; } for (const n of ['light', 'dark']) S[n] = Math.max(S[n], whole(k[n], 999)); S.born = Math.max(S.born, whole(k.born, BORN)); S.top = Math.max(S.top, whole(k.top, 4)); S.gave ||= k.gave === true; };
+  take(kept.kin); let told = [], pending = null, shownStage = 0;
+  const split = id => { let n = 1, left = S.points[id] || 0; while (n < RANKS && left >= raceCost(n)) left -= raceCost(n++); return { n, left, need: n < RANKS ? raceCost(n) : 0 }; };
+  const rankOf = id => split(id).n, chosen = id => Math.min(rankOf(id), S.use[id] || RANKS), path = () => S.light > S.dark ? 1 : S.dark > S.light ? 2 : 0, tier = () => tierOf(Math.max(S.light, S.dark) * (path() ? 1 : 0));
+  const stage = () => Math.max(S.top, G.power ? Math.floor(G.training.level / 5) : 0), look = (more = {}) => bodyLook({ race: S.race, stage: stage(), path: path(), tier: tier(), born: S.born, bare: S.bare, ...more });
+  const wear = (more, own = hero) => own.evolve(look(more)), at = () => hero.object.position.clone();
+  const idFor = (race, rank, w = path()) => awakened({ race, rank, level: G.level, path: rank === RANKS ? w || 1 : 0 });
+
+  // ---------- the Race screen
+  const name = el('div', { id: 'racename', className: 'soft' }), mark = el('div', { id: 'racemark', ariaHidden: 'true' }), tabs = el('div', { id: 'racetabs', role: 'tablist' }), page = el('div', { id: 'racepage' }), root = el('div', { id: 'race' }, mark, name, el('div', { id: 'racebox' }, tabs, page)); root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Race'); G.game.insertBefore(root, $('load'));
+  let on = false, after = null, tab = 'race', picked = null, seen = 1, sure = false, leaving = 0;
+  const P = {}, R = () => raceOf(picked), an = r => `${/^[AEIOU]/.test(r.name) ? 'an' : 'a'} ${r.name}`;
+  const title = () => { const r = R(); root.style.setProperty('--race', r.glow[0]); root.style.setProperty('--tip', r.glow[1]); name.replaceChildren(el('h2', { className: 'big', textContent: r.name }), el('b', { textContent: r.beast })); mark.replaceChildren(); mark.textContent = r.mark; mark.style.animation = 'none'; void mark.offsetWidth; mark.style.animation = ''; };
+  // the ninja on the left tries on whatever is looked at
+  const tryOn = () => { if (hero.form || hero.transforming) hero.powerDown(); wear({ race: picked, stage: Math.max(2, stage()), bare: false }); const p = at(), g = R().glow; fx.ring(p.clone().setY(0.05), g[0], { size: 2.4, life: 0.5 }); fx.spray(p.clone().setY(1), g, { n: 26, speed: 4.5 }); if (!G.calm) seal(fx, picked, p.clone().add(new THREE.Vector3(0, 2.35, -0.3)), 1.1, g, 0.7); hero.rest = 'Idle'; hero.play('PowerUp'); leaving = 0.8; };
+  const button = (id, text, cls, act) => { const b = el('button', { id, textContent: text, className: cls }); b.onclick = act; return b; };
+  P.race = () => {
+    const r = R(), mine = picked === S.race, odds = chanceOf(r.likes);
+    page.replaceChildren(el('div', { className: 'bloods' }, ...RACES.map((q, i) => { const b = el('button', { className: 'blood' + (q.id === S.race ? ' mine' : ''), textContent: q.mark }); b.dataset.race = q.id; b.style.background = `linear-gradient(135deg,${q.hair[1]},${q.glow[0]} 70%)`; b.style.animationDelay = `${i * 22}ms`; b.setAttribute('aria-label', q.name); b.setAttribute('aria-pressed', q.id === picked); b.onclick = () => { if (picked === q.id) return; picked = q.id; sound.play('dash'); motion.burst(q.glow[0], 0.5); title(); P.race(); for (const o of page.querySelectorAll('.blood')) o.style.animation = 'none'; tryOn(); }; return b; })),
+      el('p', { textContent: r.story }), el('dl', { className: 'facts', style: 'margin:0' },
+        el('dt', { textContent: 'Knows' }), el('dd', {}, ...Object.entries(r.gift).map(([k, n]) => el('span', { textContent: `${infoOf(k).name} ${n}` }))),
+        el('dt', { textContent: 'Likely powers' }), el('dd', {}, ...r.likes.map(e => el('span', { textContent: `${e} ${Math.round(odds[e])}%` }))),
+        el('dt', { textContent: 'Blood' }), el('dd', {}, r.perk)));
+    const go = button('racego', mine && !after ? 'Your race' : !after && S.race ? `Become ${an(r)}` : `I am ${an(r)}`, 'go', () => choose(picked)); go.disabled = mine && !after; page.append(go);
+  };
+  P.forms = () => {
+    const r = R(), { n, left, need } = split(picked), own = picked === S.race, id = idFor(picked, seen), f = formOf(id), bar = el('div', { className: 'train soft' }, el('span', { textContent: `${r.name} level ${n}` }), el('i', {}, el('u'))); bar.querySelector('u').style.width = `${need ? left / need * 100 : 100}%`;
+    const row = el('div', { className: 'pair' }, el('h3', { textContent: f.name })); if (own && seen <= n && seen !== chosen(picked)) row.append(button('raceuse', 'Use', '', () => { S.use[picked] = seen === n ? 0 : seen; if (!S.use[picked]) delete S.use[picked]; G.save(); sound.play('appear'); P.forms(); })); row.append(button('raceshow', 'Awaken', 'go', () => { hero.rest = 'Idle'; hero.transform(idFor(picked, seen)); sound.unlock(); }));
+    page.replaceChildren(bar, el('div', { className: 'rungs' }, ...Array.from({ length: RANKS }, (_, i) => { const k = i + 1, q = formOf(idFor(picked, k)), b = el('button', { textContent: k, className: (k > n ? 'locked' : '') + (own && k === chosen(picked) ? ' using' : '') }); b.dataset.rank = k; b.style.background = `linear-gradient(135deg,${q.hair[0]},${q.glow[0]} 60%,${q.glow[1]})`; b.style.animationDelay = `${i * 9}ms`; b.setAttribute('aria-label', `${q.name}${k > n ? ', locked' : ''}`); b.setAttribute('aria-pressed', k === seen); b.onclick = () => { seen = k; P.forms(); for (const o of page.querySelectorAll('.rungs button')) o.style.animation = 'none'; preview(); }; return b; })),
+      row, el('div', { className: 'tricks' }, ...tricksOf(picked, seen).map(q => el('div', { className: q.open ? 'on' : '' }, el('b', { textContent: q.name }), el('span', { textContent: q.open ? q.text : `Form ${q.from}` }))))); 
+  };
+  const preview = () => { const f = hero.transform(idFor(picked, seen), { instant: true }), p = at(); sound.play('burst', { level: 60 + seen * 6 }); erupt(fx, p, f, true); motion.burst(f.glow[0], 0.5); G.dojo.lean(f); };
+  P.path = () => {
+    const now = stage(), w = path(), t = tier(), side = (way, n) => el('div', {}, el('b', { textContent: `${WAY[way].name} ${n}` }), ...WAY[way].does.map((d, i) => el('em', { className: w === way && t > i ? 'on' : '', textContent: d }))), lvl = G.power ? G.training.level : 0;
+    page.replaceChildren(el('h3', { textContent: 'Body' }), el('div', { className: 'ages' }, ...[5, 10, 15, 20].map((n, i) => el('span', { className: now > i ? 'on' : '', textContent: `Level ${n}` }))), el('h3', { textContent: 'Path' }), el('div', { className: 'souls' }, side(1, S.light), side(2, S.dark)));
+    const born = el('div', { className: 'pair' }, el('h3', { textContent: S.born ? `Reborn ${S.born} of ${BORN}` : 'Rebirth' }));
+    if (sure) { born.replaceChildren(el('p', { style: 'flex:1 0 100%',  textContent: 'Back to level 1, 4% stronger for good.' }), button('rebornnew', 'New scroll', 'go', () => rebirth(true)), button('rebornkeep', `Keep ${G.power}`, 'go', () => rebirth(false)), button('rebornno', 'Not now', '', () => { sure = false; P.path(); })); }
+    else { const b = button('reborn', lvl >= TOP || S.born >= BORN ? S.born >= BORN ? 'Complete' : 'Be reborn' : 'Level 20', 'go', () => { sure = true; P.path(); page.scrollTop = 999; }); b.disabled = lvl < TOP || S.born >= BORN; born.append(b); }
+    page.append(born); if (!sure) page.append(el('div', { className: 'pair' }, el('p', { textContent: 'Race on your body' }), button('racebare', S.bare ? 'Hidden' : 'Shown', '', () => { S.bare = !S.bare; wear(); G.save(); sound.play('dodge'); P.path(); })));
+  };
+  const paint = () => {
+    tabs.replaceChildren(...[['race', 'Race'], ['forms', 'Forms'], ['path', 'Path']].map(([k, t]) => { const b = button('', t, '', () => { if (tab === k) return; tab = k; sure = false; sound.play('dodge'); if (k !== 'race' && S.race && k === 'path') { picked = S.race; title(); } if (k === 'forms') seen = picked === S.race ? chosen(picked) : 1; paint(); if (k !== 'forms') { hero.powerDown(); wear(k === 'race' && picked !== S.race ? { race: picked, stage: Math.max(2, stage()), bare: false } : {}); G.dojo.lean(null); } else preview(); }); b.dataset.tab = k; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k === tab); b.hidden = !!after || k === 'path' && !S.race; return b; }), button('raceout', 'Close', after ? 'hide' : '', () => close()));
+    page.scrollTop = 0; P[tab]();
+  };
+  const show = () => { on = true; tab = 'race'; sure = false; picked = S.race || RACES[Math.floor(Math.random() * RACES.length)].id; seen = chosen(picked); document.body.classList.add('racing'); G.framing = 0.24; G.armory.hold('fists'); title(); paint(); G.dojo.home(); if (picked !== S.race) tryOn(); };
+  const close = () => { if (!on) return; on = false; after = null; document.body.classList.remove('racing'); G.framing = 0; if (hero.form) hero.powerDown(); wear(); G.armory.holdOwn(); G.dojo.lean(null); G.dojo.home(); G.dojo.show(G.level); refresh(); };
+  const choose = id => {
+    const next = after; S.race = id; if (!S.gave) { S.gave = true; const w = Object.keys(raceOf(id).gift).find(k => k.startsWith('w:')); if (w) G.armory.grant(w.slice(2), G.fresh); } G.skills.fresh(); G.save(); sound.unlock(); wear();
+    const p = at(), r = raceOf(id); erupt(fx, p, { race: id, rank: 9, glow: r.glow }, true); if (!G.calm) seal(fx, id, p.clone().add(new THREE.Vector3(0, 1.5, -0.9)), 2.1, r.glow, 1.1); sound.play('roar', { level: 60 }); sound.play('burst', { level: 120 }); motion.burst(r.glow[0], 1); G.dojo.jolt(1); hero.rest = 'Idle'; hero.play('PowerUp'); leaving = 1.1; if (on) title();
+    if (next) { page.querySelectorAll('button').forEach(b => { b.disabled = true; }); setTimeout(() => { close(); next(); }, G.calm ? 300 : 1500); } else { if (on) paint(); refresh(); }
+  };
+  const rebirth = fresh => {
+    if (S.born >= BORN || G.training.level < TOP) return; S.top = Math.max(S.top, stage()); S.born++; sure = false; const p = at(), r = raceOf(S.race); G.xp = 0; if (fresh) { G.power = null; G.level = 1; } else G.level = FORMS.findIndex(f => f.element === G.power) + 1; G.save(); G.training.paint();
+    hero.powerDown(); wear(); erupt(fx, p, { race: S.race, rank: 30, glow: ['#ffffff', r.glow[0]] }); sound.play('win'); sound.play('burst', { level: 280 }); motion.burst('#fff', 1); G.dojo.jolt(1.4); hero.rest = 'Idle'; hero.play('PowerUp'); leaving = 1.6; paint();
+    if (fresh) setTimeout(() => { close(); $('gift').hidden = false; $('gift').click(); }, G.calm ? 400 : 1900);
+  };
+  const refresh = () => { const b = $('hrace'); b.textContent = S.race ? 'Race' : 'Choose your race'; b.classList.toggle('new', !S.race); b.classList.toggle('go', !S.race); };
+  $('hrace').onclick = () => { if (!G.power && !S.race) return $('gift').click(); after = null; show(); };
+
+  const api = {
+    get on() { return on; }, get race() { return S.race; }, get path() { return path(); }, get tier() { return tier(); }, get stage() { return stage(); }, get born() { return S.born; }, get level() { return S.race ? rankOf(S.race) : 0; }, state: S, open: () => $('hrace').click(), close, refresh, wear, look, choose, rebirth,
+    first(next) { after = next; if (hero.form) hero.powerDown(); show(); },
+    fight: () => S.race ? cleanKin({ race: S.race, rank: chosen(S.race), path: path(), tier: tier(), born: S.born }) : null,
+    line: () => packKin(api.fight(), S.bare ? 5 : stage()),
+    next: () => S.race && G.power ? awakened({ ...api.fight(), level: G.level }) : 0,
+    label: f => !f ? 'Power up' : !f.race && api.next() ? 'Awaken' : 'Power down',
+    // the head start of the race: points that count on top of the ones earned by practice
+    gift: () => raceOf(S.race)?.gift || {}, likes: () => raceOf(S.race)?.likes || [],
+    add(points) {
+      const n = Math.max(0, Math.round(points)), before = shownStage; if (S.race && n) { const was = rankOf(S.race); S.points[S.race] = (S.points[S.race] || 0) + n; const now = rankOf(S.race); if (now > was) told.push([formName(S.race, now, path()), `${raceOf(S.race).name} level ${now}`]); }
+      const now = stage(); if (now > before) { S.top = now; shownStage = now; pending = { t: 0 }; told.push(['Your body evolves', `Stage ${now} of 4`]); }
+    },
+    news() { const n = told; told = []; return n; },
+    fate(way) { const was = tier(), before = path(); S[way === 1 ? 'light' : 'dark']++; const w = path(), t = tier(); G.save(); if (w !== before || t !== was) pending ||= { t: 0 }; return w && (t > was || w !== before && t) ? `${WAY[w].name} path: ${WAY[w].does[t - 1]}.` : way === 1 ? 'They will remember your mercy.' : 'Their power is yours.'; },
+    // an evolution waits until nothing else is going on, then happens in front of the player
+    step(dt, quiet) {
+      if (leaving > 0 && (leaving -= dt) <= 0 && hero.current === 'PowerUp') hero.play('Idle');
+      if (!pending || !quiet || on || hero.transforming || hero.form) return; const p = pending, c = look()?.colors || ['#35e0e6', '#d8ffff'];
+      if (!p.t) { if (!hero.moves[hero.current].loop) return; hero.rest = 'Idle'; hero.play('PowerUp'); sound.play('gather', { level: 120 }); } p.t += dt; if ((p.s = (p.s || 0) - dt) < 0) { p.s = 0.07; fx.charge(at(), c[0]); }
+      if (p.t < 1.5) return; pending = null; wear(); erupt(fx, at(), { race: S.race || 'novan', rank: 6 + 5 * stage(), glow: c }, !S.race); sound.play('burst', { level: 160 }); sound.play('roar', { level: 90 }); motion.burst(c[0], 1); hero.play('Idle');
+    },
+    // the look settles without a show when the game opens or a save comes in
+    settle() { shownStage = stage(); S.top = Math.max(S.top, shownStage); wear(); refresh(); },
+    keep: () => ({ kin: { ...S, points: { ...S.points }, use: { ...S.use } } }), join(s) { if (!s?.kin) return; take(s.kin); G.skills.fresh(); api.settle(); },
+  };
+  return api;
+}

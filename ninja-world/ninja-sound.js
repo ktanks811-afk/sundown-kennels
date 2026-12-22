@@ -31,7 +31,7 @@ export class Sound {
   }
   ready(name, gap = 0.03) { if (!this.ctx || this.muted || (this.ctx.state !== 'running' && !this.ctx.startRendering)) return false; const now = this.ctx.currentTime; if (now - (this.last[name] ?? -9) < gap && !this.ctx.startRendering) return false; this.last[name] = now; return true; }
   play(name, { at = 0, depth = 0.3, level = 0 } = {}) {
-    if (!this.ready(name)) return; const t = this.ctx.currentTime + 0.002 + at, r = 0.92 + Math.random() * 0.16, m = level / 300; this.boost = LOUD[name] || 1;      // short sounds need more level to be heard next to the big ones
+    if (!this.ready(name)) return; const t = this.ctx.currentTime + 0.002 + at, r = 0.92 + Math.random() * 0.16, m = level > 300 ? 1 : level / 300; this.boost = LOUD[name] || 1;      // short sounds need more level to be heard next to the big ones
     switch (name) {
       case 'swing': this.noise(t, 0.20, 0.30, 700 * r, 2600 * r, { q: 1.4, attack: 0.04 }); break;
       case 'bigswing': this.noise(t, 0.32, 0.42, 350 * r, 1700 * r, { q: 1.2, attack: 0.07 }); break;

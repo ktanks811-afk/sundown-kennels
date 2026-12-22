@@ -1,4 +1,6 @@
 // The open world: flying and running, the camera, discoveries, the map screen, and walking up to rivals.
+import { erupt, seal } from './race-arts.js';
+import { rivalLook } from './lineage.js';
 import * as THREE from 'three';
 import { loadWorld, BIOMES } from './world.js';
 import { buildPlaces } from './places.js';
@@ -62,7 +64,7 @@ export async function makeExplore(G, saved) {
   const ACT = {
     strike() { if (!usable() || hero.transforming || casting > 0) return; if (leaping) leaping = false; square(4); acting = true; hero.speed = 1; ready(1.7); hero.attack(); A.whoosh(); },
     cast() { if (!usable() || busy()) return; leaping = false; square(12); acting = true; hero.speed = 1; if (A.armed && !hero.form) { ready(3); hero.play('Art'); banner(A.weapon.art, ''); } else hero.special(); casting = hero.length; sound.play('gather', { level: hero.form?.level || 0 }); },
-    form() { if (!usable() || hero.transforming || casting > 0) return; acting = leaping = false; hero.speed = 1; if (hero.form) hero.powerDown(); else hero.transform(G.level); },
+    form() { if (!usable() || hero.transforming || casting > 0) return; acting = leaping = false; hero.speed = 1; const next = hero.form && !hero.form.race && G.kin.next(); if (next) hero.transform(next); else if (hero.form) hero.powerDown(); else hero.transform(G.level); },
     swap() { if (!usable() || busy() || casting > 0 || A.weapons.length < 2) return; A.nextWeapon(); A.drawn(); acting = A.armed; leaping = false; hero.speed = 1; if (A.armed) hero.play('Flourish'); },
   };
   // weapon moves aim at the closest dummy, or at the air in front
@@ -70,8 +72,8 @@ export async function makeExplore(G, saved) {
   // ---------- training on a dummy: turn to the closest one, step in, and every hit that lands gives a point
   const square = reach => { const t = hall.near(pos, reach); if (!t) return; const d = Math.hypot(t.x - pos.x, t.z - pos.z); facing = Math.atan2(t.x - pos.x, t.z - pos.z); vel.set(0, 0, 0); if (reach < 5 && d > 1.35 + A.weapon.reach * 0.6) { const k = (1.3 + A.weapon.reach * 0.6) / d; pos.x = t.x + (pos.x - t.x) * k; pos.z = t.z + (pos.z - t.z) * k; } };
   const drill = (reach, points, force) => { const t = hall.near(pos, reach); if (!t || !G.power) return; hall.knock(t, pos, force); sound.play(points > 1 ? 'heavy' : 'hit'); for (let i = 0; i < 4 * Math.min(3, points); i++) puff(t.x, t.y + 1.3, t.z, 0.12, 5, '#ecd08a'); const K = G.skills, w = `w:${A.weapon.id}`, art = points === WORTH.special && !hero.moves[hero.current].special, rose = [...(art ? [] : [[points === WORTH.special ? 'special' : points > 1 ? 'heavy' : 'attack', points === WORTH.special ? 2 : 0.5]]), ...(A.armed && points !== WORTH.special || art ? [[w, art ? 2 : 0.5]] : [])].filter(([k, n]) => K.use(k, n)); if (rose.length) { sound.play('appear'); G.motion.burst(); hoop(UP, 5); for (const [k] of rose) banner(K.name(k), K.change(k)); }
-    const up = G.training.add(points); if (up) { sound.play('win'); G.motion.burst(); hoop(UP, 6); banner(`Level ${up}!`, FORMS[G.level - 1].name); } };
-  const hook = () => { hero.onHit = h => { if (hero.moves[h.move].special) { const el = G.castSpecial(hero, last => { shake = calm ? 0 : last ? 1 : 0.5; if (last) drill(12, WORTH.special, 9); }); banner(G.signature(el), ''); } else if (h.move === 'Art') { A.solo.hit(h); if (hero.beat === hero.beats) { shake = calm ? 0 : 1; drill(12, WORTH.special, 9); } } else { G.flash(h); const big = /Kick|house|Launcher|Uppercut/.test(h.move); drill(2.4 + A.weapon.reach, big ? WORTH.heavy : WORTH.hit, big ? 7 : 4); V1.set(Math.sin(facing), 0, Math.cos(facing)); smash(pos.x + V1.x * 1.8, pos.y + 1, pos.z + V1.z * 1.8, 1.6 + A.weapon.reach, V1.clone()); } }; hero.onStage = (s, f) => { G.stageSound(s, f); if (s === 'burst') { shake = calm ? 0 : 1; G.motion.burst(); banner(f.name, `Level ${f.rank}`); hoop(UP, 6); } }; };
+    const up = G.training.add(points); if (up) { sound.play('win'); G.motion.burst(); hoop(UP, 6); banner(`Level ${up}!`, FORMS[G.level - 1].name); } for (const n of G.kin.news()) { banner(...n); sound.play('appear'); G.motion.burst(); } };
+  const hook = () => { hero.onHit = h => { if (hero.moves[h.move].special) { const el = G.castSpecial(hero, last => { shake = calm ? 0 : last ? 1 : 0.5; if (last) drill(12, WORTH.special, 9); }); banner(G.signature(el), ''); } else if (h.move === 'Art') { A.solo.hit(h); if (hero.beat === hero.beats) { shake = calm ? 0 : 1; drill(12, WORTH.special, 9); } } else { G.flash(h); const big = /Kick|house|Launcher|Uppercut/.test(h.move); drill(2.4 + A.weapon.reach, big ? WORTH.heavy : WORTH.hit, big ? 7 : 4); V1.set(Math.sin(facing), 0, Math.cos(facing)); smash(pos.x + V1.x * 1.8, pos.y + 1, pos.z + V1.z * 1.8, 1.6 + A.weapon.reach, V1.clone()); } }; hero.onStage = (s, f) => { G.stageSound(s, f); if (s === 'burst') { shake = calm ? 0 : 1; G.motion.burst(); banner(f.name, f.race ? '' : `Level ${f.rank}`); hoop(UP, 6); if (f.race) { shake = calm ? 0 : 1.7; if (!flying) erupt(G.fx, hero.object.position.clone(), f); else seal(G.fx, f.race, hero.object.position.clone().add(V1.set(0, 2.8, 0)), 2.2, f.glow, 1); } } }; };
   const move = dt => {
     let ix = stick.x + joy.x + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), iy = -stick.y - joy.y + (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0); const il = Math.hypot(ix, iy); if (il > 1) { ix /= il; iy /= il; } if (il < 0.12) ix = iy = 0;
     let up = hold.up || joy.up || keys.Space, down = hold.down || joy.down || keys.KeyC || keys.ControlLeft, fast = hold.boost || joy.boost || keys.ShiftLeft || keys.ShiftRight; if (fast && !ix && !iy) iy = 1; if (casting > 0) { casting -= dt; ix = iy = 0; up = down = fast = tapUp = false; }     // a signature attack is thrown standing still
@@ -134,12 +136,12 @@ export async function makeExplore(G, saved) {
     letGo(); vel.set(0, 0, 0); const old = G.beaten.has(r.i); sound.play('gong');
     G.duel.offer({ title: `${old ? 'Rematch: ' : ''}${r.name}`, text: `\u201c${r.line}\u201d ${r.sub}, ${r.form.name}.`, name: r.name, look: lookOf(world.biomeAt(r.x, r.z)), palette: r.palette, level: r.level, difficulty: r.difficulty, worth: old ? WORTH.rival.map(w => w / 2) : WORTH.rival, purse: old ? PURSE.rival.map(w => w / 2) : PURSE.rival, weapon: r.weapon, tool: r.tool, loot: old ? { iron: 2 } : { iron: 4, crystal: r.difficulty, spark: 1 },
       onStart: () => mount(r),
-      onEnd(won) { if (!won) return ''; const first = !G.beaten.has(r.i); G.beaten.add(r.i); G.save(); count(); return G.beaten.size === rings.length ? 'That was the last one. You have beaten every rival in the world!' : first ? `${r.name} is beaten. ${G.beaten.size} of ${rings.length} rivals down.` : `${r.name} loses again.`; },
+      fate: !old, onEnd(won) { if (!won) return ''; const first = !G.beaten.has(r.i); G.beaten.add(r.i); G.save(); count(); return G.beaten.size === rings.length ? 'That was the last one. You have beaten every rival in the world!' : first ? `${r.name} is beaten. ${G.beaten.size} of ${rings.length} rivals down.` : `${r.name} loses again.`; },
       onLeave: () => dismount(r),
       onDecline() { declined = r; } });
   };
   // a bandit camp: everybody in it at once
-  const raid = c => { letGo(); vel.set(0, 0, 0); sound.play('gong'); const foe = camps.foe(c); G.duel.offer({ ...foe, look: lookOf(world.biomeAt(c.x, c.z)), onStart: () => mount(c), onDecline() { declined = c; }, onLeave() { dismount(c); camps.hide(); worn = null; },
+  const raid = c => { letGo(); vel.set(0, 0, 0); sound.play('gong'); const foe = camps.foe(c); G.duel.offer({ ...foe, fate: !c.done && !c.event, look: lookOf(world.biomeAt(c.x, c.z)), onStart: () => mount(c), onDecline() { declined = c; }, onLeave() { dismount(c); camps.hide(); worn = null; },
     onEnd(won) { if (!won) return ''; camps.cleared(c); count(); return `${c.name} is cleared. They will be back, and stronger.`; } }); };
   // where lightning struck a spark stays for a while, under a thin column of light
   const sparks = [], sparkGeo = new THREE.OctahedronGeometry(0.75), sparkMat = new THREE.MeshBasicMaterial({ color: '#fff3a0', fog: false }), rayGeo = new THREE.CylinderGeometry(0.5, 0.5, 90, 8, 1, true).translate(0, 45, 0), rayMat = new THREE.MeshBasicMaterial({ color: '#ffe14a', transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
@@ -151,7 +153,7 @@ export async function makeExplore(G, saved) {
     for (const c of camps.list) { const d = Math.hypot(c.x - pos.x, c.z - pos.z); if (d > 26 && declined === c) declined = null; if (d < best && camps.home(c)) { best = d; closest = c; } }
     for (const r of rings) r.beam.visible = !G.beaten.has(r.i) && out(r) && !(r === closest && best < 45);      // no beam in your eyes once you are there
     const R = G.rival; if (!R || !closest) return; if (closest.camp) { if (best > 900) return R.show(false), camps.hide(); if (best > 320 || Math.abs(pos.y - closest.y) > 320) { camps.crewIn(); R.show(false); return camps.hide(); } worn = null; camps.show(closest, pos, base, dt); if (camps.ready() && best < 10 && Math.abs(pos.y - closest.y) < 5 && speed < 60 && declined !== closest && !G.online?.dueling && !busy()) raid(closest); return; } camps.hide(); const gone = Math.max(best, Math.abs(pos.y - closest.y)) > 320; R.show(!gone); if (gone) return;
-    if (worn !== closest) { worn = closest; R.repaint(closest.palette); A.foe.equip(closest.weapon, { quiet: true }); if (R.form) R.powerDown(); R.rest = 'Idle'; R.play('Idle'); R.speed = 1; }
+    if (worn !== closest) { worn = closest; R.repaint(closest.palette); R.evolve(rivalLook(closest.name, closest.level)); A.foe.equip(closest.weapon, { quiet: true }); if (R.form) R.powerDown(); R.rest = 'Idle'; R.play('Idle'); R.speed = 1; }
     const o = R.object, t = best < 90 ? Math.atan2(pos.x - closest.x, pos.z - closest.z) : Math.PI; turn += Math.atan2(Math.sin(t - turn), Math.cos(t - turn)) * (1 - Math.exp(-dt * 4)); o.rotation.set(0, turn, 0); o.position.set(0, 0, 0); R.travel = false; R.update(dt); o.position.set(closest.x, closest.y, closest.z).sub(base); if (A.foe.chain) A.foe.chain.root.position.copy(o.position);
     if (best < 9 && Math.abs(pos.y - closest.y) < 5 && speed < 60 && declined !== closest && !G.online?.dueling && !busy()) challenge(closest);
   };
@@ -171,7 +173,7 @@ export async function makeExplore(G, saved) {
     const room = hall.inside(pos, 3), store = shop.inside(pos, 3); $('drill').classList.toggle('on', room); const name = room ? hall.name : store ? shop.name : here ? here.name : BIOMES[world.biomeAt(pos.x, pos.z)]; if (name !== region) { region = name; W[0].textContent = name; }
     if (here && !found.has(here.id)) { found.add(here.id); count(); save(); banner(here.name, here.sub); }
     let r = null, rd = 1e9; for (const q of rings) if (!G.beaten.has(q.i) && out(q)) { const d = Math.hypot(q.x - pos.x, q.z - pos.z); if (d < rd) { rd = d; r = q; } } const [camp, cd] = nearCamp(); if (camp && cd < 200) { r = camp; rd = cd; } W[2].textContent = r === camp && camp ? `${camp.name}, ${Math.max(10, Math.round(rd / 10) * 10)} m` : r ? `Nearest rival: ${r.name}, ${Math.max(10, Math.round(rd / 10) * 10)} m` : G.beaten.size < rings.length ? '' : 'Every rival beaten';
-    $('up').textContent = flying ? 'Up' : 'Jump'; $('form').textContent = hero.form ? 'Power down' : 'Power up';
+    $('up').textContent = flying ? 'Up' : 'Jump'; $('form').textContent = G.kin.label(hero.form);
   };
 
   // ---------- small round map and the big one
@@ -218,6 +220,7 @@ export async function makeExplore(G, saved) {
   let saveT = 5;
   const size = () => { camera.aspect = view.w / view.h; camera.updateProjectionMatrix(); }; size(); count();
   return {
+    calm: () => usable() && !flying && !dueling && speed < 1 && casting <= 0,
     world, places, rings, camps, raid, sparks, sky, versus, join, banner, hall, shop, market, gps, trade, scene, camera, pos, vel, stick, hold, pad: joy, atlas, visit, state, save, size, ACT, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
     enter() { active = true; document.body.classList.add('world'); hero.show(true); hero.aura.dim = 0.7; if (hero.form) hero.powerDown(); acting = leaping = false; casting = 0; seat.set(0, 0, 0); hero.rest = 'Idle'; hero.play('Idle'); hook(); count(); A.refresh(); worn = null; left = away() < 5; world.resetMood(); },
     exit() { sky.quiet(); camps.hide(); market.close(); A.solo.end(); if (A.foe?.chain) A.foe.chain.root.position.set(0, 0, 0); G.online?.quit(); if (dueling) G.duel.leave(); save(); letGo(); shutMap(); active = false; fx.clear(); document.body.classList.remove('world'); hero.aura.dim = 1; if (hero.form) hero.powerDown(); },
