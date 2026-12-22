@@ -286,12 +286,12 @@ export async function makeExplore(G, saved) {
     adopt(s) { if (!s || !Array.isArray(s.found) || !Array.isArray(s.scrolls)) throw new Error('Not map progress'); for (const f of s.found) if (P.some(p => p.id === f)) found.add(f); for (const i of s.scrolls) if (places.scrolls[i]) got.add(i); goBack(s); scars.read(s.scars); hideGot(); count(); save(); },
     step(dt) {
       clock += dt;
-      if (dueling) { G.duel.update(dt, camera); if (dueling) { const K = carry(); camera.position.add(base); if (!K.deep) ground(); pos.copy(hero.object.position).add(base); speed = 0; effects(dt); } }
+      if (dueling) { G.duel.update(dt, camera); if (dueling) { const K = carry(); camera.position.add(base); if (!K.deep) ground(); pos.copy(G.duel.fight.hero.pos).add(base); speed = 0; effects(dt); } }
       else if (market.on) { market.step(dt, camera); if (market.on) { camera.position.add(base); effects(dt); } }
       else if (beast.on) { ridden(dt); effects(dt); titans.step(dt, busyScreen()); titans.frame(dt, camera); gps.step(dt, { pos, yaw, flying, speed }); drawMini(dt); }
       else { if (busyScreen()) { vel.set(0, 0, 0); speed = 0; } else move(dt); body(dt); chase(dt); effects(dt); titans.step(dt, busyScreen()); titans.frame(dt, camera); if (!titans.on) meet(dt); if (!document.querySelector('dialog[open]')) { if (!titans.on) browse(); gps.step(dt, { pos, yaw, flying, speed }); drawMini(dt); } }
       G.online?.step(dt, base, camera, !!dueling || busyScreen());
-      G.dojo.flash(dt, camera); notice(dt); collect(dt); events.step(dt, camera, !!dueling || busyScreen() || titans.on); scars.step(dt); hall.update(dt); shop.update(dt, camera.position); sky.step(dt, camera, market.on || hall.inside(pos) || shop.inside(pos)); if (market.on) Object.assign(world.light, { sun: Math.max(0.85, world.light.sun), amb: Math.max(0.95, world.light.amb) }); world.update(dt, camera); places.update(dt, camera); stage.outdoors(world, dueling || market.on ? hero.object.position : seat, !!dueling && !G.duel.fight.sky.on);
+      G.dojo.flash(dt, camera); notice(dt); collect(dt); events.step(dt, camera, !!dueling || busyScreen() || titans.on); scars.step(dt); hall.update(dt); shop.update(dt, camera.position); sky.step(dt, camera, market.on || hall.inside(pos) || shop.inside(pos)); if (market.on) Object.assign(world.light, { sun: Math.max(0.85, world.light.sun), amb: Math.max(0.95, world.light.amb) }); world.update(dt, camera); places.update(dt, camera); stage.outdoors(world, dueling ? G.duel.fight.hero.pos : market.on ? hero.object.position : seat, !!dueling && !G.duel.fight.sky.on);
       if (!beast.on) beast.idle(dt);
       if ((saveT -= dt) < 0 && !dueling) { saveT = 5; save(); }
     },
