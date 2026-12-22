@@ -22,6 +22,7 @@ import { puff } from './ninja-tricks.js';
 import { winMove, cheer, WIN } from './poses.js';
 import { trickReset, note, trickPress, trickStart, trickStrike, trickTick, ward, spar } from './form-fight.js';
 import * as T from './ninja-techs.js';
+import { Sky } from './sky.js';
 
 export const HP = 1000, COST = { shot: 7, vanish: 14, special: 45, power: 35, dodge: 0 }, ARENA = 8.5;
 // damage, how the target reacts, reach from chest to chest, and energy gained
@@ -37,6 +38,7 @@ const PLAIN = { power: 1, speed: 1, tough: 1, drain: 0 };
 class Fighter {
   constructor(game, ninja, side) { this.game = game; this.n = ninja; this.side = side; this.glow = ninja.color; }
   reset(z, level) {
+    this.lift = 0; this.fell = false; this.dropD = null; this.climb = 0;
     const n = this.n; Object.assign(this, { hp: this.full || HP, shown: this.full || HP, energy: 0.45, combo: 0, comboT: 0, net: null, seen: -1, guess: null, hold: 0, busy: 0, pace: 1, safe: 0, freeze: 0, cool: 0, want: null, level, wasDown: false, launcher: false, dead: false, chip: 0, rest: 0, blocks: 0, away: 0, spark: 0, struck: false, casting: null, reel: 0, dazed: 0, into: 0, risen: false, fed: 0, dashed: 0, stone: 0, links: 0, waits: null });
     T.techReset(this); this.dirt = 0; n.batter(0, 0, true); n.powerDown(); n.show(true); n.rest = 'Idle'; n.play('Idle'); n.speed = 1; n.travel = true; n.object.position.set(0, 0, z); n.object.rotation.y = z < 0 ? 0 : Math.PI;
     n.onHit = h => this.strike(h); n.onStage = (s, f) => { this.stage?.(s, f); this.game.stage(this, s, f); };
@@ -56,6 +58,7 @@ class Fighter {
   gain(e) { this.energy = Math.min(1, this.energy + e); }
 
   press(k) {
+    if (!this.dead && !this.game.lock && this.game.sky.press(this, k)) return;
     const n = this.n, G = this.game.gang; if (G && !this.side && (k === 'attack' || k === 'heavy') && !this.attacking) G.aim(G.near(this.pos, this.move)); if (this.grunt && /^(special|power|vanish)$/.test(k)) return; const foe = this.foe, cur = n.current; if (this.dead || this.away) return; if (this.game.lock) { if (/attack|heavy/.test(k)) T.lockTap(this); return; } if (T.held(this)) return; if (n.transforming || this.game.net && this.dazed > 0) return;
     if (this.down) { if (k === 'attack' || k === 'dodge') this.want = null; return; }
     if (this.cue && trickPress(this, k)) return;
@@ -104,7 +107,7 @@ class Fighter {
     if (n.moves[move].special || move === 'Blast') return this.release();
     let S = move === 'Uppercut' && this.launcher ? STRIKES.Launcher : STRIKES[move]; if (!S) return; this.struck = true; const skill = S === STRIKES.Launcher || move === 'Kick' ? 'heavy' : 'attack', r = this.rank(skill), blast = skill === 'attack' && r >= 5 && (this.combo + 1) % 5 === 0; S = { ...S, skill }; if (skill === 'heavy' && r >= 3) S.reach *= 1.25; if (move === 'Kick' && r >= 5) S.react = 'KnockDown'; if (blast) S.dmg *= 1.6;
     const W = this.armed ? this.weapon : null, reach = W ? W.reach * (this.rank('weapon') >= 3 ? 1.12 : 1) * (/^c$/.test(n.moves[move].edge?.[0]?.[2]) ? 2.4 : 1) : 0; if (G && (foe.down || foe.away || foe.pos.distanceTo(this.pos) > S.reach + reach)) { const o = G.within(this, S.reach + reach); if (o) { G.aim(o); foe = o; } } a.copy(foe.pos).sub(this.pos); a.y = 0; const d = a.length(); a.normalize(); b.set(0, 0, 1).applyQuaternion(n.object.quaternion);
-    if (d > (S.reach + reach) * 1.06 || a.dot(b) < 0.35 || foe.away || (foe.down && !(foe.n.current === 'Launch' && foe.n.time < 0.7))) { if (d < S.reach + reach + 1.3) note(foe, 'near'); a.copy(this.pos).addScaledVector(b, 1.0 + reach * 0.6); g.wreck?.swipe(a, b.clone()); return; }
+    if (d > (S.reach + reach) * 1.06 || a.dot(b) < 0.35 || g.sky.on && Math.abs(foe.lift - this.lift) > 1.7 * Math.max(1, this.big || 1, foe.big || 1) || foe.away || (foe.down && !(foe.n.current === 'Launch' && foe.n.time < 0.7))) { if (d < S.reach + reach + 1.3) note(foe, 'near'); a.copy(this.pos).addScaledVector(b, 1.0 + reach * 0.6); g.wreck?.swipe(a, b.clone()); return; }
     if (foe.safe > 0) { g.emit('dodged', foe); return; }
     if (W && !g.net && foe.armed && foe.attacking && foe.n.time > foe.n.moves[foe.n.current].hit - 0.13 && !(W.heavy && !foe.weapon.heavy)) return clash(this, foe, g);      // both blades meet
     if (W) { b.copy(position); position = foe.chest(V()).lerp(b.clone().setY(THREE.MathUtils.clamp(b.y, 0.6, 1.7)), 0.25); }
@@ -142,6 +145,7 @@ class Fighter {
       return;
     }
     if (this.down) { if (S.special && S.heavy) this.safe = 0.1; if (n.current !== 'Launch') return; }
+    if (DOWNED.has(S.react) && g.sky.fling(from, this, S)) { note(from, 'felled'); return; }
     turnTo(n.object, this.yawTo(from), 1); n.play(S.react); if (DOWNED.has(S.react)) { n.rest = 'GetUp'; this.wasDown = false; this.slam = S.special ? 1.25 : S.react === 'Launch' ? 1 : 0.7; note(from, 'felled'); } else note(this, 'hurt');
   }
 
@@ -183,12 +187,12 @@ class Fighter {
 
   update(dt, move, guard, charge) {
     trickTick(this, dt);
-    this.tatter();    const n = this.n, g = this.game, foe = this.foe, cur = n.current, st = this.stats; this.move = move; if (T.techTick(this, dt)) return; if (g.net && this.dazed > 0) guard = charge = false;
+    this.tatter();    const n = this.n, g = this.game, foe = this.foe, cur = n.current, st = this.stats; this.move = move; if (g.sky.hold(this, dt)) return; if (T.techTick(this, dt)) return; if (g.net && this.dazed > 0) guard = charge = false;
     this.freeze = Math.max(0, this.freeze - dt); this.safe = Math.max(0, this.safe - dt); this.cool = Math.max(0, this.cool - dt); this.rest = Math.max(0, this.rest - dt); if (cur !== 'Guard' && cur !== 'GuardHit') this.blocks = 0; if ((this.comboT -= dt) <= 0) this.combo = 0; if ((this.chip -= dt) <= 0) this.shown += (this.hp - this.shown) * (1 - Math.exp(-dt * 6));
     if (cur === 'GetUp') { n.rest = 'Idle'; this.safe = Math.max(this.safe, 0.05); } else if (!this.down && n.rest === 'GetUp') n.rest = 'Idle';
     if (this.down && !this.wasDown) this.landing = cur === 'Launch' ? 0.98 : cur === 'KnockOut' ? 0.74 : 0.57; if (this.down && this.landing && n.time >= this.landing) { this.landing = 0; this.dirt = Math.min(1, this.dirt + 0.3); g.wreck?.crater(this.pos, n.current === 'KnockOut' ? 1.1 : this.slam || 0.7); this.slam = 0; g.sound?.play('thud'); g.fx.dust(this.pos.clone().setY(0.05), 1.1); } this.wasDown = this.down;
     if (this.away) {                                                                   // out of sight: reappear behind the other fighter
-      if ((this.away += dt) > 0.24) { this.away = 0; a.set(0, 0, 1).applyQuaternion(foe.n.object.quaternion); if (this.pos.distanceTo(foe.pos) < 7) this.pos.copy(foe.pos).addScaledVector(a, -1.15); else this.pos.addScaledVector(b.copy(foe.pos).sub(this.pos).normalize(), 4); this.pos.y = 0; g.bound(this); this.face(1); n.show(true); n.play('Appear'); this.safe = 0.18; this.arrive(); } return void n.update(0); }
+      if ((this.away += dt) > 0.24) { this.away = 0; a.set(0, 0, 1).applyQuaternion(foe.n.object.quaternion); if (this.pos.distanceTo(foe.pos) < 7) this.pos.copy(foe.pos).addScaledVector(a, -1.15); else this.pos.addScaledVector(b.copy(foe.pos).sub(this.pos).normalize(), 4); this.pos.y = this.lift = g.sky.on ? foe.lift : 0; g.bound(this); this.face(1); n.show(true); n.play('Appear'); this.safe = 0.18; this.arrive(); } return void n.update(0); }
     if (this.want && (this.want.t -= dt) <= 0) this.want = null; if (this.want && this.free && !(this.rest > 0 && /attack|heavy/.test(this.want.k))) { const k = this.want.k; this.want = null; this.press(k); }
     this.gain(dt * (this.side ? [0.008, 0.02, 0.035][g.difficulty] : 0.012)); live(this, dt); if (this.form && !n.transforming) { this.energy -= dt * st.drain * (1 - 0.07 * (this.rank('power') - 1)) / 100; if (this.energy <= 0) { this.energy = 0; n.powerDown(); g.sound?.play('down'); g.emit('spent', this); } }
     const loop = n.moves[n.current].loop, idle = this.free && (loop || n.current === 'Appear' || STRIKES[n.current] || /^(Slip|Hop|Dash|Hurt|Shot|GuardHit|Stagger)/.test(n.current)), speed = move ? Math.min(1, move.length()) : 0; let pace = 0.9 + 0.1 * st.speed, name = null;
@@ -199,7 +203,7 @@ class Fighter {
       if (guard) name = 'Guard'; else if (charge) { name = 'PowerUp'; this.charging = true; { const r = this.rank('charge'); this.gain(dt * 0.30 * (1 + 0.1 * (r - 1))); if (r >= 3 && this.hp < HP / 2) { this.hp = Math.min(HP / 2, this.hp + dt * (r >= 5 ? 18 : 9)); this.shown = Math.max(this.shown, this.hp); } if ((this.drill = (this.drill || 0) + dt) > 1) { this.drill = 0; this.practise('charge'); } } if ((this.spark -= dt) < 0) { this.spark = 0.09; g.fx.charge(this.pos.clone(), this.colors[0]); if (Math.random() < 0.3) g.fx.ring(this.pos.clone().setY(0.04), this.colors[0], { size: 1.3, life: 0.5, width: 0.04 }); } }
       else if (speed > 0.15) {
         a.set(0, 0, 1).applyQuaternion(n.object.quaternion); const f = a.dot(move) / move.length(), far = this.pos.distanceTo(foe.pos), run = speed > 0.75 && f > 0.55 && far > 1.5; b.set(1, 0, 0).applyQuaternion(n.object.quaternion); const s = b.dot(move) / move.length();
-        const v = (run ? 4.7 : 1.85) * st.speed * (f < -0.3 ? 0.9 : 1); name = run ? 'Run' : Math.abs(s) > Math.abs(f) ? (s > 0 ? 'StrafeL' : 'StrafeR') : f > 0 ? 'WalkF' : 'WalkB'; pace = v / WALK[name]; const step = v * dt * (run ? 1 : Math.max(0.6, speed)); if (!(f > 0 && far < 0.95)) this.pos.addScaledVector(c.copy(move).normalize(), this.freeze ? 0 : step);
+        const v = (run ? 4.7 : 1.85) * st.speed * (f < -0.3 ? 0.9 : 1) * (g.sky.on ? run ? 2.6 : 3 : 1); name = run ? 'Run' : Math.abs(s) > Math.abs(f) ? (s > 0 ? 'StrafeL' : 'StrafeR') : f > 0 ? 'WalkF' : 'WalkB'; pace = v / WALK[name]; if (g.sky.on) { name = run ? 'Fly' : 'Idle'; pace = 1; } const step = v * dt * (run ? 1 : Math.max(0.6, speed)); if (!(f > 0 && far < 0.95)) this.pos.addScaledVector(c.copy(move).normalize(), this.freeze ? 0 : step);
       } else if (loop) name = 'Idle';
       if (name && n.current !== name) { n.rest = 'Idle'; n.play(name); }
     } else if (loop && n.current !== 'Idle' && !n.transforming && g.state !== 'fight') n.play('Idle');
@@ -210,23 +214,23 @@ class Fighter {
     if (n.current === 'Art' && !FAR.has(this.weapon.id) && !foe.away && n.time < n.moves.Art.hit) { a.copy(foe.pos).sub(this.pos).setY(0); const d = a.length(), gap = d - 1.05 - this.weapon.reach * 0.6; if (gap > 0 && n.time > 0.12) this.pos.addScaledVector(a.normalize(), Math.min(gap, dt * 8)); this.face(1 - Math.exp(-dt * 8)); }
     if (n.current !== this.lastMove) { if (n.current === 'SpinKick' || n.current === 'Kick' && !this.side) this.rest = n.current === 'Kick' ? 0.5 : 0.95;                  // a finisher leaves an opening
        if (STRIKES[n.current]) { this.struck = false; this.landed = false; if (n.current !== 'Uppercut') this.launcher = false; if (this.lastMove && STRIKES[this.lastMove]) this.whoosh(STRIKES[n.current].heavy); } this.lastMove = n.current; }
-    this.pace = pace; n.speed = this.freeze ? 0.04 : pace; const back = n.current === 'Dash' && this.pos.distanceTo(foe.pos) < 1.25; n.travel = !back && !(this.attacking && this.pos.distanceTo(foe.pos) < 0.95 + (this.armed ? this.weapon.reach * 0.4 : 0)) && !(n.current === 'Art' && this.pos.distanceTo(foe.pos) < 1.3); n.update(dt); this.pos.y = 0;
+    this.pace = pace; n.speed = this.freeze ? 0.04 : pace; const back = n.current === 'Dash' && this.pos.distanceTo(foe.pos) < 1.25; n.travel = !back && !(this.attacking && this.pos.distanceTo(foe.pos) < 0.95 + (this.armed ? this.weapon.reach * 0.4 : 0)) && !(n.current === 'Art' && this.pos.distanceTo(foe.pos) < 1.3); n.update(dt); this.pos.y = this.lift;
   }
 }
 
 export class Fight {
-  constructor({ hero, rival, fx, sound = null, wreck = null, onEvent = null, onShake = null }) { this.wreck = wreck; this.fx = fx; this.sound = sound; this.onEvent = onEvent; this.onShake = onShake; this.hero = new Fighter(this, hero, 0); this.rival = this.first = new Fighter(this, rival, 1); this.gang = null; this.hero.foe = this.rival; this.rival.foe = this.hero; this.state = 'idle'; this.time = 0; T.teachTechs(hero); T.teachTechs(rival); }
+  constructor({ hero, rival, fx, sound = null, wreck = null, onEvent = null, onShake = null }) { this.wreck = wreck; this.fx = fx; this.sound = sound; this.onEvent = onEvent; this.onShake = onShake; this.sky = new Sky(this); this.hero = new Fighter(this, hero, 0); this.rival = this.first = new Fighter(this, rival, 1); this.gang = null; this.hero.foe = this.rival; this.rival.foe = this.hero; this.state = 'idle'; this.time = 0; T.teachTechs(hero); T.teachTechs(rival); }
   emit(type, who, data) { if (type === 'dodged' && this.state === 'fight') trick(who, 'dodge'); T.witness(type, who, data); if (type === 'dodged') note(who, 'dodged'); if (type === 'dodged' && this.state === 'fight') { who.practise('dodge', 3); const r = who.rank('dodge'); if (r >= 3 && !who.puppet) { who.gain(r >= 5 ? 0.16 : 0.08); this.fx.ring(who.pos.clone().setY(0.05), who.colors[0], { size: 1.5, life: 0.35 }); } } this.onEvent?.(type, who, data); }
   shake(k) { this.onShake?.(k); }
   slowmo(t) { if (!this.net) this.bullet = Math.max(this.bullet || 0, t); }                       // a moment of slow motion, in real seconds
   start({ level = 1, difficulty = 1, rivalLevel = null, stats = null, practice = false, spar = null, net = null, ranks = null, rivalRanks = null, poses = [], gang = null, kins = [], techs = [], fusion = null, second = null } = {}) { T.techStop(this); [this.hero.victory, this.rival.victory] = poses; this.practice = practice; this.spar = spar; this.mind = null; this.net = net; this.sent = -1; this.since = 0; this.scene = null; this.seen = new Set();
     this.fx.clear(); this.difficulty = difficulty; this.might = net ? 1 : [0.7, 1.05, 1.35][difficulty]; const other = level + (level > 150 ? -1 : 1) * 20 * (1 + Math.floor(Math.random() * 3)) + Math.floor(Math.random() * 9) - 4;
-    this.drop(); Object.assign(this.hero, { techs, fuse: fusion, second }); Object.assign(this.rival, { techs: net ? [] : T.rivalTechs(rivalLevel || level), fuse: net?.fusion || null, second: null, cursedDrain: 1 }); this.hero.own = stats; this.hero.ranks = ranks; this.hero.kin = cleanKin(kins[0]); this.rival.kin = cleanKin(kins[1]); this.rival.ranks = net ? net.ranks : rivalRanks; this.hero.reset(-1.7, level); this.rival.reset(1.7, rivalLevel || Math.min(300, Math.max(1, other))); this.rival.own = net?.stats || null; this.rival.goal = null; this.state = 'ready'; this.clock = 1.5; this.bullet = 0; for (const f of [this.hero, this.rival]) { const T = f.n.arms?.tricks; if (T) { T.clear(); T.act = { f, foe: f.foe, g: this }; } puff(this.fx, f.pos, 1.1); if (f.armed) f.n.play('Flourish'); } this.ai = { t: 0, plan: 'wait', move: V(), guard: false, charge: false, hits: 0, side: 1 }; if (gang) { this.gang = new Gang(this, gang, n => new Fighter(this, n, 1)); this.hero.pos.z = -2.4; for (const f of this.gang.mob.slice(1)) puff(this.fx, f.pos, 1.1); } this.slow = 1; this.emit('ready'); this.sound?.play('gong');
+    this.drop(); Object.assign(this.hero, { techs, fuse: fusion, second }); Object.assign(this.rival, { techs: net ? [] : T.rivalTechs(rivalLevel || level), fuse: net?.fusion || null, second: null, cursedDrain: 1 }); this.hero.own = stats; this.hero.ranks = ranks; this.hero.kin = cleanKin(kins[0]); this.rival.kin = cleanKin(kins[1]); this.rival.ranks = net ? net.ranks : rivalRanks; this.hero.reset(-1.7, level); this.rival.reset(1.7, rivalLevel || Math.min(300, Math.max(1, other))); this.rival.own = net?.stats || null; this.rival.goal = null; this.state = 'ready'; this.clock = 1.5; this.bullet = 0; for (const f of [this.hero, this.rival]) { const T = f.n.arms?.tricks; if (T) { T.clear(); T.act = { f, foe: f.foe, g: this }; } puff(this.fx, f.pos, 1.1); if (f.armed) f.n.play('Flourish'); } this.ai = { t: 0, plan: 'wait', move: V(), guard: false, charge: false, hits: 0, side: 1 }; if (gang) { this.gang = new Gang(this, gang, n => new Fighter(this, n, 1)); this.hero.pos.z = -2.4; for (const f of this.gang.mob.slice(1)) puff(this.fx, f.pos, 1.1); } this.slow = 1; this.sky.begin(!net && !gang && !spar); this.emit('ready'); this.sound?.play('gong');
   }
   // back to one rival
   drop() { this.rival = this.first; this.hero.foe = this.rival; this.gang = null; for (const f of [this.hero, this.rival]) { f.full = 0; f.grunt = f.gone = false; f.name = ''; f.kin = null; } }
   get all() { return this.gang ? [this.hero, ...this.gang.mob] : [this.hero, this.rival]; }
-  stop() { const all = this.all; T.techStop(this); this.state = 'idle'; this.net = null; for (const f of all) f.away = 0; this.sound?.charge(false); this.fx.clear(); this.drop(); for (const f of all) { f.n.arms?.tricks?.clear(); trickReset(f); f.n.show(true); f.n.onHit = f.n.onStage = null; f.n.rest = 'Idle'; f.n.batter(0, 0); f.n.powerDown(); f.n.play('Idle'); f.n.speed = 1; f.n.travel = true; f.n.reach = 14; if (f !== this.hero && f !== this.rival) f.n.show(false); } }
+  stop() { this.sky.end(); const all = this.all; T.techStop(this); this.state = 'idle'; this.net = null; for (const f of all) f.away = 0; this.sound?.charge(false); this.fx.clear(); this.drop(); for (const f of all) { f.n.arms?.tricks?.clear(); trickReset(f); f.n.show(true); f.n.onHit = f.n.onStage = null; f.n.rest = 'Idle'; f.n.batter(0, 0); f.n.powerDown(); f.n.play('Idle'); f.n.speed = 1; f.n.travel = true; f.n.reach = 14; if (f !== this.hero && f !== this.rival) f.n.show(false); } }
   press(k) {
     if (this.feast) return void this.feast.skip();
     if (this.scene) { if (this.scene.t > 0.35) this.scene = null; return; } if (this.state === 'over' && k === 'special') this.emit('devour', this.hero); if (this.state === 'fight') this.hero.press(k); }
@@ -244,7 +248,7 @@ export class Fight {
   // tells the other phone about every new move at once, and about everything else twenty times a second
   report(dt) { const h = this.hero; if ((this.since += dt) < 0.05 && h.n.starts === this.sent) return; this.since = 0; this.sent = h.n.starts; this.net.send('s', h.state()); }
   stage(f, s, form) { const S = this.sound; if (s === 'gather') S?.play('gather', { level: form.level }); if (s === 'strain') S?.play('roar', { depth: f.side ? 0.95 : 0.25, level: form.level }); if (s === 'burst') { S?.play('burst', { level: form.level }); this.shake(form.race ? 1.6 : 1); burst(f, form); this.fx.dust(f.pos.clone().setY(0.05), 2); const r = f.rank('power'); f.practise('power', 4); if (f.pos.distanceTo(f.foe.pos) < (r >= 5 ? 4 : 2.4) && f.foe.safe <= 0 && !f.foe.down && this.state === 'fight') f.foe.take(f, { dmg: r >= 3 ? 65 : 30, react: 'KnockDown', freeze: 0.05, heavy: true, skill: 'power' }); if (!f.side) this.gang?.splash(f, f.pos, r >= 5 ? 4 : 2.4, { dmg: r >= 3 ? 65 : 30, react: 'KnockDown', heavy: true, skill: 'power' }, f.foe); } this.emit('stage', f, { stage: s, form }); }
-  bound(f) { const r = Math.hypot(f.pos.x, f.pos.z); if (r > ARENA) { f.pos.x *= ARENA / r; f.pos.z *= ARENA / r; } }
+  bound(f) { if (this.sky.on && this.sky.busy(f)) return; const ARENA = this.sky.on ? 14 : 8.5; const r = Math.hypot(f.pos.x, f.pos.z); if (r > ARENA) { f.pos.x *= ARENA / r; f.pos.z *= ARENA / r; } }
   update(dt, input = {}) {
     // while a soul is being eaten (feast.js) nothing else happens
     if (this.feast) { this.time += dt; this.feast.step(dt); return; }
@@ -255,10 +259,11 @@ export class Fight {
     this.sound?.charge(this.state === 'fight' && (hero.charging || rival.charging));
     // bodies never overlap
     rival = this.rival; if (this.gang) { const L = this.all.filter(f => !f.gone && !f.away && !f.down); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { a.copy(L[j].pos).sub(L[i].pos).setY(0); const d = a.length(); if (d < 0.82) { if (d < 1e-3) a.set(1, 0, 0); else a.divideScalar(d); L[i].pos.addScaledVector(a, (d - 0.82) / 2); L[j].pos.addScaledVector(a, (0.82 - d) / 2); } } } else if (!hero.away && !rival.away && !hero.down && !rival.down && !hero.rush && !rival.rush) { a.copy(rival.pos).sub(hero.pos).setY(0); const d = a.length(); if (d < 0.82) { if (d < 1e-3) a.set(0, 0, 1); else a.divideScalar(d); const push = (0.82 - d) / 2; hero.pos.addScaledVector(a, -push); if (!this.net) rival.pos.addScaledVector(a, push); } }
-    for (const f of this.all) { if (f.gone) continue; const p = !f.away && this.wreck?.mind(f); if (p) f.crash(p); this.bound(f); } this.fx.update(t);
+    for (const f of this.all) { if (f.gone) continue; const p = !f.away && this.wreck?.mind(f); if (p) f.crash(p); this.bound(f); } this.sky.step(t); this.fx.update(t);
   }
   // ---------- the computer opponent: every fraction of a second it looks at the situation and picks a plan
   think(dt, me = this.rival, A = this.ai) {
+    if (this.sky.on && this.sky.busy(me) || this.sky.on && this.sky.busy(this.hero) && this.sky.flight) { A.guard = A.charge = false; A.move.set(0, 0, 0); return A; }
     if (this.spar) return spar(this, dt, me, A);
     if (!this.gang && !this.practice && this.mind?.act(dt, A)) return A;              // an answer to a move he remembers, see memory.js
     const foe = this.hero, D = this.difficulty, R = Math.random; A.t -= dt; if (this.practice && this.state === 'fight' && me.hp < HP && me.chip < -1.2 && !me.down) me.hp = me.shown = HP; if (this.practice) me.energy = 0.4; if (this.state !== 'fight' || me.dead || me.dazed > 0 || this.practice) { A.guard = A.charge = false; A.move.set(0, 0, 0); return A; }

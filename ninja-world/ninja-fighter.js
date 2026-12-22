@@ -69,6 +69,8 @@ function recolourHair(shader, u) {
 // ---------- cloth: each tail is a chain of points that swings, drags in the wind and slides off the body
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _u = new THREE.Vector3();
 const CAPE_REST = { CapeL: [[.115, .15, 1.47], [.13, .18, 1.3], [.145, .21, 1.1], [.16, .235, .9], [.17, .26, .7], [.185, .285, .52]], CapeR: [[-.115, .15, 1.47], [-.13, .18, 1.3], [-.145, .21, 1.1], [-.16, .235, .9], [-.17, .26, .7], [-.185, .285, .52]] };
+// how low cloth may hang: the ground, or nothing at all for somebody in the air
+let clothFloor = 0.02; export const setClothFloor = y => { clothFloor = y; };
 class Cloth {
   constructor(model, names, { stiff, bend, drag, wind, gravity, back }) {
     this.bones = names.map(n => model.getObjectByName(n)); Object.assign(this, { stiff, bend, drag, wind, gravity, back });
@@ -94,7 +96,7 @@ class Cloth {
         _w.copy(c.a).addScaledVector(_u, t).sub(p).negate(); const d = _w.length(); if (d < c.r && d > 1e-5) { p.addScaledVector(_w, Math.min(c.r - d, 0.012) / d); o.lerp(p, 0.6); }   // slide, don't bounce
       }
       if (this.back !== undefined) { const f = _w.copy(p).sub(root).dot(forward) + this.back + 0.10 * k; if (f > 0) { p.addScaledVector(forward, -f); o.addScaledVector(forward, -f); } }      // a cape never swings round to the front
-      if (p.y < 0.02) p.y = 0.02;
+      if (p.y < clothFloor) p.y = clothFloor;
       p.sub(prev).setLength(this.len[i]).add(prev);
       const dir = this.aim(i, q, _v); q.multiply(this.rest[i]); q.premultiply(_q2.setFromUnitVectors(dir, _w.copy(p).sub(prev).normalize())); prev = p;
     }
@@ -265,6 +267,8 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     attack() { if (seq) land(); if (info[current].cancel === undefined) start(CHAIN[0]); else queued = Math.min(queued + 1, 2); },
     // The signature attack of the current form. Its `hit` moment is reported through onHit like any strike.
     special() { if (seq) land(); queued = 0; start(form ? 'Sig' + (form.sig || form.element) : 'Blast'); return current; },
+    // the origin moved: cloth, hair and trail come along without noticing
+    shift(v) { for (const c of cloths) { for (const p of c.p) p.add(v); for (const p of c.o) p.add(v); } lag.add(v); for (const p of trail.pts) { p.i.add(v); p.o.add(v); } },
     get free() { const m = info[current]; return !seq && !m.hold && (!!m.loop || (m.cancel !== undefined && actions[current].time >= m.cancel)); },
     get length() { return actions[current].getClip().duration; },
     show(on) { model.visible = fx.root.visible = trail.mesh.visible = on; if (fx.idol) fx.idol.g.visible = on; api.arms?.show(on); },
