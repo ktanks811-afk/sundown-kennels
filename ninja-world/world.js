@@ -39,9 +39,10 @@ export async function loadWorld(onProgress = () => {}) {
 
   // ---------- solid things, stored as upright cylinders in a coarse grid
   const solids = new Map(), G = 128, key = (a, b) => a * 4096 + b;
-  const solid = (x, z, r, y0, y1) => { const s = { x, z, r, y0, y1 }; for (let a = Math.floor((x - r) / G); a <= Math.floor((x + r) / G); a++) for (let b = Math.floor((z - r) / G); b <= Math.floor((z + r) / G); b++) { const k = key(a, b); if (!solids.has(k)) solids.set(k, []); solids.get(k).push(s); } };
+  const solid = (x, z, r, y0, y1) => { const s = { x, z, r, y0, y1 }; for (let a = Math.floor((x - r) / G); a <= Math.floor((x + r) / G); a++) for (let b = Math.floor((z - r) / G); b <= Math.floor((z + r) / G); b++) { const k = key(a, b); if (!solids.has(k)) solids.set(k, []); solids.get(k).push(s); } return s; }, unsolid = s => { for (const L of solids.values()) { const i = L.indexOf(s); if (i >= 0) L.splice(i, 1); } };
   const near = (x, z) => solids.get(key(Math.floor(x / G), Math.floor(z / G))) || [];
-  const floorAt = (x, z, y = 1e5) => { let f = heightAt(x, z); for (const s of near(x, z)) if (y >= s.y1 - 2.2 && s.y1 > f && (s.x - x) ** 2 + (s.z - z) ** 2 < s.r * s.r) f = s.y1; return f; };
+  let bump = null;   // extra ground somewhere for a while, like the rim of a crater
+  const floorAt = (x, z, y = 1e5) => { let f = heightAt(x, z); if (bump) f += bump(x, z); for (const s of near(x, z)) if (y >= s.y1 - 2.2 && s.y1 > f && (s.x - x) ** 2 + (s.z - z) ** 2 < s.r * s.r) f = s.y1; return f; };
   const pushOut = (p, r = 0.5) => { let hit = false; for (const s of near(p.x, p.z)) { if (p.y >= s.y1 - 2.2 || p.y + 1.8 < s.y0) continue; const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz), m = s.r + r; if (d < m) { const k = m / (d || 1); p.x = s.x + dx * k; p.z = s.z + dz * k; hit = true; } } return hit; };
 
   // ---------- shared shading
@@ -163,7 +164,7 @@ export async function loadWorld(onProgress = () => {}) {
     const out = [], c = plants.cell, tall = { rock: 1.6, cactus: 6, shard: 4.4 }, wide = { rock: 1.3, shard: 0.8 }; for (let a = Math.floor((x - r - 3) / c); a <= Math.floor((x + r + 3) / c); a++) for (let b = Math.floor((z - r - 3) / c); b <= Math.floor((z + r + 3) / c); b++) { const s = plants.cache.get(key(a, b)); if (!s) continue;
       for (const n in s) for (let m = s[n].m, i = 0; i < m.length; i += 16) { const X = m[i + 12] - x, Z = m[i + 14] - z; if (Math.abs(X) > r + 5 || Math.abs(Z) > r + 5 || !m[i + 5]) continue; const k = m[i + 5], far = Math.hypot(X, Z); if (far > r + (wide[n] || 0.5) * k || y < m[i + 13] - 2 || y > m[i + 13] + (tall[n] || 9) * k + 1) continue; plants.gone.push([m, i, m.slice(i, i + 16), U.time.value + 45]); for (let j = 0; j < 11; j++) m[i + j] = 0; const q = s[n].c, o = i / 16 * 3; out.push([n, m[i + 12], m[i + 13], m[i + 14], k, `#${TC.setRGB(q[o], q[o + 1], q[o + 2]).getHexString()}`]); if (out.length > 5) return plants.dirty = true, out; } } if (out.length) plants.dirty = true; return out;
   };
-  const clearings = [], cleared = (x, z, r) => clearings.some(c => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + r) ** 2);   // spots kept free of plants
+  const clearings = [], cleared = (x, z, r) => clearings.some(c => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + r) ** 2), regrow = c => { for (const L of [plants, grass]) { for (let a = Math.floor((c.x - c.r - 14) / L.cell); a <= Math.floor((c.x + c.r + 14) / L.cell); a++) for (let b = Math.floor((c.z - c.r - 14) / L.cell); b <= Math.floor((c.z + c.r + 14) / L.cell); b++) L.cache.delete(key(a, b)); if (L.at !== 'off') L.at = null; } };   // spots kept free of plants
   const pickOne = (r, a) => a[Math.floor(r() * a.length)], NEAR = 720;
   const plants = new Scatter(small, 48, NEAR, 4200, (a, b, r, put) => {
     const mx = (a + 0.5) * 48, mz = (b + 0.5) * 48, bio = biomeAt(mx, mz), list = recipe[bio]; if (!list) return; const patchy = 0.45 + 1.1 * (0.5 + 0.5 * Math.sin(mx * 0.004 + Math.sin(mz * 0.006) * 2) * Math.sin(mz * 0.005 + 1));
@@ -226,5 +227,5 @@ export async function loadWorld(onProgress = () => {}) {
     sun.color.copy(U.sunCol.value); U.sunCol.value.multiplyScalar(light.sun); if (flash > 0.01) for (const n of ['hor', 'mid', 'top']) U[n].value.addScalar(flash * 0.22);
     U.amb.value = light.amb; U.night.value = night; U.haze.value = HAZE * (1 + 1.5 * storm); fog.density = U.haze.value; fog.color.copy(U.hor.value); hemi.color.set('#f4f1ff').lerp(U.hor.value, 0.35 * (1 - night)).lerp(BLUE, night * 0.6); hemi.intensity = 1.7 * light.amb; sun.intensity = 2.6 * light.sun;
   };
-  return { group, info, light, clearings, near, heightAt, floorAt, pushOut, biomeAt, slopeAt, solid, smash, update, uniforms: U, fog, sunDir, hemi, sun, size: S, common, resetMood: () => { mood = null; }, debug: () => ({ patches: count, plants: Object.fromEntries(plants.names.map(n => [n, plants.mesh[n].count])), far: far.mesh.clump.count, grass: grass.mesh.tuft.count, giants: Object.fromEntries(Object.entries(put).map(([k, v]) => [k, v.length])) }) };
+  return { group, info, light, clearings, near, heightAt, floorAt, pushOut, biomeAt, slopeAt, solid, unsolid, regrow, setBump(f) { bump = f; }, smash, update, uniforms: U, fog, sunDir, hemi, sun, size: S, common, resetMood: () => { mood = null; }, debug: () => ({ patches: count, plants: Object.fromEntries(plants.names.map(n => [n, plants.mesh[n].count])), far: far.mesh.clump.count, grass: grass.mesh.tuft.count, giants: Object.fromEntries(Object.entries(put).map(([k, v]) => [k, v.length])) }) };
 }

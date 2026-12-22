@@ -28,7 +28,7 @@ export function makeSky({ world, scene, sound, calm }) {
   };
   const dusk = new THREE.Color('#ff8a4a'), dawn = new THREE.Color('#ffb07a'), glowing = new THREE.Color();
   const api = {
-    get p() { return p; }, get night() { return night; }, get storm() { return storm; }, get dark() { return night > 0.5; }, onStrike: null, strike, hold(a, s = 0) { held = a === null ? null : [a, s]; seen = false; },
+    get p() { return p; }, get night() { return night; }, get storm() { return storm; }, get dark() { return night > 0.5; }, onStrike: null, strike, glare(v) { if (!calm) flash = Math.max(flash, v); }, hold(a, s = 0) { held = a === null ? null : [a, s]; seen = false; },
     step(dt, camera, sheltered = false) {
       const now = Date.now() / 1000, eye = camera.position; p = held ? held[0] : timeAt(now); const s = held ? held[1] : stormAt(now); storm = seen ? storm + Math.max(-dt * 0.12, Math.min(dt * 0.12, s - storm)) : s; seen = true; night = nightAt(p);
       // the sun by day and the moon by night take the same way across the sky
