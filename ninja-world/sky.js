@@ -31,7 +31,7 @@ export class Sky {
 
   // ---------- beginning and end of a fight
   clear() { this.flight = this.glide = null; this.flat = this.rise = this.wide = this.rush = 0; this.follow = 0; this.isles = []; this.left = false; }
-  begin(allowed) { this.end(); this.left = false; this.allowed = allowed; this.at.set(0, 0, 0); this.moor(); }
+  begin(allowed) { this.end(); this.left = false; this.escaped = undefined; this.allowed = allowed; this.at.set(0, 0, 0); this.moor(); }
   end() {
     const g = this.g; this.left = this.on; this.on = false; this.flight = this.glide = null; this.wide = this.rush = this.follow = 0; this.air(false); for (const f of [g.hero, g.rival]) if (f) { this.settle(f); f.lift = 0; } if (!this.scene) return;
     for (const o of this.scars) { this.group.remove(o); o.geometry.dispose(); } this.scars.length = 0; for (const i of this.isles) { this.group.remove(i.o); i.o.geometry.dispose(); } this.isles = []; this.craters.clear(); this.lines.visible = false; for (const t of this.tails) t.visible = false; for (const p of this.pp) p.t = 9; for (const p of this.pieces.p) p.t = 9; this.home?.mend?.();
@@ -64,12 +64,13 @@ export class Sky {
 
   // ---------- up and down
   takeoff(f) {
-    const g = this.g, o = f.foe; if (this.can() && !f.dead && (T_BUSY.test(f.n.current) || f.down || f.away)) f.want = { k: 'fly', t: 0.7 }; if (!this.can() || f.dead || T_BUSY.test(f.n.current) || f.down || f.away || f.frozen > 0 || f.bound > 0 || f.n.transforming) return; const carry = o.n.current === 'Launch' && o.n.time < 0.75;
+    const g = this.g, o = f.foe, hit = /^(Hurt|Stagger)/.test(f.n.current), burst = hit && !(g.time - this.escaped < 6);      // taking off breaks out of a beating, once every 6 seconds
+    if (this.can() && !f.dead && (T_BUSY.test(f.n.current) && !burst || f.down || f.away)) f.want = { k: 'fly', t: 1.2 }; if (!this.can() || f.dead || T_BUSY.test(f.n.current) && !burst || f.down || f.away || f.frozen > 0 || f.bound > 0 || f.n.transforming) return; const carry = o.n.current === 'Launch' && o.n.time < 0.75;
     g.fx.dust(f.pos.clone().setY(0.05), 2.4); g.fx.ring(f.pos.clone().setY(0.06), f.colors[0], { size: 3.4, life: 0.5, width: 0.07 }); g.fx.ring(f.pos.clone().setY(0.1), '#ffffff', { size: 2, life: 0.35 }); g.wreck?.crater(f.pos, 1.1); g.sound?.play('burst', { level: 60 }); g.sound?.play('dash'); g.shake(1);
-    this.on = true; this.follow = 0; this.up = { t: 0, from: 0 }; this.air(true); for (const w of [f, o]) { this.settle(w); w.lift = 0; } if (!CAST.test(f.n.current) && f.free) { f.n.rest = 'Idle'; f.n.play('Idle'); } f.want = null;
+    this.on = true; this.follow = 0; this.up = { t: 0, from: 0 }; this.air(true); for (const w of [f, o]) { this.settle(w); w.lift = 0; } if (burst) { this.escaped = g.time; f.safe = Math.max(f.safe, 0.5); f.freeze = f.dazed = 0; } if (!CAST.test(f.n.current) && (f.free || burst)) { f.n.rest = 'Idle'; f.n.play('Idle'); } f.want = null;
     if (carry) { this.juggle(o, 1.35); f.gain(0.05); } else o.grounded = 0.38; this.raiseRocks(); g.emit('takeoff', f);
   }
-  land() { const g = this.g; if (this.up || this.flat > 0 || g.lock || g.hero.n.transforming || g.rival.n.transforming || g.hero.float > 0 || g.rival.float > 0) return; const d = this.at.length(); this.glide = { t: 0, dur: 0.55 + Math.min(0.75, d / 500), from: this.at.clone(), dir: this.at.clone().negate().normalize(), lifts: [g.hero.lift, g.rival.lift] }; for (const f of [g.hero, g.rival]) { f.want = null; f.n.rest = 'Idle'; f.n.play('Fly'); } g.sound?.play('dash'); this.wind.copy(this.glide.dir); }
+  land() { const g = this.g; if (this.up) return; if (this.flat > 0 || g.lock || g.hero.n.transforming || g.rival.n.transforming || g.hero.float > 0 || g.rival.float > 0) { g.hero.want = { k: 'fly', t: 1.2 }; return; } const d = this.at.length(); this.glide = { t: 0, dur: 0.55 + Math.min(0.75, d / 500), from: this.at.clone(), dir: this.at.clone().negate().normalize(), lifts: [g.hero.lift, g.rival.lift] }; for (const f of [g.hero, g.rival]) { f.want = null; f.n.rest = 'Idle'; f.n.play('Fly'); } g.sound?.play('dash'); this.wind.copy(this.glide.dir); }
   touch() { const g = this.g; this.glide = null; this.on = false; this.at.set(0, 0, 0); this.moor(); this.air(false); for (const f of [g.hero, g.rival]) { this.settle(f); f.lift = 0; f.pos.y = 0; f.n.rest = 'Idle'; f.n.play('Idle'); g.fx.dust(f.pos.clone().setY(0.05), 1.7); g.wreck?.crater(f.pos, 1); } g.sound?.play('thud'); g.shake(1.2); g.emit('touchdown', g.hero); this.dropRocks(); }
 
   // straight back to the ring, for a scene that needs level ground
