@@ -165,7 +165,7 @@ class Fighter {
     if (g.state === 'over' || this.dead) return; if (s[10] !== this.weapon?.id) n.arms?.equip(g.net.weapon(s[10]), { quiet: true }); if (s[11] !== (this.tool?.id || '')) this.tool = g.net.tool(s[11]);
     const into = isRaceId(s[8]) ? s[8] : Math.min(300, Math.max(0, Math.round(s[8]))); if (s[9] & 4) { if (into && !n.transforming && n.form?.level !== into) { n.transform(into); if (isRaceId(into)) g.emit('awaken', this, into); } } else if (n.form && !into && !n.transforming) { n.powerDown(); g.sound?.play('down'); } else if (into && !n.transforming && n.form?.level !== into) n.transform(into, { instant: true });
     if (this.away && !(s[9] & 2)) { this.away = 0; this.pos.copy(this.goal); n.show(true); this.arrive(); }
-    if (s[5] === this.seen) return; const move = String(s[6]), info = n.moves[move], react = /^(Hurt|Stagger|Guard|Knock|Launch|GetUp)/.test(move);
+    if (s[5] === this.seen) return; const sent = String(s[6]), move = n.moves[sent] ? sent : sent.split('+')[0], info = n.moves[move], react = /^(Hurt|Stagger|Guard|Knock|Launch|GetUp)/.test(move);
     if (this.hold > 0 && !react && !/^(Vanish|Appear|Slip|Hop|Dash)/.test(move)) return; this.seen = s[5]; if (!info || move === 'T_lock' || info.phase || n.transforming) return;      // a reaction already shown here is on its way back from them
     // the next move came before this one's blow was reached here: it still counts
     if (this.attacking && !react && n.time > n.moves[n.current].hit - 0.12) this.strike({ move: n.current, position: this.chest(V()) });
@@ -235,7 +235,9 @@ export class Fight {
   drop() { this.rival = this.first; this.hero.foe = this.rival; this.gang = null; for (const f of [this.hero, this.rival]) { f.full = 0; f.grunt = f.gone = false; f.name = ''; f.kin = null; } }
   get all() { return this.gang ? [this.hero, ...this.gang.mob] : [this.hero, this.rival]; }
   stop() { this.wild?.clear(); this.sky.end(); const all = this.all; T.techStop(this); this.state = 'idle'; this.net = null; for (const f of all) f.away = 0; this.sound?.charge(false); this.fx.clear(); this.drop(); for (const f of all) { f.n.arms?.tricks?.clear(); trickReset(f); f.n.show(true); f.n.onHit = f.n.onStage = null; f.n.rest = 'Idle'; f.n.batter(0, 0); f.n.powerDown(); f.n.play('Idle'); f.n.speed = 1; f.n.travel = true; f.n.reach = 14; if (f !== this.hero && f !== this.rival) f.n.show(false); } }
-  press(k) { if (this.scene) { if (this.scene.t > 0.35) this.scene = null; return; } if (this.state === 'fight') this.hero.press(k); }
+  press(k) {
+    if (this.feast) return void this.feast.skip();
+    if (this.scene) { if (this.scene.t > 0.35) this.scene = null; return; } if (this.state === 'over' && k === 'special') this.emit('devour', this.hero); if (this.state === 'fight') this.hero.press(k); }
   // the first awakening of each fighter stops everybody else for a moment, so it can be seen; any press goes on
   stare(who) { if (this.net || this.seen.has(who)) return false; this.seen.add(who); this.scene = { who, t: 0 }; return true; }
   knockout(who) { if (this.state === 'over') return; this.wild?.over(); if (this.net && !who.side) this.net.send('ko'); this.state = 'over'; this.winner = who.foe; this.slow = 0.25; this.clock = 2.4 + WIN; this.posed = false; this.sound?.play('ko'); this.sound?.charge(false); this.shake(1.4); this.emit('ko', who); }
@@ -252,6 +254,8 @@ export class Fight {
   stage(f, s, form) { const S = this.sound; if (s === 'gather') S?.play('gather', { level: form.level }); if (s === 'strain') S?.play('roar', { depth: f.side ? 0.95 : 0.25, level: form.level }); if (s === 'burst') { S?.play('burst', { level: form.level }); this.shake(form.race ? 1.6 : 1); burst(f, form); this.fx.dust(f.pos.clone().setY(0.05), 2); const r = f.rank('power'); f.practise('power', 4); if (f.pos.distanceTo(f.foe.pos) < (r >= 5 ? 4 : 2.4) && f.foe.safe <= 0 && !f.foe.down && this.state === 'fight') f.foe.take(f, { dmg: r >= 3 ? 65 : 30, react: 'KnockDown', freeze: 0.05, heavy: true, skill: 'power' }); if (!f.side) this.gang?.splash(f, f.pos, r >= 5 ? 4 : 2.4, { dmg: r >= 3 ? 65 : 30, react: 'KnockDown', heavy: true, skill: 'power' }, f.foe); } this.emit('stage', f, { stage: s, form }); }
   bound(f) { if (this.sky.on && this.sky.busy(f)) return; const ARENA = this.sky.on ? 14 : 8.5; const r = Math.hypot(f.pos.x, f.pos.z); if (r > ARENA) { f.pos.x *= ARENA / r; f.pos.z *= ARENA / r; } }
   update(dt, input = {}) {
+    // while a soul is being eaten (feast.js) nothing else happens
+    if (this.feast) { this.time += dt; this.feast.step(dt); return; }
     if (this.state === 'idle') return; this.time += dt; const { hero } = this; let { rival } = this;
     if (this.state === 'ready' && (this.clock -= dt) <= 0) { this.state = 'fight'; this.emit('fight'); }
     if (this.state === 'over') { this.clock -= dt; this.slow += (1 - this.slow) * (1 - Math.exp(-dt * 0.9)); if (!this.posed && this.clock <= WIN + 0.5 && (this.winner.n.moves[this.winner.n.current].loop || this.clock <= WIN - 0.4)) this.celebrate(); if (this.clock <= 0 && !this.told) { this.told = true; this.emit('result', this.winner); } } else { this.told = false; this.slow = this.bullet > 0 ? 0.32 : 1; } this.bullet -= dt;

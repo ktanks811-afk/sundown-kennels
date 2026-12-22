@@ -1,6 +1,7 @@
 // A duel as the player sees it: menu, bars, thumb stick, buttons and camera. The rules are in ninja-fight.js.
 //   duel.offer({ title, text, name, palette, level, difficulty, worth, onStart, onEnd, onLeave })   opens the menu; leave out difficulty to let the player choose. worth: training points for a win, by difficulty; purse: coins, the same way; weapon, tool: what the rival carries, by id
 //   duel.versus(foe)          starts at once against another player (online.js): foe.net carries the blows, onAgain asks for a rematch, note and gone change the last screen
+//   duel.devoured()           the other player eats the soul of this one, see feast.js; here it is only watched
 //   duel.update(dt, camera)     runs the fight and points the camera, in stage coordinates
 import * as THREE from 'three';
 import { FORMS, RIVAL } from './ninja-fighter.js';
@@ -14,6 +15,8 @@ import { RACES, raceOf, formName } from './races.js';
 import { formOf } from './ninja-forms.js';
 import { nextForm } from './race-fight.js';
 import { makeWild } from './beast-duel.js';
+import { makeFeast } from './feast.js';
+import { hybridName, tones, elementAt } from './soul.js';
 import { WEAPONS, TOOLS } from './ninja-weapons.js';
 import { TECHS } from './techs.js';
 import { shot as techView, techReady, warm } from './ninja-techs.js';
@@ -27,10 +30,11 @@ export function makeDuel(G) {
   const drop = () => { keys.clear(); held.clear(); Object.assign(pad, { x: 0, y: 0, guard: false, charge: false }); stick.set(0, 0); $('stick').firstElementChild.style.transform = ''; fight.sky.input.rise = 0; document.querySelectorAll('#acts .held, #air .held').forEach(b => b.classList.remove('held')); };
   const formText = () => { const f = FORMS[G.level - 1]; $('mform').textContent = `Level ${f.rank}. ${f.name}`; };
   const menu = (title, text) => {
-    drop(); $('mt').textContent = title; if (alone || word) text = [text, word].filter(Boolean).join(' '); $('mp').textContent = text; $('mp').hidden = !text; $('begin').hidden = alone; $('begin').disabled = false; formText(); $('mline').hidden = paused || alone; $('begin').textContent = paused ? 'Keep fighting' : again ? 'Fight again' : 'Start'; $('leave').textContent = on ? 'Leave the fight' : 'Not now';
-    $('fate').hidden = !judging; $('mgo').hidden = judging; $('diff').hidden = paused || foe.difficulty !== undefined; $('diff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === G.difficulty)); if (!$('menu').open) open($('menu'));
+    drop(); $('mt').textContent = title; if (ate) text = [ate, text].filter(Boolean).join(' '); if (alone || word) text = [text, word].filter(Boolean).join(' '); $('mp').textContent = text; $('mp').hidden = !text; $('begin').hidden = alone; $('begin').disabled = false; formText(); $('mline').hidden = paused || alone; $('begin').textContent = paused ? 'Keep fighting' : again ? 'Fight again' : 'Start'; $('leave').textContent = on ? 'Leave the fight' : 'Not now';
+    $('fate').hidden = !judging; eatAgain.hidden = paused || !prey; $('mgo').hidden = judging; $('diff').hidden = paused || foe.difficulty !== undefined; $('diff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === G.difficulty)); if (!$('menu').open) open($('menu'));
   };
   const onEvent = (type, who, d) => {
+    if (type === 'ko') offerSoul(who); if (type === 'devour') devour(); if (type === 'result') hideSoul();
     const mine = who === fight.hero;
     if (type === 'ready') say('Ready', 1.3); if (type === 'fight') { say('Fight!', 0.8); motion.burst(); } if (type === 'ko') { say('K.O.', 2.2); motion.burst(); punch = 1.6; }
     if (type === 'damage' && d > 4) { motion.jolt(H[who.side].hp.parentNode, Math.min(1.6, 0.4 + d / 60)); punch = Math.max(punch, Math.min(1, d / 70)); }
@@ -59,6 +63,7 @@ export function makeDuel(G) {
   const camAt = new THREE.Vector3(), look = new THREE.Vector3(), sky = fight.sky; sky.build(stage.scene, stage.ground, [camAt, look]);
   const still = { busy: false, ready() {} }, f1 = new THREE.Vector3(), f2 = new THREE.Vector3(), f3 = new THREE.Vector3(), f4 = new THREE.Vector3(), f5 = new THREE.Vector3(), line = new THREE.Vector3(0, 0, 1), put = (el, k) => { el.style.transform = `scaleX(${Math.max(0, k).toFixed(3)})`; };
   const enter = () => {
+    endFeast(); ate = ''; prey = null;
     sound.unlock(); document.body.classList.remove('won'); if (!on) foe.onStart?.(); on = true; punch = hits = 0; orbit = null; rival.repaint(foe.palette || { ...RIVAL.palette }); rival.show(true); hero.aura.dim = 0.45; document.body.classList.add('fighting');
     A0.solo.end(); A0.holdOwn(); wide = 0; const armed = A0.weapon.id !== 'fists', any = L => L[Math.floor(Math.random() * L.length)]; if (A0.foe.chain) A0.foe.chain.root.position.set(0, 0, 0);
     // a practice rival brings a weapon when the player does
@@ -69,7 +74,7 @@ export function makeDuel(G) {
     fight.hero.cursedDrain = 1; techBtns.forEach(b => { b.id2 = null; }); fight.start({ practice: !!foe.trial, spar: foe.trial ? FORMS[foe.trial - 1].element : null, techs: G.techs?.list || [], fusion: G.fusion?.power || null, second: A0.second?.id || null, net: foe.net || null, ranks: G.skills.ranks(), rivalRanks: flat(skill), level: foe.trial || G.level, gang: foe.gang || null, kins: [G.kin.fight(), theirs], poses: [G.poses.id, foe.net?.pose || foe.pose || G.poses.random()], stats: G.training.stats(), difficulty: foe.difficulty ?? G.difficulty, rivalLevel: foe.level || Math.min(300, Math.max(1, near)) }); { const id = foe.mind || (!foe.net && !foe.gang && !foe.level ? 'dojo' : null), line = id && G.memory.say(id, fight.difficulty); G.memory.begin(fight, id, foe.grudge || 0); G.cutin.clear(); if (line) G.cutin.words(line, 2.1); if (!foe.net && G.charms?.has('gourd')) fight.hero.energy = 0.75; } A0.arms.tricks.ready(); A0.foe.tricks.ready(); if (!warmed) { warmed = true; warm(fx, hero); } line.set(0, 0, 1); camAt.set(-1.6, 1.9, -6.5); look.set(0, 1, 0); stage.shadowSize(true);
   };
   const leave = () => {
-    paused = false; if (!on) return; on = false; G.cutin.clear(); fight.stop(); wreck.clear(); for (const a of [A0.arms, A0.foe]) a.tricks.act = null; drop(); hero.aura.dim = 1; document.body.classList.remove('fighting', 'hurt', 'won'); $('grow').classList.remove('on'); $('banner').firstElementChild.classList.remove('on'); $('combo').classList.remove('on'); stage.shadowSize(false); foe.onLeave?.();
+    paused = false; if (!on) return; endFeast(); prey = null; hideSoul(); on = false; G.cutin.clear(); fight.stop(); wreck.clear(); for (const a of [A0.arms, A0.foe]) a.tricks.act = null; drop(); hero.aura.dim = 1; document.body.classList.remove('fighting', 'hurt', 'won'); $('grow').classList.remove('on'); $('banner').firstElementChild.classList.remove('on'); $('combo').classList.remove('on'); stage.shadowSize(false); foe.onLeave?.();
   };
   $('diff').onclick = e => { if (e.target.dataset.d) { G.difficulty = +e.target.dataset.d; G.save(); $('diff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === G.difficulty)); } };
   $('begin').onclick = () => { if (foe.net && !paused) { $('begin').disabled = true; $('mp').hidden = false; $('mp').textContent = `Waiting for ${foe.name}`; return foe.onAgain(); } shut($('menu')); G.fullscreen(); if (paused) paused = false; else enter(); };
@@ -77,6 +82,25 @@ export function makeDuel(G) {
   const judge = way => { if (!judging) return; judging = false; const c = way === 1 ? ['#ffd45a', '#fffbe6'] : ['#e0123a', '#7a2ad0'], from = fight.rival.pos.clone().setY(0.5), to = hero.object.position.clone().setY(1.1); sound.play(way === 1 ? 'appear' : 'roar', { level: 90, depth: 0.8 }); motion.burst(c[0], 1); shake = calm ? 0 : 1;
     if (way === 1) { fx.ring(from.clone().setY(0.05), c[0], { size: 2.6, life: 0.8 }); fx.spray(from.clone().setY(0.6), c, { n: 34, speed: 2.4, gravity: -2.5, life: 1.3 }); } else for (let i = 0; i < 9; i++) fx.later(i * 0.05, () => { const a = from.clone().lerp(to, i / 8).setY(0.6 + Math.sin(i / 8 * 3.14) * 0.9); fx.spray(a, c, { n: 7, speed: 1.6, life: 0.7 }); fx.flash(a, c[1], 0.35); });
     const t = G.kin.fate(way); menu($('mt').textContent, t); }; $('mercy').onclick = () => judge(1); $('seize').onclick = () => judge(2);
+  // ---------- eating the soul of whoever was beaten: a big button while they fall, and another on the result for those who let it pass
+  let prey = null, ate = '', back = null; const eatBtn = Object.assign(document.createElement('button'), { id: 'eat', textContent: 'Eat soul', hidden: true }), eatAgain = Object.assign(document.createElement('button'), { id: 'eat2', textContent: 'Eat soul', hidden: true });
+  document.head.append(Object.assign(document.createElement('style'), { textContent: `#eat{position:fixed;left:50%;bottom:16%;translate:-50% 0;min-width:250px;min-height:76px;z-index:3;padding:0 34px;font:400 40px/1 Bangers,Impact,sans-serif;letter-spacing:.03em;border-radius:3px;border:4px solid #1a1238;transform:skewX(-9deg);touch-action:none;animation:slamin .3s cubic-bezier(.3,.8,.4,1) backwards}#eat,#eat2{background:linear-gradient(100deg,var(--s0,#35e0e6) 0 49%,var(--s1,#ff3355) 51%)!important;color:#fff!important;-webkit-text-stroke:7px #1a1238;paint-order:stroke fill}#eat2{min-height:52px;font:400 26px/1 Bangers,Impact,sans-serif;letter-spacing:.03em;-webkit-text-stroke:5px #1a1238;border-radius:3px;transform:skewX(-9deg)}
+#eat[hidden],#eat2[hidden]{display:none!important}body.feasting :is(#hud,#air,#pad,#swap,#swapt,#combo,#quit,#grow,#danger){visibility:hidden!important}body.feasting #banner{top:7%}body.souled:not(.feasting) :is(#air,#pad,#swap,#swapt){visibility:hidden}@container(orientation:portrait){#eat{bottom:26%}}` })); $('quit').after(eatBtn); $('fate').after(eatAgain);
+  const hideSoul = () => { eatBtn.hidden = true; document.body.classList.remove('souled'); };
+  // everybody has a race when it comes to their soul, also when the player has not chosen one yet
+  const offerSoul = who => { if (who === fight.hero || foe.trial || fight.practice) return; const race = who.kin?.race || rivalKin(foe.camp?.boss || foe.name || 'Rival', who.level || 1).race; prey = { race, el: Math.floor((Math.min(300, Math.max(1, who.level || 1)) - 1) / 20), who: foe.camp?.boss || foe.name || '' }; const c = tones(raceOf(G.kin.race)?.glow[0] || G.glow[0], prey); for (const b of [eatBtn, eatAgain]) { b.style.setProperty('--s0', c[0]); b.style.setProperty('--s1', c[1]); } eatBtn.hidden = false; document.body.classList.add('souled'); };
+  const endFeast = () => { fight.feast?.end(); document.body.classList.remove('feasting'); back = null; };
+  const feast = (winner, soul, onTake) => { hideSoul(); back = $('menu').open ? [$('mt').textContent, $('mp').textContent] : null; if (back) shut($('menu')); G.cutin.clear(); drop(); punch = 0; orbit = null; fight.posed = true; document.body.classList.remove('won'); document.body.classList.add('feasting'); fight.sky.grounding(); fight.feast = makeFeast({ fight, winner, stage, soul, calm, sound, motion, say, onTake }); };
+  const devour = () => {
+    if (!prey || !on || fight.feast || fight.state !== 'over' || fight.winner !== fight.hero || paused) return; const soul = prey, me = fight.hero; prey = null; if (foe.net) foe.net.send('eat');
+    // a soul taken is a power taken: it counts for the path, where there was a choice to make
+    if (judging || foe.fate && !foe.net && !foe.revenge) { judging = false; foe.fate = false; G.kin.fate(2); }
+    feast(me, soul, () => { G.kin.eat(soul); me.kin = G.kin.fight(); G.fusion?.refresh?.(); ate = G.kin.race ? `You are ${/^[AO]/.test(G.kin.name) ? 'an' : 'a'} ${G.kin.name} now.` : `The soul of ${soul.who || 'your rival'} is yours.`; });
+  };
+  eatBtn.onpointerdown = e => { e.preventDefault(); devour(); }; eatBtn.onclick = eatAgain.onclick = () => devour();
+  $('game').addEventListener('pointerdown', e => { if (fight.feast && !e.target.closest('dialog')) fight.feast.skip(); }, true);
+  // the picture goes back to the fight: the winner stands in the new form, then the result comes
+  const afterFeast = () => { const b = back; endFeast(); if (b) menu(b[0], b[1]); else { fight.clock = 0.6; document.body.classList.add('won'); } };
   $('leave').onclick = () => { shut($('menu')); if (on) leave(); else foe.onDecline?.(); };
   $('mpick').onclick = () => G.pickForm(formText);
   $('quit').onclick = () => { if ($('menu').open) shut($('menu')); leave(); };
@@ -102,6 +126,7 @@ export function makeDuel(G) {
     versus(o) { if ($('menu').open) shut($('menu')); foe = o; again = paused = alone = false; word = ''; enter(); },
     note(t) { word = t; if (again && $('menu').open && !$('begin').disabled) menu($('mt').textContent, ''); },
     gone(t) { word = t; alone = true; if (again && $('menu').open) menu($('mt').textContent, ''); },
+    devoured() { const w = fight.rival; if (!on || !foe.net || fight.feast || fight.state !== 'over' || fight.winner !== w) return; const k = G.kin.fight(), soul = { race: k?.race || 'novan', el: Math.floor((G.level - 1) / 20), who: '' }; feast(w, soul, () => { if (w.kin) w.kin = { ...w.kin, soul: { race: soul.race, el: soul.el } }; rival.evolve(bodyLook({ ...(foe.net.kin || {}), soul })); }); },
     update(dt, camera) {
       if (paused && !foe.net) return;
       clock += dt; const K = (...c) => c.some(k => keys.has(k)) ? 1 : 0; let x = stick.x + pad.x + K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft'), y = stick.y + pad.y + K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown'); const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; }
@@ -127,6 +152,7 @@ export function makeDuel(G) {
       } else if (staged) { staged = false; f1.copy(hero.object.position).addScaledVector(line, -3.4); f1.x += -line.z * 2.2; f1.z += line.x * 2.2; camAt.copy(f1).setY(1.8); look.copy(hero.object.position).lerp(them.object.position, 0.5).setY(1); }
       if (!calm && !fight.scene) techView(fight, camAt, look, dt);
       if (clock > +$('grow').dataset.t) $('grow').classList.remove('on');
+      if (fight.feast) { if (fight.feast.over) afterFeast(); else fight.feast.view(camAt, look, dt); }
       camera.position.copy(camAt); camera.lookAt(look);
       wild.view(camera, camAt, look, line, dt);
       shake *= Math.exp(-dt * 7); camera.position.x += shake * 0.030 * Math.sin(clock * 61); camera.position.y += shake * 0.030 * Math.sin(clock * 73 + 1);

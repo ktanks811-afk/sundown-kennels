@@ -17,9 +17,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as copyRig } from 'three/addons/utils/SkeletonUtils.js';
-import { FORMS, FormFX, calmAura, formOf } from './ninja-forms.js';
+import { FORMS, FormFX, calmAura } from './ninja-forms.js';
 import { MARKS, markUniforms, Traits } from './race-gear.js';
-import { teachRace } from './race-moves.js';
+import { formWith, teachForm } from './soul.js';
 import { suitMaterial, WEAR } from './ninja-wardrobe.js';
 export { FORMS };
 // The rival's own colours. Load him with loadNinja('rival.glb', { moves: ninja, ...RIVAL }).
@@ -290,13 +290,14 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
 // Plays the form's own transformation, then holds the form until powerDown() or the next transform().
     // Pass instant = true to appear in the form with no animation.
     transform(level, { instant = false } = {}) {
-      const f = formOf(level); queued = 0; if (f.sig) teachRace(api, f.race); fx.load(f); fromHair = hair.morphTargetInfluences.slice(); flicker = 0; seq = { form: f, i: 0 };
+      const f = formWith(level, api.soul); queued = 0; if (f.sig) teachForm(api, f); fx.load(f); fromHair = hair.morphTargetInfluences.slice(); flicker = 0; seq = { form: f, i: 0 };
       if (instant) { land(); if (info[current].phase) start(api.rest); return f; }
       power = Math.min(power, 0.35); target = 0.2; api.rest = 'Idle'; fx.stage(0); start(f.phases[0]); if (api.onStage) api.onStage('gather', f); return f;
     },
     powerDown() { seq = null; form = null; target = 0; shaped = 0; fromHair = hair.morphTargetInfluences.slice(); tint(baseGlow); fx.stage(-1); if (info[current].phase) start(api.rest); if (api.onStage) api.onStage('down', null); },
     // What a race and body evolution leave on the ninja outside any form: { gear, colors, hair: [root, tips], k, shape, eye, glow, aura, marks: { kind, k } }. null takes it all off
-    evolve(look) { evo = { k: 0, eye: 0, aura: 0, shape: {}, marks: null, ...look }; if (evo.hair) { paint.evoA.value.set(evo.hair[0]); paint.evoB.value.set(evo.hair[1]); } evoGlow.set(evo.glow || '#ffffff'); if (quiet) { quiet.removeFromParent(); quiet.geometry.dispose(); quiet.material.dispose(); quiet = null; } if (evo.aura) { quiet = calmAura([evo.glow, evo.tip || '#ffffff'], evo.aura); object.add(quiet); } traits.set(evo.gear, evo.colors); if (!form) { fromHair = hair.morphTargetInfluences.slice(); shaped = 0; } }, traits,
+    soul: null,      // the soul this ninja has eaten, see soul.js: every form is then melted with it
+    evolve(look) { api.soul = look?.soul || null; evo = { k: 0, eye: 0, aura: 0, shape: {}, marks: null, ...look }; if (evo.hair) { paint.evoA.value.set(evo.hair[0]); paint.evoB.value.set(evo.hair[1]); } evoGlow.set(evo.glow || '#ffffff'); if (quiet) { quiet.removeFromParent(); quiet.geometry.dispose(); quiet.material.dispose(); quiet = null; } if (evo.aura) { quiet = calmAura([evo.glow, evo.tip || '#ffffff'], evo.aura); object.add(quiet); } traits.set(evo.gear, evo.colors); if (!form) { fromHair = hair.morphTargetInfluences.slice(); shaped = 0; } }, traits,
     setPowered(on) { if (on) api.transform(1); else api.powerDown(); },
     update(dt) {
       dt = Math.min(dt, 0.1); time += dt; const step = dt * api.speed * (seq ? seq.form.pace : 1); let m = info[current];
@@ -321,7 +322,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
       if (seq && seq.i < 2) flicker += dt; const tease = seq && seq.i < 2 ? (seq.i ? 0.32 : 0.08) * (0.5 + 0.5 * Math.sin(flicker * 13)) : 0, e = 1 - Math.exp(-6 * shaped) * Math.cos(9 * shaped);
       for (const k in D) { const i = D[k], to = form ? form.hairShape[k] || 0 : evo.shape[k] || 0, next = seq && seq.i < 2 ? seq.form.hairShape[k] || 0 : to; M[i] = (fromHair[i] + (to - fromHair[i]) * e) * (1 - tease) + next * tease + (to ? 0.03 * Math.sin(time * 9 + i) * power : 0); }
       evoEye.value = evo.eye; if (quiet) { const u = quiet.material.uniforms; u.time.value = time * 0.7; u.power.value += ((form || seq ? 0 : 1) - u.power.value) * (1 - Math.exp(-dt * 3)); quiet.visible = model.visible && u.power.value > 0.02; } paint.evoK.value = evo.k * (1 - worn) * (hair ? 1 : 0); traits.ctx.flow = fx.flow = current === 'Fly' ? 1 : current === 'Run' || current === 'Dash' ? 0.55 : 0; traits.update(dt, !form?.race && !(seq && seq.form.race && seq.i > 1));
-      const mk = form ? form.gear?.marks : seq?.form.gear?.marks && seq.i === 1 ? { ...seq.form.gear.marks, k: seq.form.gear.marks.k * 0.8 } : evo.marks; if (mk) { paint.markKind.value = mk.kind; paint.markC.value.set((form || (seq && seq.i === 1 && seq.form))?.glow?.[0] || evo.glow || '#ffffff'); } paint.markT.value = time; paint.markK.value += ((mk ? mk.k : 0) - paint.markK.value) * (1 - Math.exp(-dt * (seq ? 5 : 2.2)));
+      const mk = form ? form.gear?.marks : seq?.form.gear?.marks && seq.i === 1 ? { ...seq.form.gear.marks, k: seq.form.gear.marks.k * 0.8 } : evo.marks; if (mk) { paint.markKind.value = mk.kind; paint.markC.value.set(mk.c || (form || (seq && seq.i === 1 && seq.form))?.glow?.[0] || evo.glow || '#ffffff'); } paint.markT.value = time; paint.markK.value += ((mk ? mk.k : 0) - paint.markK.value) * (1 - Math.exp(-dt * (seq ? 5 : 2.2)));
       const tn = form?.gear?.skin; if (tn) paint.tintC.value.set(tn.c); paint.tintK.value += ((tn ? tn.k : 0) - paint.tintK.value) * (1 - Math.exp(-dt * 4));
       const own = paint.evoK.value; hair.material.emissive.copy(paint.ends.value).lerp(evoB, own * (1 - worn)); hair.material.emissiveIntensity = Math.max(0, flick * 0.30 * (palette || outfit ? worn : 1)) + own * 0.22;
       if (suit && !outfit) suit.material.emissive.copy(baseEye).lerp(glow, worn * 0.8);

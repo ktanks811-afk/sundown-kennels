@@ -21,7 +21,7 @@ const join = list => { const pos = [], nor = [], col = [], idx = []; let o = 0; 
 
 // ---------- tails, arms, chains and wisps
 const KIND = { fluff: 0, scale: 1, arm: 2, thorn: 3, feather: 4, bolt: 5, light: 6, wisp: 6, chain: 7 };
-const BEND = `attribute vec4 sA;attribute vec2 sB;uniform float sTime,sLen,sRad,sFan,sLift,sCurl,sWave,sSpeed,sFlow;uniform vec3 sLag;varying float vU,vA;
+const BEND = `attribute vec4 sA;attribute vec2 sB;attribute float sD;varying float vD;uniform float sTime,sLen,sRad,sFan,sLift,sCurl,sWave,sSpeed,sFlow;uniform vec3 sLag;varying float vU,vA;
 vec3 sDir(float v,vec4 a,vec2 b){float t=sTime*sSpeed,w=sWave*(1.-.35*sFlow);float p=(sLift+b.x)*(1.-sFlow*.8)+sCurl*(1.-sFlow*.85)*v+w*sin(t-v*4.2+a.w*6.283)*(.12+v)+.05*sin(t*.31+a.w*9.);
   float y=sFan*(1.-.55*sFlow)*a.x+w*.75*sin(t*.77-v*3.4+a.w*17.)*(.1+v)-a.x*.35*sin(t*.4+a.w*5.)*v;return vec3(sin(y)*cos(p),sin(p),-cos(y)*cos(p));}
 void strand(out vec3 P,out vec3 N){float u=sA.y,h=u/10.;P=vec3(a_off(sA.x),0.,0.);for(int i=0;i<10;i++)P+=sDir((float(i)+.5)*h,sA,sB)*h*sLen*sB.y;P+=sLag*u*u*sLen;
@@ -43,23 +43,23 @@ void strand(out vec3 P,out vec3 N){float u=sA.y,h=u/10.;P=vec3(a_off(sA.x),0.,0.
 #else
   r=sRad*(1.-pow(u,1.2))*(.55+.45*sin(min(1.,u*5.)*1.57))+.001;
 #endif
-  N=normalize(S*c*e.y+U*s*e.x);P+=(S*c*e.x+U*s*e.y)*r;vU=u;vA=sA.z;}
+  N=normalize(S*c*e.y+U*s*e.x);P+=(S*c*e.x+U*s*e.y)*r;vU=u;vA=sA.z;vD=sD;}
 `.replace(/a_off\(sA\.x\)/, 'sA.x*sSpread').replace(/a_id\(sA\.x\)/g, '(sA.x+sB.x)').replace('uniform vec3 sLag;', 'uniform vec3 sLag;uniform float sSpread;');
-const SKINC = `varying float vU,vA;uniform vec3 cA,cB;\n`, PAINT = [
+const SKINC = `varying float vU,vA,vD;uniform vec3 cA,cB,cC,cD;\n`, PAINT = [
   'float z=.70-.07*abs(fract(vA*.955)*2.-1.);diffuseColor.rgb=mix(cA*(.82+.18*smoothstep(0.,.3,vU)),cB,smoothstep(z-.008,z+.008,vU));',
   'float s=sin(vA);diffuseColor.rgb=mix(cA,cB,max(smoothstep(-.55,-.7,s),smoothstep(.93,.97,s)));diffuseColor.rgb*=.86+.14*step(.5,fract(vU*22.+.5*step(.5,fract(vA*1.27))));',
   'float s=-sin(vA);diffuseColor.rgb=mix(cA,cB,smoothstep(.45,.55,s)*.75);vec2 q=vec2(vA*2.2,vU*17.);float d=length(vec2(abs(vA+1.5708)-.42,(fract(vU*17.)-.5)*.75));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),smoothstep(.30,.26,d)*step(.5,s)*.85);',
   'diffuseColor.rgb=mix(cA,cB,smoothstep(.55,1.,vU));', 'diffuseColor.rgb=mix(cA,cB,smoothstep(.72,.78,vU)*.8);', '', '', 'diffuseColor.rgb=mix(cA,cB,.35*vU);'];
 // ctx.unit: how big the wearer is drawn, 1 for a ninja; o.fine: more pieces along a tail that is seen from close by
 export function strands(o, ctx) {
-  const kind = KIND[o.kind], shiny = kind === 5 || kind === 6, rows = Math.round((kind === 7 ? 46 : kind === 3 ? 40 : kind === 1 ? 30 : 17) * (o.fine || 1)), sides = kind === 1 ? 14 : kind === 3 ? 9 : shiny ? 6 : o.fine ? 14 : 10, n = Math.max(1, o.count), A = [], B = [], idx = [];
-  for (let s = 0; s < n; s++) { const x = n > 1 ? s / (n - 1) * 2 - 1 : 0, back = n > 5 && s % 2, base = A.length / 4; for (let i = 0; i <= rows; i++) for (let j = 0; j <= sides; j++) { A.push(x, i / rows, j / sides * TAU - Math.PI, (s * 0.618) % 1); B.push(back ? 0.38 : n > 2 ? 0.16 * (1 - x * x) : 0, back ? 0.86 : 1 - 0.08 * Math.abs(x)); } for (let i = 0; i < rows; i++) for (let j = 0; j < sides; j++) { const p = base + i * (sides + 1) + j, q = p + sides + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(A.length / 4 * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(A.length / 4 * 3).fill(0.577), 3)); g.setAttribute('sA', new THREE.Float32BufferAttribute(A, 4)); g.setAttribute('sB', new THREE.Float32BufferAttribute(B, 2)); g.setIndex(idx);
-  const u = { sTime: { value: 0 }, sLen: { value: o.len }, sRad: { value: o.rad }, sFan: { value: o.fan }, sLift: { value: o.lift }, sCurl: { value: o.curl }, sWave: { value: o.wave }, sSpeed: { value: o.speed }, sFlow: { value: 0 }, sLag: { value: V() }, sSpread: { value: o.spread ?? Math.min(0.10, 0.016 * n) }, cA: { value: new THREE.Color(o.c[0]) }, cB: { value: new THREE.Color(o.c[1]) } };
+  const kind = KIND[o.kind], shiny = kind === 5 || kind === 6, rows = Math.round((kind === 7 ? 46 : kind === 3 ? 40 : kind === 1 ? 30 : 17) * (o.fine || 1)), sides = kind === 1 ? 14 : kind === 3 ? 9 : shiny ? 6 : o.fine ? 14 : 10, n = Math.max(1, o.count), A = [], B = [], D = [], idx = [];
+  for (let s = 0; s < n; s++) { const x = n > 1 ? s / (n - 1) * 2 - 1 : 0, back = n > 5 && s % 2, base = A.length / 4; for (let i = 0; i <= rows; i++) for (let j = 0; j <= sides; j++) { D.push(s % 2); A.push(x, i / rows, j / sides * TAU - Math.PI, (s * 0.618) % 1); B.push(back ? 0.38 : n > 2 ? 0.16 * (1 - x * x) : 0, back ? 0.86 : 1 - 0.08 * Math.abs(x)); } for (let i = 0; i < rows; i++) for (let j = 0; j < sides; j++) { const p = base + i * (sides + 1) + j, q = p + sides + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(A.length / 4 * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(A.length / 4 * 3).fill(0.577), 3)); g.setAttribute('sA', new THREE.Float32BufferAttribute(A, 4)); g.setAttribute('sB', new THREE.Float32BufferAttribute(B, 2)); g.setAttribute('sD', new THREE.Float32BufferAttribute(D, 1)); g.setIndex(idx);
+  const u = { sTime: { value: 0 }, sLen: { value: o.len }, sRad: { value: o.rad }, sFan: { value: o.fan }, sLift: { value: o.lift }, sCurl: { value: o.curl }, sWave: { value: o.wave }, sSpeed: { value: o.speed }, sFlow: { value: 0 }, sLag: { value: V() }, sSpread: { value: o.spread ?? Math.min(0.10, 0.016 * n) }, cA: { value: new THREE.Color(o.c[0]) }, cB: { value: new THREE.Color(o.c[1]) }, cC: { value: new THREE.Color((o.duo || o.c)[0]) }, cD: { value: new THREE.Color((o.duo || o.c)[1]) } };
   const bend = (m, w = 0) => { m.defines = { ...(m.defines || {}), KIND: kind }; m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u); const lights = s.vertexShader.includes('#include <beginnormal_vertex>') && m.isMeshToonMaterial; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + BEND);
     if (lights) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 sP,sN;strand(sP,sN);vec3 objectNormal=sN;').replace('#include <begin_vertex>', 'vec3 transformed=sP;'); else s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 sP,sN;strand(sP,sN);vec3 transformed=sP+sN*${w.toFixed(5)};`);
-    if (w === 0) s.fragmentShader = SKINC + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{${shiny ? 'diffuseColor.rgb=mix(cA,cB,smoothstep(.55,.0,vU)*.8);diffuseColor.a*=(1.-vU*vU)*smoothstep(0.,.08,vU);' : PAINT[kind]}}`); };
+    if (w === 0) s.fragmentShader = SKINC + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>\n{vec3 kA=vD>.5?cC:cA,kB=vD>.5?cD:cB;\n#define cA kA\n#define cB kB\n${shiny ? 'diffuseColor.rgb=mix(cA,cB,smoothstep(.55,.0,vU)*.8);diffuseColor.a*=(1.-vU*vU)*smoothstep(0.,.08,vU);' : PAINT[kind]}\n#undef cA\n#undef cB\n}`); };
     m.customProgramCacheKey = () => `strand${kind}/${w}`; return m; };
   const out = new THREE.Group(), body = new THREE.Mesh(g, bend(shiny ? glow('#ffffff', o.kind === 'wisp' ? 0.8 : 0.95) : toon('#ffffff'))); body.frustumCulled = false; out.add(body); if (!shiny) { const line = new THREE.Mesh(g, bend(new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide }), 0.0065)); line.frustumCulled = false; out.add(line); } else body.renderOrder = 6;
   const at = V(), lag = V(), vel = V(), d = V(), q = new THREE.Quaternion(); let first = true;
@@ -136,7 +136,7 @@ export function buildGear(g, attach, ctx) {
 export class Shell {
   constructor(meshes, f, giant, strength) {
     this.giant = giant; this.k = 0; this.strength = strength; this.u = { t: { value: 0 }, k: { value: 0 }, big: { value: giant ? 2.35 : 1 }, c1: { value: new THREE.Color(f.glow[0]) }, c2: { value: new THREE.Color(f.glow[1]) }, burst: { value: 0 } }; const dark = f.path === 2 && f.rank === 30;
-    this.mat = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: giant, side: giant ? THREE.FrontSide : THREE.DoubleSide, blending: giant ? THREE.NormalBlending : THREE.AdditiveBlending, defines: { GIANT: giant ? 1 : 0, DARK: dark ? 1 : 0 },
+    this.mat = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: giant, side: giant ? THREE.FrontSide : THREE.DoubleSide, blending: giant ? THREE.NormalBlending : THREE.AdditiveBlending, defines: { GIANT: giant ? 1 : 0, DUO: f.duo ? 1 : 0, DARK: dark ? 1 : 0 },
       vertexShader: `#include <common>
 #include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
@@ -159,7 +159,13 @@ float up=n3(position*1.7+vec3(0.,0.,2.))*.5+.5;transformed+=n*(.018+.030*up*k+.0
 vec4 m=modelViewMatrix*vec4(transformed,1.);vN=normalMatrix*n;vV=-m.xyz;gl_Position=projectionMatrix*m;}`,
       fragmentShader: `uniform float t,k,burst;uniform vec3 c1,c2;varying vec3 vN,vV,vP;varying float vH;
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
-void main(){float rim=1.-abs(dot(normalize(vN),normalize(vV)));float n=n2(vec2(vP.x*9.+vP.z*7.,vP.y*7.-t*4.))*.6+n2(vec2(vP.z*17.-vP.x*13.,vP.y*15.-t*7.))*.4;
+void main(){vec3 k1=c1,k2=c2;
+#define c1 k1
+#define c2 k2
+#if DUO==1
+c1=mix(c1,c2,smoothstep(-.02,.02,vP.x+.05*sin(vP.y*8.-t*2.5)));c2=mix(c1,vec3(1.),.5);
+#endif
+float rim=1.-abs(dot(normalize(vN),normalize(vV)));float n=n2(vec2(vP.x*9.+vP.z*7.,vP.y*7.-t*4.))*.6+n2(vec2(vP.z*17.-vP.x*13.,vP.y*15.-t*7.))*.4;
 #if GIANT==1
 float low=smoothstep(.45,1.20,vH+n*.25)*smoothstep(2.6,5.2,vV.z),edge=smoothstep(.52,.60,rim+n*.22);float f=.30+.16*n+.62*edge;
 #if DARK==1
