@@ -143,6 +143,19 @@ function orient(g, first, scalpStart) {                        // make each clos
 const piece = (n, p = '', c = null) => ({ n, ...(p ? { p } : {}), ...(c ? { c } : {}) });
 export const defaultOutfit = () => ({ v: 1, name: 'Ninja', shape: 'Athletic', height: 1, skin: '#e8a878', eyes: 'Fierce', iris: '#35e0e6', mark: '', hair: 'Dragon flame', hairRoot: '#1c1638', hairTip: '#6a5fd0', colors: ['#2b3568', '#8e1530', '#f0b440'],
   slots: { head: piece('Shinobi headband'), face: piece('Cloth half mask'), neck: piece('Long hero scarf', '', ['#d22b3c', '#8e1530', '#f0b440']), top: piece('Training vest'), arms: piece('Gold ring bracers'), belt: piece('Long sash', '', ['#d22b3c', '#8e1530', '#f0b440']), legs: piece('Ninja trousers'), feet: piece('Tabi boots'), back: piece('Back sword') } });
+// whole looks for one tap: they change the clothes and leave the ninja's face, hair and body alone
+const look = (name, colors, slots) => ({ name, colors, slots: Object.fromEntries(Object.entries(slots).map(([s, v]) => [s, Array.isArray(v) ? piece(...v) : piece(v)])) });
+export const LOOKS = [
+  look('Storm captain', ['#1f2a52', '#8e1530', '#f0b440'], { top: 'Storm captain coat', arms: 'Fingerless gloves', belt: ['Double belt'], legs: 'Strapped war trousers', feet: 'Fighter boots', back: 'Back sword', shoulder: 'Epaulettes' }),
+  look('Warlord', ['#5a1020', '#1b1c26', '#f0b440'], { head: 'Samurai helmet', top: 'Lamellar cuirass', shoulder: 'Warlord pauldrons', arms: 'Layered plate gauntlets', belt: 'Four panel war belt', legs: 'Slim trousers', feet: 'Dragon plate boots' }),
+  look('Dragon heir', ['#17594a', '#0e2f2a', '#f0b440'], { head: 'Phoenix crown', top: 'Dragon scale mail', shoulder: 'Dragon horn pauldrons', arms: 'Dragon claw gauntlets', belt: 'Oni mask belt', legs: 'Dragon hakama', feet: 'Tabi boots' }),
+  look('Sunburst', ['#f3f1ea', '#d9572b', '#f0b440'], { head: ['Rising sun band', '', ['#d9572b', '#8e1530', '#f0b440']], top: 'Sunburst haori', arms: 'Arm wraps', belt: ['Long sash', '', ['#d9572b', '#8e1530', '#f0b440']], legs: ['Dragon hakama', '', ['#2b2320', '#d9572b', '#f0b440']], feet: 'Straw sandals' }),
+  look('Outlaw', ['#24262f', '#7a1020', '#aeb4c2'], { face: 'Cloth half mask', neck: ['Ragged scarf', '', ['#7a1020', '#4a0a14', '#aeb4c2']], top: 'Shredded war coat', arms: 'Full arm wraps', belt: 'Kunai belt', legs: 'Strapped war trousers', feet: 'Buckle boots' }),
+  look('Storm king', ['#2b2350', '#5b2f91', '#6fd2e8'], { head: 'King crown', top: 'War harness', shoulder: 'Fur mantle', arms: 'Plate bracers', belt: 'Champion belt', legs: 'Layered war skirt', feet: 'Fur boots', back: 'Storm king cape' }),
+  look('Phoenix dancer', ['#c2263a', '#f79a2c', '#f7e05a'], { head: 'Phoenix crown', top: 'Chest bindings', shoulder: 'War shawl', arms: 'Flowing half sleeves', belt: 'Rope belt', legs: 'Phoenix tail skirt', feet: 'Cloud walkers' }),
+  look('Night monk', ['#26324a', '#10141f', '#c9a06a'], { neck: 'Bead necklace', top: 'Twin layer war robe', arms: 'Wrist wraps', belt: 'Bead belt', legs: 'Bandaged legs', feet: 'Wrapped sandals' }),
+];
+export const wearLook = (o, L) => { o.colors = [...L.colors]; o.slots = JSON.parse(JSON.stringify(L.slots)); };
 export function randomOutfit(W, keep = {}) {
   const pick = a => a[Math.floor(Math.random() * a.length)], H = Math.random(), hsl = (h, s, l) => '#' + new THREE.Color().setHSL((h + 1) % 1, s, l).getHexString(), deep = Math.random() < .7;
   const main = hsl(H, .25 + Math.random() * .4, deep ? .10 + Math.random() * .16 : .5 + Math.random() * .4), second = hsl(H + pick([.08, .5, .42, .58, .0, .33]), .55 + Math.random() * .3, deep ? .35 + Math.random() * .2 : .12 + Math.random() * .15), trim = pick(['#f0b440', '#f3f1ea', '#aeb4c2', '#d22b3c', '#6fd2e8', hsl(H + .5, .7, .55)]);
@@ -153,7 +166,7 @@ export function randomOutfit(W, keep = {}) {
 
 export async function loadWardrobe(url, { onProgress } = {}) {
   const buf = await new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(url, onProgress), dv = new DataView(buf), jl = dv.getUint32(12, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl))).extras, B0 = 28 + jl, bones = info.bones, by = {}, cache = new Map();
-  for (const it of info.items) (by[it.s] ||= []).push(it);
+  for (const it of info.items) (by[it.s] ||= []).push(it); for (const s in by) by[s].sort((a, b) => (b.m || 0) - (a.m || 0));       // m: the master pieces come first
   const armB = new Set(bones.map((b, i) => /UpperArm|LowerArm|Hand|Finger|Thumb/.test(b) ? i : -1)), legB = new Set(bones.map((b, i) => /Leg|Foot|Toes/.test(b) ? i : -1)), chain = new Set(bones.map((b, i) => /Cape|Scarf|Sash/.test(b) ? i : -1));
   function get(slot, name) {
     const key = slot + '/' + name; if (cache.has(key)) return cache.get(key); const it = (by[slot] || []).find(x => x.n === name); if (!it) return null;
