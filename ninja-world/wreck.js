@@ -3,6 +3,7 @@
 //   wreck.set('forest')         new things round the ring; wreck.clear() takes everything away
 //   wreck.mind(fighter)         every frame: walking round them, or crashing through when knocked off your feet. Returns what broke
 //   wreck.blast(at, r)          breaks everything within r;  wreck.swipe(at) the closest thing at a fist or a foot
+//   wreck.scar(at, { size, kind, element, from })   a blow too big for the ring; explore.js sets it while a duel stands in the open world, elsewhere it is null
 //   wreck.crater(at, size)      wreck.step(dt, camera, hero)
 // Online both players see the ring from their own end, turned half round, so everything stands in pairs opposite each other.
 import * as THREE from 'three';
@@ -50,7 +51,7 @@ export function makeWreck({ scene, fx, sound }) {
   const model = (name, kind) => made[name + kind] ||= (() => { const k = new Kit(), [r, h] = MAKE[kind](k, LOOKS[name]); return { g: k.geometry(), r, h }; })();
   const tones = p => p.kind === 'tree' ? [look.wood, look.leaf, look.leaf] : p.kind === 'pine' ? [look.wood, look.leaf, '#5f8f86'] : p.kind === 'wall' ? [look.wood, look.wood, '#3a2630'] : p.kind === 'shard' ? ['#b79bff', '#7c5fe6'] : [look.rock, '#fff4e0', look.rock];
   const api = {
-    props, air: false, get ground() { return look.ground; },
+    props, scar: null, air: false, get ground() { return look.ground; },
     set(name) { clear(); look = LOOKS[name] || LOOKS.canyon; look.kinds.forEach((kind, i) => { for (const s of [1, -1]) { const { g, r, h } = model(LOOKS[name] ? name : 'canyon', kind), o = new THREE.Mesh(g, mat), [x, z] = SPOTS[i]; o.position.set(x * s, 0, z * s); o.rotation.y = Math.atan2(x * s, z * s); o.castShadow = o.receiveShadow = true; scene.add(o); props.push({ o, r, h, kind, at: o.position }); } }); },
     clear,
     break(p, dir = null, loud = true) {

@@ -10,7 +10,7 @@ const up=()=>p.waitForFunction(()=>window.__g?.explore||/could not/.test(documen
 await p.goto(url);await up();await step(5);await p.screenshot({path:'out/app1.png'});
 await p.click('#install');await p.screenshot({path:'out/app2.png'});await p.click('#gotapp');
 const cdp=await c.newCDPSession(p);console.log('install errors',JSON.stringify((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors),'manifest errors',JSON.stringify((await cdp.send('Page.getAppManifest')).errors));
-let n=0;for(let i=0;i<60&&(n=await stored())<41;i++)await p.waitForTimeout(500);console.log('stored',n);
+const all=Object.keys(JSON.parse(/const FILES = (\{.*?\});/.exec(fs.readFileSync(path.join(SITE,'sw.js'),'utf8'))[1])).length;let n=0;for(let i=0;i<180&&(n=await stored())<all;i++)await p.waitForTimeout(500);console.log('stored',n,'of',all);if(n<all)throw new Error('not everything is on the device');
 down=true;await p.reload();await up();await p.click('#enter');await p.waitForTimeout(700);await step(30);console.log('offline mode world',await p.evaluate(()=>document.body.className));await p.evaluate(()=>document.fonts.ready);await p.screenshot({path:'out/app3.png'});
 await p.evaluate(()=>__g.setMode(__g.dojo));await p.click('#make');await p.waitForFunction(()=>document.body.classList.contains('making'),null,{timeout:60000});console.log('offline creator ok');
 down=false;hits=[];fs.appendFileSync(path.join(SITE,'saves.js'),'\nself.__updated = 1;\n');execSync('git init -q',{cwd:SITE});execSync('node '+path.join(SITE,'tools/stamp.mjs'));

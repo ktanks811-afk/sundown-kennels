@@ -18,12 +18,14 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `skills.js` mastery: every move, power and weapon ranks up from 1 to 5 by being used; the words and costs are there, what a rank does is in `ninja-fight.js`
 - `armory.js` coins, prices, what the player owns and holds; `shop.js` the shop building, `market.js` the shop screen. Coins are saved as everything ever earned, and what is owned is taken off
 - `sky.js` flying in fights: the land moves while the fighters stay near the middle, throws through mountains and floating rocks, chases, the flight camera (tests: `tests/air.cjs`, `tests/airfight.cjs`)
+- `team.js`, `duo.js`, `tag.js` tag team fights: `team.js` the rules (swapping, the shared gauge, the partner who comes in, what a computer team does), `duo.js` the team ultimate, `tag.js` the partner in the menu, the two buttons and the bars. `fight.hero` and `fight.rival` are whoever is in the ring; `fight.player` is always the player's own ninja
 - `poses.js` victory poses; `weather.js` day, night and storms (by the clock, so the same for everyone); `wreck.js` things that break and craters
 - `techs.js` the learned powers: names, prices, the level that opens each and which three are on the buttons; `ninja-techs.js` what they do in a fight, also changing weapons, the great shuriken and beam clashes; `ninja-techfx.js` how they look
 - `fusion.js` two or three elements fused into one power: the names, the screen, the scene and how it grows
 - `races.js` the ten races and their 300 forms (add races only at the end: form numbers count by position); `lineage.js` the Race screen, what a race gives, body evolution, light and dark path, rebirth
 - `race-gear.js` tails, horns, wings and marks; `race-moves.js`, `race-arts.js` each race's awakening and special; `race-fight.js`, `race-tricks.js` what a race and its forms do in a fight
 - `soul.js` hybrids: a form, special, tricks and tails melted out of two races and two elements, with the colours of both. The form numbers stay the same; the soul travels beside them as `kin.soul` and `ninja.soul`. `feast.js` the scene in which a beaten opponent's soul is eaten (`fight.feast` while it plays); the souls are kept in `lineage.js` (test: `tests/soul.cjs`)
+- `ult.js` your own ultimate as data: poses, elements, shapes, finishes and names. `ultimate.js` the screen that makes it, `ult-moves.js` the poses, `ult-fx.js` the pictures, `ult-fight.js` the scene in a fight (`fight.ultra` while it plays, `fight.ults` to use it; the open world is hidden meanwhile). Not used online (test: `tests/ultimate.cjs`)
 - `memory.js` rivals remember the player's favourite moves and answer them; `cutin.js` the strip with their eyes and what they say
 - `events.js` meteors, village raids, a trader and revenge, one at a time near the player; `trader.js` the tortoise shop and its charms
 - `titans.js` the four titans: asleep in the world, the battle, climbing, parts that break, the mad phase, rewards; `titan-body.js` their bodies and movement; `titans.bin` their shapes, made by `python3 tools/titans/sculpt.py` (needs numpy, scikit-image, fast-simplification)
@@ -53,6 +55,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
     TOUCH=1 node tests/run.cjs tests/forge.cjs 844 390   # materials and weapon upgrades
     TOUCH=1 node tests/run.cjs tests/wreck.cjs 844 390   # things that break; also poses.cjs, wear.cjs, sky.cjs, lobby.cjs
     TOUCH=1 node tests/run.cjs tests/titans.cjs 844 390   # titans (titan-bot.cjs: how hard they are)
+    TOUCH=1 node tests/run.cjs tests/tag.cjs 844 390     # tag team, moment by moment (tagfight.cjs: whole fights, win rates)
     TOUCH=1 node tests/run.cjs tests/account.cjs 844 390   # accounts
     node tests/online.cjs                       # two players: servers, challenges, duels, a dropped line (npm install first; SITE_URL=... tests a live site)
     node tests/app.cjs <a copy of this folder>       # offline play and updating

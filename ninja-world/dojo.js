@@ -61,6 +61,8 @@ export function makeDojo(G) {
   // cb: choose a form without playing its transformation here
   makeForms(G, (n, cb) => { if (cb) { show(n); cb(G.level); } else go(n); G.save(); }); $('pick').onclick = () => G.pickForm();
   // a round against a rival who cannot win, already in the form, whether it is earned yet or not
+  // the self-made ultimate against somebody who only stands there
+  G.tryUlt = done => { card.classList.remove('on'); motion.wipe(() => { G.duel.versus({ name: 'Rival', trial: G.level, ult: true, difficulty: 0, worth: [0, 0, 0], purse: [0, 0, 0], onLeave: () => { reset(); arrive(); show(G.level); done(); } }); place(); }); };
   G.tryForm = n => { card.classList.remove('on'); motion.wipe(() => { G.duel.versus({ name: 'Rival', trial: n, difficulty: 0, worth: [0, 0, 0], purse: [0, 0, 0], onLeave: () => { reset(); arrive(); show(G.level); G.pickForm(null, n); } }); place(); }); };
 
   // ---------- creator
@@ -107,7 +109,7 @@ export function makeDojo(G) {
       const deep = ninja.transforming ? (ninja.powered && !ninja.current.startsWith('Burst') ? 0.9 : 1) : ninja.powered ? 0.72 : G.fusion.deep;
       this.flash(dt, camera);
       // the camera glides after the fighter; the canyon comes along, the loose rocks do not
-      const o = ninja.object.position; if (f) { follow.copy(hero.object.position).lerp(G.rival.object.position, 0.5); follow.y = 0; const K = G.duel.fight.sky; if (K.on) { follow.copy(hero.object.position); if (K.flight) follow.copy(camera.position); follow.y = Math.min(0, follow.y); } } else { move.copy(o).sub(follow); const far = move.length(); move.multiplyScalar(Math.max(1 - Math.exp(-dt * 7), far > 0.45 ? 1 - 0.45 / far : 0)); follow.add(move); camera.position.add(move); controls.target.add(move); }
+      const o = ninja.object.position; if (f) { const D = G.duel.fight, A = D.hero.n.object.position; follow.copy(A).lerp(D.rival.n.object.position, 0.5); follow.y = 0; const K = G.duel.fight.sky; if (K.on) { follow.copy(A); if (K.flight) follow.copy(camera.position); follow.y = Math.min(0, follow.y); } } else { move.copy(o).sub(follow); const far = move.length(); move.multiplyScalar(Math.max(1 - Math.exp(-dt * 7), far > 0.45 ? 1 - 0.45 / far : 0)); follow.add(move); camera.position.add(move); controls.target.add(move); }
       stage.dojo(dt, { at: follow, hero: o, deep, fighting: f, camera, glow: G.glow, life: calm ? 0 : making() ? 0.4 : 1, tall: canvas.height }); if (f) return;
       if (making() && focusAt !== G.maker.focus) { focusAt = G.maker.focus; focusT = 1.1; }
       if (making() && focusT > 0) {                              // glide to the part being dressed, and round to the back for capes and gear

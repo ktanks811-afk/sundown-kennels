@@ -5,6 +5,7 @@
 //   world.pushOut(pos, radius)      keeps a point out of walls, towers and trunks
 //   world.biomeAt(x, z)             0 sea, 1 plains, 2 forest, 3 badlands, 4 desert, 5 snow, 6 volcano, 7 jade, 8 blossom, 9 crystal, 10 jungle
 //   world.update(dt, camera)        every frame
+//   world.land                      the raw height map, plants and giants, for scars.js, which changes them
 import * as THREE from 'three';
 import { Kit, propMaterial, rng, xf } from './kit.js';
 
@@ -20,7 +21,7 @@ export async function loadWorld(onProgress = () => {}) {
   const [hi, gi] = await Promise.all([image('height.png'), image('ground.jpg')]); onProgress('Raising the mountains');
   const N = hi.width, CELL = S / N, H = new Float32Array(N * N), B = new Uint8Array(N * N);
   { const c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(hi, 0, 0); const d = x.getImageData(0, 0, N, N).data; for (let i = 0; i < N * N; i++) { H[i] = info.lo + (d[i * 4] * 256 + d[i * 4 + 1]) / 65535 * (info.hi - info.lo); B[i] = d[i * 4 + 2]; } }
-  // red and green hold the slope, alpha holds the depth of the water
+  // red and green hold the slope, blue how burnt the ground is, alpha holds the depth of the water
   const nd = new Uint8Array(N * N * 4), SL = new Float32Array(N * N);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, gx = (H[j * N + Math.min(N - 1, i + 1)] - H[j * N + Math.max(0, i - 1)]) / (2 * CELL), gz = (H[Math.min(N - 1, j + 1) * N + i] - H[Math.max(0, j - 1) * N + i]) / (2 * CELL), l = 1 / Math.hypot(gx, 1, gz); SL[k] = Math.hypot(gx, gz); nd[k * 4] = (-gx * l * 0.5 + 0.5) * 255; nd[k * 4 + 1] = (-gz * l * 0.5 + 0.5) * 255; nd[k * 4 + 3] = clamp((H[k] + 40) / 50, 0, 1) * 255; }
   const hTex = new THREE.DataTexture(H, N, N, THREE.RedFormat, THREE.FloatType); hTex.needsUpdate = true;
@@ -35,7 +36,7 @@ export async function loadWorld(onProgress = () => {}) {
     for (let k = -1; k < 2; k++) h += (k < 0 ? 0.5 * (0.5 - g) ** 2 : k ? 0.5 * (0.5 + g) ** 2 : 0.75 - g * g) * (a * texel(i - 1, j + k) + b * texel(i, j + k) + c * texel(i + 1, j + k));
     return h + 0.5 * bumps(x, z) * clamp((h - 3) / 12, 0, 1);
   };
-  const rawBiome = (x, z) => B[cellOf(z) * N + cellOf(x)], biomeAt = (x, z) => Math.abs(x) > HALF || Math.abs(z) > HALF ? 0 : rawBiome(x, z) & 15, slopeAt = (x, z) => SL[cellOf(z) * N + cellOf(x)];
+  const rawBiome = (x, z) => B[cellOf(z) * N + cellOf(x)], biomeAt = (x, z) => Math.abs(x) > HALF || Math.abs(z) > HALF ? 0 : rawBiome(x, z) & 15, slopeAt = (x, z) => SL[cellOf(z) * N + cellOf(x)], burntAt = (x, z) => nd[(cellOf(z) * N + cellOf(x)) * 4 + 2] / 255;
 
   // ---------- solid things, stored as upright cylinders in a coarse grid
   const solids = new Map(), G = 128, key = (a, b) => a * 4096 + b;
@@ -47,10 +48,13 @@ export async function loadWorld(onProgress = () => {}) {
 
   // ---------- shared shading
   const sunDir = new THREE.Vector3(...info.sun), group = new THREE.Group();
-  const U = { time: { value: 0 }, sunDir: { value: sunDir }, hor: { value: MOOD[1][0].clone() }, mid: { value: MOOD[1][1].clone() }, top: { value: MOOD[1][2].clone() }, sunCol: { value: MOOD[1][3].clone() }, haze: { value: 0.000165 }, hMap: { value: hTex }, nMap: { value: nTex }, gMap: { value: gTex }, eye: { value: 100 }, shade: { value: new THREE.Vector4(0, 0, 1, 0) }, amb: { value: 1 }, night: { value: 0 }, stars: { value: 1 } };
+  const U = { time: { value: 0 }, sunDir: { value: sunDir }, hor: { value: MOOD[1][0].clone() }, mid: { value: MOOD[1][1].clone() }, top: { value: MOOD[1][2].clone() }, sunCol: { value: MOOD[1][3].clone() }, haze: { value: 0.000165 }, hMap: { value: hTex }, nMap: { value: nTex }, gMap: { value: gTex }, eye: { value: 100 }, shade: { value: new THREE.Vector4(0, 0, 1, 0) }, amb: { value: 1 }, night: { value: 0 }, stars: { value: 1 },
+    // the newest scars still glow: from (x, z) to (x, z), then width and strength, then colour. part: a strip of sea pushed aside, from, to, and its half width
+    hot: { value: [0, 1, 2].map(() => new THREE.Vector4(1e6, 1e6, 1e6, 1e6)) }, hotK: { value: [0, 1, 2].map(() => new THREE.Vector2(1, 0)) }, hotC: { value: [0, 1, 2].map(() => new THREE.Color('#ff7a2c')) }, part: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) }, partW: { value: 0 } };
   const common = `precision highp float;precision highp sampler2D;uniform float time,haze,eye,amb,night,stars;uniform vec3 sunDir,hor,mid,top,sunCol;uniform sampler2D nMap,gMap;uniform vec4 shade;const float S=${S.toFixed(1)};
     float hs(vec2 p){p=fract(p*vec2(.1031,.1137));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*37.);}
     float ns(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
+    float toSeg(vec2 p,vec4 s){vec2 a=p-s.xy,b=s.zw-s.xy;return length(a-b*clamp(dot(a,b)/max(dot(b,b),.001),0.,1.));}
     vec3 fogged(vec3 c,float d){float f=d*haze;return mix(c,hor,1.-exp(-f*f));}`;
 
   // ---------- land: one small grid, drawn many times, finer near the camera, with each size blending into the next
@@ -66,14 +70,19 @@ export async function loadWorld(onProgress = () => {}) {
         return h+.5*sin(p.x*.093+sin(p.y*.061)*1.7)*sin(p.y*.087+sin(p.x*.053)*1.9)*clamp((h-3.)/12.,0.,1.);}
       void main(){vec2 g=position.xz;float s=at.z/${Q.toFixed(1)};vec2 p=at.xy+g*s;float d=length(vec3(p-cameraPosition.xz,eye)),k=clamp((d-at.w*.72)/(at.w*.26),0.,1.);
         g-=fract(g*.5)*2.*k;p=at.xy+g*s;w=vec3(p.x,land(p),p.y);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-    fragmentShader: common + `varying vec3 w;void main(){vec2 uv=w.xz/S+.5;vec3 c=texture2D(gMap,uv).rgb;vec4 q=texture2D(nMap,uv);vec3 n;n.xz=q.rg*2.-1.;n.y=sqrt(max(.02,1.-dot(n.xz,n.xz)));
+    fragmentShader: common + `uniform vec4 hot[3];uniform vec2 hotK[3];uniform vec3 hotC[3];varying vec3 w;void main(){vec2 uv=w.xz/S+.5;vec3 c=texture2D(gMap,uv).rgb;vec4 q=texture2D(nMap,uv);vec3 n;n.xz=q.rg*2.-1.;n.y=sqrt(max(.02,1.-dot(n.xz,n.xz)));
       float d=distance(w,cameraPosition),near=1.-smoothstep(60.,420.,d),close=1.-smoothstep(12.,90.,d),flat_=smoothstep(.72,.86,n.y);
       float a=ns(w.xz*.11)+.5*ns(w.xz*.31),b=ns(w.xz*1.7+a*3.);c*=1.+near*flat_*(.16*smoothstep(.72,.78,a)-.13*smoothstep(.52,.46,a));c*=1.+close*flat_*(.13*step(.70,b)-.10*step(b,.26));
       float cliff=1.-smoothstep(.62,.80,n.y),st=ns(vec2(w.y*.34+2.*ns(w.xz*.06),dot(w.xz,vec2(.013))))+.35*ns(vec2(w.y*1.3,dot(w.xz,vec2(.21,.17))));c*=1.+(1.-smoothstep(400.,2200.,d))*cliff*(.20*smoothstep(.66,.72,st)-.24*smoothstep(.42,.36,st));
+      // broken ground: torn-up earth with a ragged edge and cracks, and embers in the cracks while it is fresh
+      float ember=0.;vec3 emberC=vec3(0.);if(q.b>.03){float e1=ns(w.xz*.09),e2=ns(w.xz*.42),bk=q.b+(e1-.5)*.34+(e2-.5)*.16,torn=smoothstep(.20,.34,bk),burnt=smoothstep(.48,.66,bk),deep=smoothstep(.80,.99,q.b+(e1-.5)*.12);
+        vec3 g=vec3(dot(c,vec3(.4,.45,.15)));c=mix(c,mix(c,g,.35)*vec3(.80,.62,.50),torn);c=mix(c,vec3(.125,.088,.092)+g*.15,burnt*.88);c*=1.-.42*deep;c*=1.+.35*smoothstep(.30,.36,bk)*(1.-smoothstep(.42,.50,bk));c*=1.-torn*(1.-burnt)*.22*step(.62,e2);
+        float cr=abs(ns(w.xz*.13+e1*2.)-.5),c2=abs(ns(w.xz*.55+e2*1.6)-.5),fine=1.-smoothstep(90.,320.,d);float line=max(smoothstep(.045,.012,cr),smoothstep(.06,.015,c2)*fine*.8)*torn;c*=1.-.62*line;
+        for(int i=0;i<3;i++){float k=hotK[i].y;if(k>.005){float f=(1.-smoothstep(.35,1.05,toSeg(w.xz,hot[i])/hotK[i].x))*k;float g2=line*f*(.75+.25*sin(time*3.+w.x*.2+w.z*.13))+deep*f*f*.22*smoothstep(.45,.8,e2);emberC+=mix(hotC[i],vec3(1.,.93,.7),line*f*f*.6)*g2;ember+=g2;}}}
       float l=dot(n,sunDir),r=.34*smoothstep(-.02,.06,l)+.36*smoothstep(.30,.38,l)+.24*smoothstep(.62,.72,l);
       vec3 lit=mix(vec3(.50,.50,.62),mix(vec3(1.),hor,.25),.35)*.62*amb*mix(vec3(1.),vec3(.72,.86,1.35),night)+sunCol*r*.74;c*=lit;
       float sd=length(w.xz-shade.xy)/shade.z;c*=1.-shade.w*(1.-smoothstep(.75,1.,sd));
-      c=mix(c,vec3(.02,.20,.30),smoothstep(0.,-14.,w.y)*.7);
+      c=mix(c,vec3(.02,.20,.30),smoothstep(0.,-14.,w.y)*.7);c=mix(c,vec3(0.),min(.8,ember))+emberC*1.25;
       gl_FragColor=vec4(fogged(c,d),1.);
       #include <colorspace_fragment>
       }` });
@@ -92,13 +101,13 @@ export async function loadWorld(onProgress = () => {}) {
   // ---------- sea, rivers and lakes share one sheet at height 0
   const sea = new THREE.Mesh(new THREE.CircleGeometry(26000, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: U, transparent: true,
     vertexShader: 'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
-    fragmentShader: common + `varying vec3 w;void main(){vec2 uv=w.xz/S+.5;float out_=max(abs(uv.x-.5),abs(uv.y-.5)),dep=out_>.499?40.:40.-texture2D(nMap,uv).a*50.;float d=distance(w,cameraPosition);
+    fragmentShader: common + `uniform vec4 part;uniform float partW;varying vec3 w;void main(){float gap=partW>.1?toSeg(w.xz,part)-partW*(.86+.28*ns(w.xz*.08+time*.5)):1e3;if(gap<0.)discard;vec2 uv=w.xz/S+.5;float out_=max(abs(uv.x-.5),abs(uv.y-.5)),dep=out_>.499?40.:40.-texture2D(nMap,uv).a*50.;float d=distance(w,cameraPosition);
       vec2 p=w.xz;float t=time,n1=ns(p*.045+t*.12),n2=ns(p*.11-t*.17+n1*2.),n3=ns(p*.45+vec2(t*.5,-t*.4)+n2);
       float k=smoothstep(0.,30.,dep);vec3 c=mix(vec3(.10,.62,.62),vec3(.012,.17,.40),k)*mix(1.,amb,.8);c=mix(c,c*1.35+.02,smoothstep(.50,.56,n1*.6+n2*.4)*.55);
       vec3 v=normalize(cameraPosition-w);float fr=pow(1.-max(v.y,0.),4.);c=mix(c,mix(mid,hor,.4),fr*.6);
       float fade=1.-smoothstep(200.,1600.,d);c=mix(c,vec3(1.),fade*.75*smoothstep(.80,.84,n3)*smoothstep(.52,.6,n2));
       vec3 hv=normalize(v+sunDir);c+=sunCol*.8*smoothstep(.75,.9,hv.y)*smoothstep(.70,.80,n3)*fade*.5;
-      float edge=dep+1.2*sin(t*1.1+n1*8.)+(n2-.5)*3.;float foam=max(1.-smoothstep(1.2,1.8,edge),smoothstep(5.0,5.4,edge)*(1.-smoothstep(6.3,6.8,edge))*.6*smoothstep(.35,.5,n2))*(1.-smoothstep(1500.,4000.,d));c=mix(c,vec3(.93,.98,1.)*mix(1.,amb,.75),foam);
+      float edge=dep+1.2*sin(t*1.1+n1*8.)+(n2-.5)*3.;float foam=max(1.-smoothstep(1.2,1.8,edge),smoothstep(5.0,5.4,edge)*(1.-smoothstep(6.3,6.8,edge))*.6*smoothstep(.35,.5,n2))*(1.-smoothstep(1500.,4000.,d));foam=max(foam,1.-smoothstep(1.5,4.+5.*n2,gap));c=mix(c,vec3(.93,.98,1.)*mix(1.,amb,.75),foam);
       c*=mix(vec3(1.),sunCol,.4*(1.-night));gl_FragColor=vec4(fogged(c,d),max(foam*.9,mix(.70,1.,max(smoothstep(0.,9.,dep),fr))));
       #include <colorspace_fragment>
       }` })); sea.frustumCulled = false; sea.renderOrder = 1; group.add(sea);
@@ -136,6 +145,9 @@ export async function loadWorld(onProgress = () => {}) {
     cactus: K(k => { k.cyl(0.6, 0.7, 6, 7, '#4f9a5a', 0, 0, 0, { top: '#79c072' }); k.tube([[0, 2.6, 0], [1.5, 2.8, 0], [1.8, 3.6, 0], [1.8, 5, 0]], 0.42, 0.36, 6, '#5caa62'); k.tube([[0, 3.4, 0], [-1.3, 3.6, 0], [-1.5, 4.4, 0], [-1.5, 5.4, 0]], 0.36, 0.3, 6, '#5caa62'); k.ball(0.35, '#ff6fa0', 0, 6.1, 0, { detail: 0 }); }),
     dead: K(k => { k.tube([[0, 0, 0], [0.3, 3, 0.1], [-0.2, 6, 0.4], [0.5, 9, 0.2]], 0.6, 0.08, 5, '#3a2a34'); k.tube([[0.2, 3.4, 0.1], [1.6, 5, 0.5], [2.4, 7, 0.3]], 0.28, 0.05, 4, '#3a2a34'); k.tube([[-0.1, 5, 0.3], [-1.6, 6.2, 0], [-2.1, 8, 0.4]], 0.24, 0.05, 4, '#3a2a34'); }),
     shard: K(k => { for (const [x, z, h, a, b] of [[0, 0, 4.6, 0.1, 0.1], [0.9, 0.3, 3, -0.4, 0.3], [-0.8, 0.5, 2.6, 0.3, -0.5]]) k.add(new THREE.CylinderGeometry(0, 0.55, h, 5).translate(0, h / 2, 0), '#7c5fe6', xf(x, -0.2, z, a, 1, a, b), { top: '#e9dcff', tint: -1 }); }),
+    // what is left of a tree that was blown over: lying along +z, away from the blast, and its stump
+    log: K(k => { k.tube([[0, 0.35, 0], [0.1, 0.42, 3], [-0.05, 0.40, 6.2]], 0.42, 0.24, 6, '#5b4032', { top: '#8a6446' }); k.add(new THREE.CylinderGeometry(0.36, 0.40, 0.1, 6).rotateX(Math.PI / 2), '#e0b988', xf(0, 0.36, -0.02)); k.tube([[0.1, 0.45, 3.6], [0.9, 0.9, 4.6]], 0.13, 0.05, 4, '#5b4032'); k.tube([[0, 0.4, 4.6], [-0.9, 0.7, 5.8]], 0.12, 0.04, 4, '#5b4032'); k.ball(1.25, '#9a9a9a', 0.2, 0.5, 7.0, { ...SM, s: [1.2, 0.55, 1.3], top: '#dcdcdc', detail: 1 }); }),
+    stump: K(k => { k.cyl(0.42, 0.72, 0.9, 7, '#5b4032'); k.cyl(0.36, 0.42, 0.06, 7, '#e0b988', 0, 0.9, 0); for (const [a, h] of [[0.4, 0.7], [2.6, 0.45]]) k.add(new THREE.ConeGeometry(0.16, h, 4).translate(0, h / 2, 0), '#c79a6a', xf(Math.cos(a) * 0.24, 0.9, Math.sin(a) * 0.24)); }),
   };
   const greens = ['#5fae45', '#74c24c', '#4b9a3f'], deep = ['#3f8f45', '#57a848', '#2f7a42'], recipe = {
     1: [['round', 0.5, 0.7, 1.3, greens], ['rock', 0.25, 0.6, 1.8, ['#a59c8a', '#8d8678']]], 2: [['round', 3.6, 0.9, 1.9, deep], ['pine', 1.1, 0.9, 1.7, ['#3b8450', '#2f7048']], ['rock', 0.3, 0.8, 2.2, ['#7f8a74']]],
@@ -147,7 +159,7 @@ export async function loadWorld(onProgress = () => {}) {
   class Scatter {   // fills a circle around the camera, one square at a time
     constructor(types, cell, radius, cap, gen, mat) { Object.assign(this, { cell, radius, gen, cache: new Map(), at: null, gone: [], wait: 0 }); this.names = Object.keys(types); this.mesh = {}; for (const n of this.names) { const m = this.mesh[n] = new THREE.InstancedMesh(types[n], mat, cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.frustumCulled = false; m.count = 0; group.add(m); } this.cap = cap; }
     square(a, b) {
-      const k = key(a, b); let s = this.cache.get(k); if (s) return s; const tmp = {}; this.gen(a, b, rng(a * 73856093 ^ b * 19349663), (n, x, y, z, r, sc, col) => { const t = tmp[n] ||= { m: [], c: [] }; D.copy(xf(x, y, z, r, sc)); t.m.push(...D.elements); TC.set(col).toArray(t.c, t.c.length); });
+      const k = key(a, b); let s = this.cache.get(k); if (s) return s; const tmp = {}; this.gen(a, b, rng(a * 73856093 ^ b * 19349663), (n, x, y, z, r, sc, col, tip = 0) => { const t = tmp[n] ||= { m: [], c: [] }; D.copy(xf(x, y, z, r, sc, tip)); t.m.push(...D.elements); TC.set(col).toArray(t.c, t.c.length); });
       s = {}; for (const n in tmp) s[n] = { m: new Float32Array(tmp[n].m), c: new Float32Array(tmp[n].c) }; this.cache.set(k, s); return s;
     }
     update(x, z, off) {
@@ -161,27 +173,30 @@ export async function loadWorld(onProgress = () => {}) {
   }
   // takes away what stands within r of a point, from its foot up to its crown, and says what it was: [kind, x, y, z, size, colour]
   const smash = (x, y, z, r) => {
-    const out = [], c = plants.cell, tall = { rock: 1.6, cactus: 6, shard: 4.4 }, wide = { rock: 1.3, shard: 0.8 }; for (let a = Math.floor((x - r - 3) / c); a <= Math.floor((x + r + 3) / c); a++) for (let b = Math.floor((z - r - 3) / c); b <= Math.floor((z + r + 3) / c); b++) { const s = plants.cache.get(key(a, b)); if (!s) continue;
+    const out = [], c = plants.cell, tall = { rock: 1.6, cactus: 6, shard: 4.4, log: 1.6, stump: 1 }, wide = { rock: 1.3, shard: 0.8, log: 1.4 }; for (let a = Math.floor((x - r - 3) / c); a <= Math.floor((x + r + 3) / c); a++) for (let b = Math.floor((z - r - 3) / c); b <= Math.floor((z + r + 3) / c); b++) { const s = plants.cache.get(key(a, b)); if (!s) continue;
       for (const n in s) for (let m = s[n].m, i = 0; i < m.length; i += 16) { const X = m[i + 12] - x, Z = m[i + 14] - z; if (Math.abs(X) > r + 5 || Math.abs(Z) > r + 5 || !m[i + 5]) continue; const k = m[i + 5], far = Math.hypot(X, Z); if (far > r + (wide[n] || 0.5) * k || y < m[i + 13] - 2 || y > m[i + 13] + (tall[n] || 9) * k + 1) continue; plants.gone.push([m, i, m.slice(i, i + 16), U.time.value + 45]); for (let j = 0; j < 11; j++) m[i + j] = 0; const q = s[n].c, o = i / 16 * 3; out.push([n, m[i + 12], m[i + 13], m[i + 14], k, `#${TC.setRGB(q[o], q[o + 1], q[o + 2]).getHexString()}`]); if (out.length > 5) return plants.dirty = true, out; } } if (out.length) plants.dirty = true; return out;
   };
-  const clearings = [], cleared = (x, z, r) => clearings.some(c => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + r) ** 2), regrow = c => { for (const L of [plants, grass]) { for (let a = Math.floor((c.x - c.r - 14) / L.cell); a <= Math.floor((c.x + c.r + 14) / L.cell); a++) for (let b = Math.floor((c.z - c.r - 14) / L.cell); b <= Math.floor((c.z + c.r + 14) / L.cell); b++) L.cache.delete(key(a, b)); if (L.at !== 'off') L.at = null; } };   // spots kept free of plants
+  const clearings = [], cleared = (x, z, r) => clearings.some(c => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + r) ** 2), regrow = c => { for (const L of c.r > 40 ? [plants, grass, far] : [plants, grass]) { for (let a = Math.floor((c.x - c.r - 14) / L.cell); a <= Math.floor((c.x + c.r + 14) / L.cell); a++) for (let b = Math.floor((c.z - c.r - 14) / L.cell); b <= Math.floor((c.z + c.r + 14) / L.cell); b++) L.cache.delete(key(a, b)); if (L.at !== 'off') L.at = null; } };   // spots kept free of plants
+  let fallen = null;   // scars.js: fallen(x, z, reach) gives { gone, away, burn } for spots near a scar, or null
   const pickOne = (r, a) => a[Math.floor(r() * a.length)], NEAR = 720;
   const plants = new Scatter(small, 48, NEAR, 4200, (a, b, r, put) => {
     const mx = (a + 0.5) * 48, mz = (b + 0.5) * 48, bio = biomeAt(mx, mz), list = recipe[bio]; if (!list) return; const patchy = 0.45 + 1.1 * (0.5 + 0.5 * Math.sin(mx * 0.004 + Math.sin(mz * 0.006) * 2) * Math.sin(mz * 0.005 + 1));
-    for (const [n, q, s0, s1, cols] of list) { let c = q * patchy * 1.25; c = Math.floor(c) + (r() < c % 1 ? 1 : 0); for (let i = 0; i < c; i++) { const x = (a + r()) * 48, z = (b + r()) * 48, s = lerp(s0, s1, r()), t = r() * 6.28, col = pickOne(r, cols), v = rawBiome(x, z); if (v >= 16 || (v & 15) === 0 || slopeAt(x, z) > (n === 'rock' ? 1 : 0.62) || cleared(x, z, 12)) continue; const y = heightAt(x, z); if (y > 2.6) put(n, x, y - 0.25 * s, z, t, s, col); } }
+    for (const [n, q, s0, s1, cols] of list) { let c = q * patchy * 1.25; c = Math.floor(c) + (r() < c % 1 ? 1 : 0); for (let i = 0; i < c; i++) { const x = (a + r()) * 48, z = (b + r()) * 48, s = lerp(s0, s1, r()), t = r() * 6.28, col = pickOne(r, cols), v = rawBiome(x, z); if (v >= 16 || (v & 15) === 0 || slopeAt(x, z) > (n === 'rock' ? 1 : 0.62) || cleared(x, z, 12)) continue; const y = heightAt(x, z), F = fallen?.(x, z);
+      if (F && n !== 'rock') { if (F.gone || y < 1.5) continue; if (n === 'shard' || n === 'cactus') continue; const tone = n === 'dead' ? '#6a5a5e' : col, L = 0.9 * s; put('stump', x, y - 0.15, z, t, L, col); const a = F.away + (t - 3.14) * 0.09, X = x + Math.sin(a) * L * 1.1, Z = z + Math.cos(a) * L * 1.1, y1 = heightAt(X, Z), y2 = heightAt(X + Math.sin(a) * 6 * L, Z + Math.cos(a) * 6 * L); if (Math.min(y1, y2) > 0.5) put('log', X, y1 - 0.1, Z, a, L, tone, -Math.atan2(y2 - y1, 6 * L)); continue; } if (F?.gone) continue;
+      if (y > 2.6) put(n, x, y - 0.25 * s, z, t, s, col); } }
   }, propMaterial({ far: NEAR, wind: 0.0016, uniforms: UP }));
   // far away, a few big tree clumps stand in for the forest
   const clump = K(k => { for (const [x, y, z, s] of [[0, 9, 0, 9], [10, 7, 4, 7], [-8, 7, -6, 7.5]]) k.add(new THREE.IcosahedronGeometry(s, 1), '#a4a4a4', xf(x, y, z, x), { smooth: true, tint: 1, top: '#ffffff' }); });
   const far = new Scatter({ clump }, 192, 3300, 3200, (a, b, r, put) => {
     const bio = biomeAt((a + 0.5) * 192, (b + 0.5) * 192), q = { 2: 4, 10: 4, 8: 3, 7: 2, 1: 0.5 }[bio] || 0, cols = { 2: deep, 10: ['#2f8a48', '#3f9f4c'], 8: ['#f59cbf', '#ffb9d2', '#ec7fae'], 7: ['#5fb46a', '#66c48c'], 1: greens }[bio];
-    for (let i = 0; i < q; i++) { const x = (a + r()) * 192, z = (b + r()) * 192, s = 0.8 + r() * 0.7, t = r() * 6.28, col = pickOne(r, cols || ['#fff']); if (r() > q || rawBiome(x, z) >= 16 || heightAt(x, z) < 3 || slopeAt(x, z) > 0.6 || cleared(x, z, 26)) continue; put('clump', x, heightAt(x, z) - 3, z, t, s, col); }
+    for (let i = 0; i < q; i++) { const x = (a + r()) * 192, z = (b + r()) * 192, s = 0.8 + r() * 0.7, t = r() * 6.28, col = pickOne(r, cols || ['#fff']); if (r() > q || rawBiome(x, z) >= 16 || heightAt(x, z) < 3 || slopeAt(x, z) > 0.6 || cleared(x, z, 26) || fallen?.(x, z)) continue; put('clump', x, heightAt(x, z) - 3, z, t, s, col); }
   }, propMaterial({ near: NEAR, far: 3200 }));
   // grass and flowers close to your feet
   const tuft = K(k => { for (let i = 0; i < 6; i++) { const a = i * 1.05, h = 0.55 + (i % 3) * 0.2, c = Math.cos(a), s = Math.sin(a), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([c * 0.12 - s * 0.09, 0, s * 0.12 + c * 0.09, c * 0.12 + s * 0.09, 0, s * 0.12 - c * 0.09, c * 0.5, h, s * 0.5, c * 0.12 + s * 0.09, 0, s * 0.12 - c * 0.09, c * 0.12 - s * 0.09, 0, s * 0.12 + c * 0.09, c * 0.5, h, s * 0.5], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); k.add(g, '#cfcfcf', null, { smooth: true, tint: 1, top: '#ffffff' }); } });
   const flower = K(k => { for (let i = 0; i < 3; i++) { const x = Math.cos(i * 2.1) * 0.4, z = Math.sin(i * 2.1) * 0.4; k.cyl(0.02, 0.03, 0.5, 3, '#4f9a3f', x, 0, z); k.add(new THREE.OctahedronGeometry(0.13, 0), '#ffffff', xf(x, 0.55, z, 0, [1, 0.6, 1]), { tint: 1 }); } });
   const GR = { 1: ['#7ccb4a', '#93d857', '#66b43f'], 2: ['#4fa545', '#63b84c'], 7: ['#5fc68a', '#7fdc9a'], 8: ['#9fd465', '#c5de74'], 10: ['#3fa052', '#5bbd57'], 5: ['#cfe0ef'], 4: ['#d9b765'], 3: ['#d98a4c'] }, GD = { 1: 15, 2: 13, 7: 13, 8: 15, 10: 15, 5: 1.5, 4: 1, 3: 1 };
   const grass = new Scatter({ tuft, flower }, 12, 74, 3200, (a, b, r, put) => {
-    const bio = biomeAt((a + 0.5) * 12, (b + 0.5) * 12); if (!GR[bio]) return; for (let i = 0; i < GD[bio]; i++) { const x = (a + r()) * 12, z = (b + r()) * 12, s = 0.5 + r() * 0.6, f = r(), t = r() * 6, col = pickOne(r, GR[bio]); if (rawBiome(x, z) >= 16 || slopeAt(x, z) > 0.6 || cleared(x, z, 1)) continue; const y = heightAt(x, z); if (y < 2) continue; if (f < 0.07 && bio !== 5 && bio < 9) put('flower', x, y, z, t, s, pickOne(r, bio === 8 ? ['#ffd3e6', '#fff'] : ['#ffe25a', '#fff', '#ff8fb0', '#b79bff'])); else put('tuft', x, y - 0.03, z, t, s, col); }
+    const bio = biomeAt((a + 0.5) * 12, (b + 0.5) * 12); if (!GR[bio]) return; for (let i = 0; i < GD[bio]; i++) { const x = (a + r()) * 12, z = (b + r()) * 12, s = 0.5 + r() * 0.6, f = r(), t = r() * 6, col = pickOne(r, GR[bio]); if (rawBiome(x, z) >= 16 || slopeAt(x, z) > 0.6 || cleared(x, z, 1) || fallen && burntAt(x, z) > 0.24) continue; const y = heightAt(x, z); if (y < 2) continue; if (f < 0.07 && bio !== 5 && bio < 9) put('flower', x, y, z, t, s, pickOne(r, bio === 8 ? ['#ffd3e6', '#fff'] : ['#ffe25a', '#fff', '#ff8fb0', '#b79bff'])); else put('tuft', x, y - 0.03, z, t, s, col); }
   }, propMaterial({ far: 72, wind: 0.16, uniforms: UP }));
 
   // ---------- giants: rock towers, jade needles, ancient trees and ice, always visible
@@ -197,20 +212,20 @@ export async function loadWorld(onProgress = () => {}) {
     ancient: K(k => { k.tube([[0, -0.03, 0], [0.01, 0.2, 0.01], [-0.02, 0.45, 0.01], [0.01, 0.7, 0]], 0.075, 0.035, 9, '#5f4030', { top: '#7d5a3e' }); for (let i = 0; i < 6; i++) { const a = i * 1.05; k.tube([[Math.cos(a) * 0.16, -0.03, Math.sin(a) * 0.16], [Math.cos(a) * 0.09, 0.03, Math.sin(a) * 0.09], [Math.cos(a) * 0.04, 0.12, Math.sin(a) * 0.04]], 0.028, 0.02, 5, '#5f4030'); } for (const [x, y, z, r] of [[0, 0.82, 0, 0.27], [0.22, 0.7, 0.08, 0.2], [-0.2, 0.72, 0.1, 0.21], [0.03, 0.68, -0.23, 0.2], [0.06, 0.66, 0.24, 0.17]]) k.ball(r, '#9c9c9c', x, y, z, { ...SM, detail: 2, s: [1, 0.72, 1], top: '#ffffff' }); }),
     ice: K(k => { for (const [x, z, h, r, a, b] of [[0, 0, 1, 0.16, 0.06, 0.05], [0.2, 0.05, 0.66, 0.12, -0.22, -0.2], [-0.17, 0.1, 0.55, 0.11, 0.2, 0.28]]) k.add(new THREE.CylinderGeometry(0, r, h, 6).translate(0, h / 2, 0), '#8fc4e8', xf(x, -0.04, z, a * 9, 1, a, b), { top: '#f4fbff' }); }),
     gem: K(k => { for (const [x, z, h, r, a, b] of [[0, 0, 1, 0.13, 0.05, 0.08], [0.17, 0.05, 0.7, 0.1, -0.28, -0.26], [-0.15, 0.1, 0.6, 0.09, 0.26, 0.3], [0.02, -0.17, 0.5, 0.08, -0.35, 0.05]]) { k.add(new THREE.CylinderGeometry(r, r * 0.8, h * 0.8, 6).translate(0, h * 0.4, 0), '#5b3fd0', xf(x, -0.03, z, a * 9, 1, a, b), { top: '#b79bff', tint: -1 }); k.add(new THREE.CylinderGeometry(0, r, h * 0.25, 6).translate(0, h * 0.925, 0), '#d9c8ff', xf(x, -0.03, z, a * 9, 1, a, b), { tint: -1 }); } }) };
-  const put = {}; for (const n in big) put[n] = []; const g = rng(2024), GRID = 190;
+  const giants = [], put = {}; for (const n in big) put[n] = []; const g = rng(2024), GRID = 190;
   const keep = info.places.map(p => [p.x, p.z, Math.max(p.r * 1.25, { falls: 260, volcano: 800, crater: 520, rustfang: 360 }[p.id] || 120)]);
   for (let a = -30; a < 30; a++) for (let b = -30; b < 30; b++) {
     const x = (a + 0.15 + g() * 0.7) * GRID, z = (b + 0.15 + g() * 0.7) * GRID, u = g(), v = g(), t = g() * 6.28, bio = biomeAt(x, z), h = heightAt(x, z); if (h < (bio === 7 ? -4 : 6) || rawBiome(x, z) >= 16 || keep.some(k => Math.hypot(k[0] - x, k[1] - z) < k[2])) continue;
-    const add = (n, r, H2, cr, top, col = '#fff', sink = 6) => { put[n].push([xf(x, h - sink, z, t, [r, H2, r]), col]); solid(x, z, cr, h - sink, h - sink + top); };
+    const own = (n, m, col, s, r, tall) => { const g = { id: giants.length, n, x, z, r, tall, m, col, solid: s, y1: s.y1 }; giants.push(g); s.giant = g; put[n].push([m, col, g]); }, add = (n, r, H2, cr, top, col = '#fff', sink = 6) => own(n, xf(x, h - sink, z, t, [r, H2, r]), col, solid(x, z, cr, h - sink, h - sink + top), cr, H2);
     if (bio === 3 && u < 0.62) { const r = 16 + v * v * 62, H2 = 50 + g() * 130 + r * 0.7; add(u < 0.3 ? 'mesaA' : 'mesaB', r, H2, r * 0.76, H2); }
     else if (bio === 7 && u < 0.52) { const r = 13 + v * 26, H2 = 90 + g() * 210; add(u < 0.25 ? 'jadeA' : 'jadeB', r, H2, r * 0.76, H2, '#fff', 12); }
-    else if (bio === 2 && u < 0.42) { const s = 55 + v * 70; put.ancient.push([xf(x, h, z, t, s), pickOne(g, deep)]); solid(x, z, s * 0.07, h - 5, h + s * 0.6); }
-    else if (bio === 10 && u < 0.2) { const s = 55 + v * 50; put.ancient.push([xf(x, h, z, t, s), '#3a9448']); solid(x, z, s * 0.07, h - 5, h + s * 0.6); }
-    else if (bio === 5 && u < 0.16 && slopeAt(x, z) < 0.9) { const s = 40 + v * 70; put.ice.push([xf(x, h, z, t, s), '#fff']); solid(x, z, s * 0.12, h - 5, h + s * 0.8); }
-    else if (bio === 9 && u < 0.55) { const s = 28 + v * 62; put.gem.push([xf(x, h, z, t, s), '#fff']); solid(x, z, s * 0.13, h - 5, h + s * 0.8); }
+    else if (bio === 2 && u < 0.42) { const s = 55 + v * 70; own('ancient', xf(x, h, z, t, s), pickOne(g, deep), solid(x, z, s * 0.07, h - 5, h + s * 0.6), s * 0.07, s); }
+    else if (bio === 10 && u < 0.2) { const s = 55 + v * 50; own('ancient', xf(x, h, z, t, s), '#3a9448', solid(x, z, s * 0.07, h - 5, h + s * 0.6), s * 0.07, s); }
+    else if (bio === 5 && u < 0.16 && slopeAt(x, z) < 0.9) { const s = 40 + v * 70; own('ice', xf(x, h, z, t, s), '#fff', solid(x, z, s * 0.12, h - 5, h + s * 0.8), s * 0.12, s); }
+    else if (bio === 9 && u < 0.55) { const s = 28 + v * 62; own('gem', xf(x, h, z, t, s), '#fff', solid(x, z, s * 0.13, h - 5, h + s * 0.8), s * 0.13, s); }
   }
   const bigMat = propMaterial(), area = q => Math.round(q.elements[12] / 1700) + ',' + Math.round(q.elements[14] / 1700);
-  for (const n in put) for (const a of new Set(put[n].map(p => area(p[0])))) { const L = put[n].filter(p => area(p[0]) === a), m = new THREE.InstancedMesh(big[n], bigMat, L.length); L.forEach(([q, c], i) => { m.setMatrixAt(i, q); m.setColorAt(i, TC.set(c)); }); m.computeBoundingSphere(); group.add(m); }
+  for (const n in put) for (const a of new Set(put[n].map(p => area(p[0])))) { const L = put[n].filter(p => area(p[0]) === a), m = new THREE.InstancedMesh(big[n], bigMat, L.length); L.forEach(([q, c, g], i) => { m.setMatrixAt(i, q); m.setColorAt(i, TC.set(c)); g.mesh = m; g.i = i; }); m.computeBoundingSphere(); group.add(m); }
 
   // ---------- lights and mood
   const hemi = new THREE.HemisphereLight('#f4f1ff', '#7d7a86', 1.7), sun = new THREE.DirectionalLight('#fff1dc', 2.6); sun.position.copy(sunDir); group.add(hemi, sun);
@@ -227,5 +242,5 @@ export async function loadWorld(onProgress = () => {}) {
     sun.color.copy(U.sunCol.value); U.sunCol.value.multiplyScalar(light.sun); if (flash > 0.01) for (const n of ['hor', 'mid', 'top']) U[n].value.addScalar(flash * 0.22);
     U.amb.value = light.amb; U.night.value = night; U.haze.value = HAZE * (1 + 1.5 * storm); fog.density = U.haze.value; fog.color.copy(U.hor.value); hemi.color.set('#f4f1ff').lerp(U.hor.value, 0.35 * (1 - night)).lerp(BLUE, night * 0.6); hemi.intensity = 1.7 * light.amb; sun.intensity = 2.6 * light.sun;
   };
-  return { group, info, light, clearings, near, heightAt, floorAt, pushOut, biomeAt, slopeAt, solid, unsolid, regrow, setBump(f) { bump = f; }, smash, update, uniforms: U, fog, sunDir, hemi, sun, size: S, common, resetMood: () => { mood = null; }, debug: () => ({ patches: count, plants: Object.fromEntries(plants.names.map(n => [n, plants.mesh[n].count])), far: far.mesh.clump.count, grass: grass.mesh.tuft.count, giants: Object.fromEntries(Object.entries(put).map(([k, v]) => [k, v.length])) }) };
+  return { group, info, light, clearings, near, heightAt, floorAt, pushOut, biomeAt, slopeAt, solid, unsolid, regrow, setBump(f) { bump = f; }, smash, update, land: { N, CELL, HALF, LEVELS, LEAF, H, nd, SL, hTex, nTex, bounds, texel, solids, small, big, giants, giantMat: bigMat, plantMat: plants.mesh.round.material, plants, grass, far, clamp, set fallen(f) { fallen = f; } }, uniforms: U, fog, sunDir, hemi, sun, size: S, common, resetMood: () => { mood = null; }, debug: () => ({ patches: count, plants: Object.fromEntries(plants.names.map(n => [n, plants.mesh[n].count])), far: far.mesh.clump.count, grass: grass.mesh.tuft.count, giants: Object.fromEntries(Object.entries(put).map(([k, v]) => [k, v.length])) }) };
 }

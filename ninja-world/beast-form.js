@@ -32,6 +32,8 @@ export function makeBeastForm(G, C) {
     if (got || E) { power = Math.min(1, power + (more.special ? 0.006 : more.heavy ? 0.035 : 0.022)); fx.burst(p, 0.20 * H * (more.heavy ? 1.5 : 1), glow, 0.35); fx.chips(p, 0.45 * H, glow, { n: more.special ? 8 : 20 }); if (!more.special) { sound.play('heavy'); sound.play('impact', { level: 40 }); bump(more.heavy ? 5 : 3); motion.burst(glow[0], 0.35); } } return got;
   };
   const near = r => { const T = titans(); return T?.near?.(front(0.35, 0.6, c), r) || null; };
+  // rock towers and ancient trees give in after a few blows
+  const batter = (p, r, force) => { const S = C.scars?.(), q = S && world.near(p.x, p.z).find(s => s.giant && !S.broken.has(s.giant.id) && Math.hypot(s.x - p.x, s.z - p.z) < s.r + r && p.y < s.y1 + r); if (q) S.wound(q.giant, force, V(Math.sin(facing), 0, Math.cos(facing))); return !!q; };
   const roar = (depth = 1, level = 300) => { sound.play('roar', { depth, level }); sound.play('roar', { depth: 0.7, level: 200, at: 0.05 }); };
 
   const api = {
@@ -58,7 +60,8 @@ export function makeBeastForm(G, C) {
     step,
   };
   // the breath is broken off, and its light goes out with it
-  const hush = () => { if (breath?.ray) fx.end(breath.ray); breath = null; };
+  const endLine = () => { const l = breath?.line; if (!l) return; breath.line = null; l.end(); C.scars()?.impact(breath.end, 0.26 * H, glow, { deep: 0.4, quiet: true }); };
+  const hush = () => { endLine(); if (breath?.ray) fx.end(breath.ray); breath = null; };
   const paint = () => { const show = on || !!hero.form?.race && !hero.transforming; if (button.hidden === show) { button.hidden = !show; if (show) motion.pop(button, 1.6); } if (!show) return; const text = on ? 'Ninja' : 'Beast'; if (button.lastElementChild.textContent !== text) button.lastElementChild.textContent = text; button.style.setProperty('--cd', (1 - power).toFixed(3)); button.style.setProperty('--glow', (on ? glow : hero.form.glow)[0]); button.classList.toggle('full', !on && power >= 0.999); button.classList.toggle('low', on && power < 0.2); };
   const mouth = o => { beast.spot('head', beast.info.mouth || [0, 1.5, 1], o); return o; };
   const tread = L => { if (stage !== 'live') return; const p = L.foot.getWorldPosition(V()), run = beast.move.run; sound.play('thud'); bump(0.5 + 1.1 * run); cloud(p.x, floor(p.x, p.z), p.z, 2 + Math.round(2 * run), H * 0.045, H * 0.22); clear(p.x, p.z, 0.10 * H, true); };
@@ -66,20 +69,20 @@ export function makeBeastForm(G, C) {
   // the moment a move of the beast lands
   const lands = () => {
     const n = beast.move.name, w = facing;
-    if (/swipe/.test(n)) { const left = n === 'swipeL', p = front(0.62, 0.55); fx.claws(front(0.75, 0.58, a), w, 0.80 * H, left ? 1 : -1, glow); if (!hit(aimed ? V(aimed.x, aimed.y, aimed.z).lerp(p, 0.4) : p, 0.55 * H, 70)) bump(1.2); clear(p.x, p.z, 0.30 * H); }
-    if (n === 'bite') { const p = mouth(V()); fx.burst(p, 0.22 * H, glow, 0.3); fx.claws(p, w, 0.68 * H, 1, glow, 2); hit(aimed ? V(aimed.x, aimed.y, aimed.z).lerp(p, 0.4) : p, 0.60 * H, 110, { heavy: true }); vel.addScaledVector(dir.set(Math.sin(w), 0, Math.cos(w)), 0.5 * H); }
+    if (/swipe/.test(n)) { const left = n === 'swipeL', p = front(0.62, 0.55); fx.claws(front(0.75, 0.58, a), w, 0.80 * H, left ? 1 : -1, glow); if (!hit(aimed ? V(aimed.x, aimed.y, aimed.z).lerp(p, 0.4) : p, 0.55 * H, 70)) bump(1.2); batter(p, 0.32 * H, 0.2 * H); clear(p.x, p.z, 0.30 * H); }
+    if (n === 'bite') { const p = mouth(V()); fx.burst(p, 0.22 * H, glow, 0.3); fx.claws(p, w, 0.68 * H, 1, glow, 2); hit(aimed ? V(aimed.x, aimed.y, aimed.z).lerp(p, 0.4) : p, 0.60 * H, 110, { heavy: true }); batter(p, 0.32 * H, 0.35 * H); vel.addScaledVector(dir.set(Math.sin(w), 0, Math.cos(w)), 0.5 * H); }
     if (n === 'slam') quake(front(0.45, 0), 1);
     if (n === 'beam' && breath) { breath.shot = true; sound.play('beam'); sound.play('beam', { at: 0.75 }); roar(1, 200); const B = breath; B.ray = fx.beam(mouth, o => o.copy(B.end), 0.15 * H, glow, breath.K.till - breath.K.hits[0]); bump(4); motion.burst(glow[0], 0.8); }
   };
   const quake = (p, k) => {
     p.y = floor(p.x, p.z); const sea = world.heightAt(p.x, p.z) < -2; if (sea) p.y = 0.5; fx.wave(p, 1.5 * H * k, glow, 0.95); fx.chips(p, 0.9 * H, glow, { n: 30, rise: 0.8 }); sound.play('impact', { level: 220 }); sound.play('crash'); bump(7 * k); motion.burst(glow[0], 0.5); cloud(p.x, p.y, p.z, 14, H * 0.10, H * 0.9);
-    if (!sea) { craters.add(p, 0.15 * H, C.dust(p.x, p.z), 40); pieces.burst(p, ['#8a7a6a', C.dust(p.x, p.z), '#6d5a4e'], { n: 34, size: 1.5, speed: 48, up: 52, life: 2.6 }); } for (let i = 0; i < 6; i++) clear(p.x + Math.sin(i * 1.047) * 0.42 * H, p.z + Math.cos(i * 1.047) * 0.42 * H, 0.26 * H, i % 2 === 0); clear(p.x, p.z, 0.3 * H); hit(p.clone().setY(p.y + 0.35 * H), 1.0 * H, 150 * k, { heavy: true });
+    if (!sea) { craters.add(p, 0.15 * H, C.dust(p.x, p.z), 6); C.scars?.()?.impact(p, 0.33 * H * k, glow, { deep: 0.3, quiet: true }); pieces.burst(p, ['#8a7a6a', C.dust(p.x, p.z), '#6d5a4e'], { n: 34, size: 1.5, speed: 48, up: 52, life: 2.6 }); } for (let i = 0; i < 6; i++) clear(p.x + Math.sin(i * 1.047) * 0.42 * H, p.z + Math.cos(i * 1.047) * 0.42 * H, 0.26 * H, i % 2 === 0); clear(p.x, p.z, 0.3 * H); hit(p.clone().setY(p.y + 0.35 * H), 1.0 * H, 150 * k, { heavy: true });
   };
   const breathe = dt => {
-    const B = breath; B.t = beast.move.t; const on_ = beast.move.name === 'beam'; if (!on_ || B.t > B.K.till) { if (!on_) hush(); else if (B.t > B.K.len - 0.05) breath = null; return; }
+    const B = breath; B.t = beast.move.t; const on_ = beast.move.name === 'beam'; if (!on_ || B.t > B.K.till) { if (!on_) hush(); else { endLine(); if (B.t > B.K.len - 0.05) breath = null; } return; }
     const T = near(5 * H), from = mouth(a); dir.set(Math.sin(view.yaw) * Math.cos(view.pitch), Math.sin(view.pitch) - 0.13, Math.cos(view.yaw) * Math.cos(view.pitch)); if (T) dir.lerp(b.set(T.x, T.y, T.z).sub(from).normalize(), 0.9); dir.normalize(); if (!B.aim.lengthSq()) B.aim.copy(dir); B.aim.lerp(dir, 1 - Math.exp(-dt * 5)).normalize(); facing += wrap(Math.atan2(B.aim.x, B.aim.z) - facing) * (1 - Math.exp(-dt * 5));
-    if (!B.shot) return; let far = 9 * H; if (T) far = Math.min(far, b.set(T.x, T.y, T.z).sub(from).length()); let ground = false; for (let s = 0.4 * H; s < far; s += 0.12 * H) { b.copy(from).addScaledVector(B.aim, s); if (b.y < Math.max(0, world.heightAt(b.x, b.z))) { far = s; ground = true; break; } } B.end.copy(from).addScaledVector(B.aim, far); bump(2.2);
-    if ((B.tick -= dt) < 0) { B.tick = 0.11; hit(B.end.clone(), 0.30 * H, 26, { special: true }); if (ground) { cloud(B.end.x, B.end.y, B.end.z, 4, H * 0.07, H * 0.6); clear(B.end.x, B.end.z, 0.30 * H); pieces.burst(B.end, ['#8a7a6a', glow[0], '#5a4a40'], { n: 6, size: 1.1, speed: 40, up: 42, life: 1.6 }); if (!B.mark && world.heightAt(B.end.x, B.end.z) > 0) { B.mark = craters.add(B.end, 0.11 * H, C.dust(B.end.x, B.end.z), 40); } } for (const k of [0.3, 0.55, 0.8]) { b.copy(from).lerp(B.end, k); if (b.y - world.heightAt(b.x, b.z) < 0.22 * H) clear(b.x, b.z, 0.13 * H); } }
+    if (!B.shot) return; let far = 9 * H; if (T) far = Math.min(far, b.set(T.x, T.y, T.z).sub(from).length()); let ground = false, tower = null; const scars = C.scars?.(); for (let s = 0.4 * H; s < far; s += 0.12 * H) { b.copy(from).addScaledVector(B.aim, s); if (b.y < Math.max(0, world.heightAt(b.x, b.z))) { far = s; ground = true; break; } if (scars && (tower = world.near(b.x, b.z).find(q => q.giant && !scars.broken.has(q.giant.id) && b.y > q.y0 && b.y < q.y1 && Math.hypot(q.x - b.x, q.z - b.z) < q.r))) { far = s; break; } } B.end.copy(from).addScaledVector(B.aim, far); bump(2.2);
+    if ((B.tick -= dt) < 0) { B.tick = 0.11; hit(B.end.clone(), 0.30 * H, 26, { special: true }); if (tower) scars.wound(tower.giant, 0.12 * H, B.aim.clone().setY(0).normalize()); if (ground) { if (scars) { if (world.heightAt(B.end.x, B.end.z) < 0) scars.part(B.end.x, B.end.z, 0.16 * H); (B.line ||= scars.drag(0.17 * H, 0.10 * H, glow)).to(B.end.x, B.end.z); } cloud(B.end.x, B.end.y, B.end.z, 4, H * 0.07, H * 0.6); clear(B.end.x, B.end.z, 0.30 * H); pieces.burst(B.end, ['#8a7a6a', glow[0], '#5a4a40'], { n: 6, size: 1.1, speed: 40, up: 42, life: 1.6 });  } for (const k of [0.3, 0.55, 0.8]) { b.copy(from).lerp(B.end, k); if (b.y - world.heightAt(b.x, b.z) < 0.22 * H) clear(b.x, b.z, 0.13 * H); } }
   };
 
   // ---------- coming out: the ninja burns brighter, a shell swells round it, and the beast breaks through
