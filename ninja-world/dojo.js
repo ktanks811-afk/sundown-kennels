@@ -64,7 +64,7 @@ export function makeDojo(G) {
   G.tryForm = n => { card.classList.remove('on'); motion.wipe(() => { G.duel.versus({ name: 'Rival', trial: n, difficulty: 0, worth: [0, 0, 0], purse: [0, 0, 0], onLeave: () => { reset(); arrive(); show(G.level); G.pickForm(null, n); } }); place(); }); };
 
   // ---------- creator
-  G.maker = creator({ game: G.game, renderer, hero, sound, onBusy: G.busy, onWear: () => { const p = hero.object.position; fx.ring(p.clone().setY(0.05), G.glow[0], { size: 1.7, life: 0.4 }); fx.spray(p.clone().setY(1.1), G.glow, { n: 14, speed: 3.4, shape: 'dot' }); shake = calm ? 0 : 0.35; }, onOpen: () => { G.armory.hold('fists'); if (hero.form) hero.powerDown(); show(G.level); place(); focusT = 1; }, onClose: () => { G.armory.holdOwn(); home(); } });
+  G.maker = creator({ game: G.game, renderer, hero, sound, onBusy: G.busy, onLoad: n => G.loaded('clothes', n / 11141600), onWear: () => { const p = hero.object.position; fx.ring(p.clone().setY(0.05), G.glow[0], { size: 1.7, life: 0.4 }); fx.spray(p.clone().setY(1.1), G.glow, { n: 14, speed: 3.4, shape: 'dot' }); shake = calm ? 0 : 0.35; }, onOpen: () => { G.armory.hold('fists'); if (hero.form) hero.powerDown(); show(G.level); place(); focusT = 1; }, onClose: () => { G.armory.holdOwn(); home(); } });
   $('make').onclick = () => { $('make').disabled = true; G.maker.show().catch(e => { console.error(e); G.busy('The clothes did not load. Check your connection and try again.', 4); }).finally(() => { $('make').disabled = false; }); };
 
   // ---------- what happens on screen when a move lands or a form changes
