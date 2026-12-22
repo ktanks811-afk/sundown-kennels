@@ -90,6 +90,8 @@ export function makeDojo(G) {
   };
   const hook = () => { for (const n of [hero, G.rival]) if (n) { n.onHit = h => { if (n === ninja) showHit(h); }; n.onStage = (s, f) => { if (n === ninja) showStage(s, f); }; } };
 
+  // the canyon as sky.js sees it: its rock towers can be flown through, and stand again in the next fight
+  const canyon = { high: 7.5, top: 34, room: 34, reach: 62, near: 26, rocks: 3, tones: ['#b5502f', '#e0a070', '#c9683f'], floor: () => 0, mend: () => stage.mend(), inside(p) { for (const r of stage.rocks) { const q = r.o.position; if (r.o.visible && p.y < r.h - 0.4 && Math.hypot(p.x - q.x, p.z - q.z) < r.o.geometry.boundingSphere.radius * 0.5 + 0.8) return r; } return null; }, broke(r) { stage.broken(r); return true; } };
   const follow = new THREE.Vector3(), move = new THREE.Vector3(), f1 = new THREE.Vector3();
   const reset = () => { hero.show(true); G.rival?.show(false); hero.object.position.set(0, 0, 0); hero.object.rotation.set(0, 0, 0); hero.travel = true; hero.speed = 1; hero.rest = 'Idle'; hero.play('Idle'); follow.set(0, 0, 0); push = pushTo = shake = 0; hook(); };
   $('fight').onclick = () => { if (!G.power) return $('gift').click(); G.duel.offer({ title: 'Fight the rival', text: '', worth: WORTH.practice, purse: PURSE.practice, onStart: () => { card.classList.remove('on'); }, onLeave: () => { reset(); arrive(); show(G.level); } }); place(); };
@@ -98,14 +100,14 @@ export function makeDojo(G) {
     place, home, show, go, lean, jolt(k) { shake = calm ? 0 : k; }, alone, title: (t, s) => title(t, '', s), get ninja() { return ninja; }, controls, special,
     enter() { active = true; document.body.classList.add('dojo'); reset(); arrive(); show(G.level); },
     exit() { if (making()) G.maker.close(); active = false; card.classList.remove('on'); document.body.classList.remove('dojo'); camera.clearViewOffset(); for (const f of flashes) f.visible = false; },
-    rivalReady() { if (active) hook(); arrived($('fight'), ...document.querySelectorAll('#ftry')); },
+    rivalReady() { G.duel.fight.sky.home = canyon; if (active) hook(); arrived($('fight'), ...document.querySelectorAll('#ftry')); },
     step(dt) {
       clock += dt; if (cardT > 0 && (cardT -= dt) <= 0) card.classList.remove('on');
       const f = fighting(); if (f) { if (camera.fov === 30) place(); G.duel.update(dt, camera); } else { train(dt); ninja.update(dt); fx.update(dt); }
       const deep = ninja.transforming ? (ninja.powered && !ninja.current.startsWith('Burst') ? 0.9 : 1) : ninja.powered ? 0.72 : G.fusion.deep;
       this.flash(dt, camera);
       // the camera glides after the fighter; the canyon comes along, the loose rocks do not
-      const o = ninja.object.position; if (f) { follow.copy(hero.object.position).lerp(G.rival.object.position, 0.5); follow.y = 0; } else { move.copy(o).sub(follow); const far = move.length(); move.multiplyScalar(Math.max(1 - Math.exp(-dt * 7), far > 0.45 ? 1 - 0.45 / far : 0)); follow.add(move); camera.position.add(move); controls.target.add(move); }
+      const o = ninja.object.position; if (f) { follow.copy(hero.object.position).lerp(G.rival.object.position, 0.5); follow.y = 0; const K = G.duel.fight.sky; if (K.on) { follow.copy(hero.object.position); if (K.flight) follow.copy(camera.position); follow.y = Math.min(0, follow.y); } } else { move.copy(o).sub(follow); const far = move.length(); move.multiplyScalar(Math.max(1 - Math.exp(-dt * 7), far > 0.45 ? 1 - 0.45 / far : 0)); follow.add(move); camera.position.add(move); controls.target.add(move); }
       stage.dojo(dt, { at: follow, hero: o, deep, fighting: f, camera, glow: G.glow, life: calm ? 0 : making() ? 0.4 : 1, tall: canvas.height }); if (f) return;
       if (making() && focusAt !== G.maker.focus) { focusAt = G.maker.focus; focusT = 1.1; }
       if (making() && focusT > 0) {                              // glide to the part being dressed, and round to the back for capes and gear
