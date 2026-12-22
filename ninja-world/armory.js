@@ -8,18 +8,20 @@
 import * as THREE from 'three';
 import { Arms } from './ninja-arms.js';
 import { Tricks } from './ninja-tricks.js';
-import { WEAPONS, TOOLS, buildWeapon, buildTool, buildChain } from './ninja-weapons.js';
+import { WEAPONS, TOOLS, lifeOf, buildWeapon, buildTool, buildChain } from './ninja-weapons.js';
 import { STEPS, MATS, LEGEND } from './forge.js';
 import { ARTS, throwTool } from './ninja-armfx.js';
-export const PRICE = { fists: 0, katana: 0, chucks: 200, staff: 250, twin: 350, sickle: 450, naginata: 550, great: 800, club: 950, ki: 1500, kunai: 80, star: 120, smoke: 160, food: 220, wind: 260, bomb: 320 };
+export const PRICE = { fists: 0, katana: 0, chucks: 200, staff: 250, twin: 350, sickle: 450, naginata: 550, great: 800, club: 950, ki: 1500, shuriken: 700, living: 1200, kunai: 80, star: 120, smoke: 160, food: 220, wind: 260, bomb: 320 };
 // Coins for a win, listed Easy, Normal, Hard. A loss pays a tenth, and a rematch with a beaten rival half.
 export const PURSE = { practice: [40, 70, 110], rival: [150, 250, 400] };
+// The living sword: how much damage it has to deal for its next level, 1 to 20. Every fourth level is a new body.
+export const growth = xp => { let level = 1, left = Math.max(0, xp); while (level < 20 && left >= 260 + 55 * level) left -= 260 + 55 * level++; return { level, stage: Math.min(5, 1 + Math.floor((level - 1) / 4)), part: level < 20 ? left / (260 + 55 * level) : 1 }; };
 export const NO_TOOL = { id: 'none', name: 'Energy shot' };
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), find = id => WEAPONS.find(w => w.id === id) || TOOLS.find(t => t.id === id), spent = (owned, forged = {}) => [...owned].reduce((n, id) => n + PRICE[id], 0) + used(forged, 'coins'), used = (forged, k) => Object.values(forged).reduce((n, s) => n + STEPS.slice(0, s).reduce((m, c) => m + (c[k] || 0), 0), 0);
 
 export function makeArmory(G, kept, rivals) {
   const { hero, stage, fx, renderer } = G, arms = new Arms(hero, stage.scene); arms.hero = true; arms.tricks = new Tricks(hero, stage.scene, fx);
-  const known = L => (Array.isArray(L) ? L : []).filter(id => id in PRICE), owned = new Set(['fists', 'katana', ...known(kept.owned)]); let foe = null, holding = ''; const forged = {}, found = {}, learn = s => { for (const id in LEGEND) { const n = Math.round(+s?.forged?.[id]) || 0; if (n > 0 && owned.has(id)) forged[id] = Math.min(3, Math.max(forged[id] || 0, n)); } for (const k of MATS) found[k] = Math.max(found[k] || 0, used(forged, k), Math.round(+s?.mats?.[k]) || 0); }; learn(kept); arms.steps = id => forged[id] || 0;
+  const known = L => (Array.isArray(L) ? L : []).filter(id => id in PRICE), owned = new Set(['fists', 'katana', ...known(kept.owned)]); let foe = null, holding = ''; const forged = {}, found = {}, learn = s => { for (const id in LEGEND) { const n = Math.round(+s?.forged?.[id]) || 0; if (n > 0 && owned.has(id)) forged[id] = Math.min(3, Math.max(forged[id] || 0, n)); } for (const k of MATS) found[k] = Math.max(found[k] || 0, used(forged, k), Math.round(+s?.mats?.[k]) || 0); }; learn(kept); arms.steps = id => forged[id] || 0; let fed = Math.max(0, +kept.fed || 0), eaten = 0; const life = () => growth(fed); arms.stages = () => life().stage;
   let weapon = WEAPONS.find(w => w.id === kept.weapon && owned.has(w.id)) || WEAPONS[1], tool = TOOLS.find(t => t.id === kept.tool && owned.has(t.id)) || null;
   // whoever had beaten rivals before there were coins gets paid for them
   let earned = Number.isFinite(kept.earned) ? kept.earned : [...G.beaten].reduce((n, i) => n + (PURSE.rival[rivals[i]] || 0), 0); const settle = () => { earned = Math.max(Math.round(earned), spent(owned, forged)); }; settle();
@@ -40,7 +42,7 @@ export function makeArmory(G, kept, rivals) {
     if (id === 'none') { const g = x.createRadialGradient(0, 0, 4, 0, 0, 44); g.addColorStop(0, '#ffffff'); g.addColorStop(0.45, '#8ff4f8'); g.addColorStop(1, '#35e0e6'); x.beginPath(); x.arc(0, 0, 40, 0, 7); x.fillStyle = g; x.stroke(); x.fill(); return cv; }
     const r = (a, b, w, h, q, f) => { x.beginPath(); x.roundRect(a, b, w, h, q); x.fillStyle = f; x.stroke(); x.fill(); }; r(-26, 18, 52, 38, 6, '#1f2a63'); r(-26, 14, 52, 12, 4, '#f0b440'); r(-36, -32, 72, 52, 14, '#f0b283'); for (let i = 0; i < 4; i++) r(-37 + i * 19, -38, 18, 34, 8, '#f7c39a'); r(-30, -6, 44, 18, 9, '#f7c39a'); return cv;
   };
-  const picture = id => pics[id] ||= id === 'none' || id === 'fists' ? sketch(id) : TOOLS.some(t => t.id === id) ? shoot(buildTool(id), id === 'food' ? 0 : 0.5) : shoot(display(id), id === 'sickle' || id === 'chucks' ? 0.1 : 0.62, { naginata: 1.02, staff: 0.52 }[id]);
+  const picture = id => pics[id === 'living' ? `living${life().stage}` : id] ||= id === 'none' || id === 'fists' ? sketch(id) : TOOLS.some(t => t.id === id) ? shoot(buildTool(id), id === 'food' ? 0 : 0.5) : shoot(display(id, life().stage), id === 'sickle' || id === 'chucks' ? 0.1 : 0.62, id === 'shuriken' ? 0 : { naginata: 1.02, staff: 0.52 }[id]);
 
   // what was just picked up, for a moment at the edge of the picture
   let popT = 0, cycling = false; const recent = {}; const pop = loot => { const e = document.getElementById('loot'); for (const k of MATS) if (loot[k]) recent[k] = (recent[k] || 0) + loot[k]; e.replaceChildren(...MATS.filter(k => recent[k]).flatMap(k => [Object.assign(document.createElement('i'), { className: k }), `+${recent[k]}`])); e.classList.add('on'); clearTimeout(popT); popT = setTimeout(() => { e.classList.remove('on'); for (const k in recent) delete recent[k]; }, 1800); };
@@ -52,8 +54,11 @@ export function makeArmory(G, kept, rivals) {
     hold(id, quiet = true) { arms.equip(id, { quiet }); holding = id; }, holdOwn() { api.hold(weapon.id); },
     use(id) { const x = find(id); if (id !== 'none' && !owned.has(id)) return; if (WEAPONS.includes(x)) { if (x !== weapon && (!cycling || second === id)) second = weapon.id; weapon = x; api.hold(id); } else tool = x || null; G.save(); api.refresh(); },
     buy(id) { if (owned.has(id) || api.coins < PRICE[id]) return false; owned.add(id); api.use(id); return true; },
+    // the living sword eats the damage it deals. Returns 1 for a new level, 2 for a new body
+    get life() { return life(); }, feed(n) { const was = life(); fed += Math.max(0, n) || 0; const now = life(); if (now.level === was.level) { if ((eaten += n) > 400) { eaten = 0; G.save(); } return 0; } G.save(); if (now.stage === was.stage) return 1; if (arms.id === 'living') arms.equip('living', { quiet: true }); api.refresh(); return 2; },
+    infoOf: w => w.id === 'living' ? lifeOf(life().stage) : w,
     // ---------- materials, and forging a weapon one step further
-    step: id => forged[id] || 0, nameOf: w => forged[w.id] >= 3 ? LEGEND[w.id][0] : w.name, colorOf: w => forged[w.id] >= 3 ? LEGEND[w.id][1] : w.color,
+    step: id => forged[id] || 0, nameOf: w => forged[w.id] >= 3 ? LEGEND[w.id][0] : api.infoOf(w).name, colorOf: w => forged[w.id] >= 3 ? LEGEND[w.id][1] : w.color && api.infoOf(w).color,
     get mats() { return Object.fromEntries(MATS.map(k => [k, Math.max(0, found[k] - used(forged, k))])); },
     get forged() { return WEAPONS.map(w => forged[w.id] || 0).join(''); },
     gather(loot, show = true) { const L = MATS.filter(k => loot[k] > 0); for (const k of L) found[k] += Math.round(loot[k]); if (!L.length) return ''; G.save(); if (show) pop(loot); else api.refresh(); return `+${L.map(k => `${loot[k]} ${k}`).join(', +')}.`; },
@@ -66,11 +71,11 @@ export function makeArmory(G, kept, rivals) {
     // the sound of a swing with what is in hand
     whoosh(heavy = false) { const w = arms.info; G.sound.play(!api.armed ? heavy ? 'bigswing' : 'swing' : w.energy ? 'kiswing' : w.heavy || heavy ? 'bigswing' : w.edge ? 'slash' : 'swing'); }, drawn(w = arms.info) { G.sound.play(w.energy ? 'kiswing' : w.id === 'sickle' ? 'chain' : 'draw'); },
     rivalReady(rival) { api.foe = foe = new Arms(rival, stage.scene); foe.tricks = new Tricks(rival, stage.scene, fx); },
-    keep: () => ({ weapon: weapon.id, second: other()?.id || null, tool: tool?.id || null, owned: [...owned], earned, forged: { ...forged }, mats: { ...found } }),
+    keep: () => ({ weapon: weapon.id, second: other()?.id || null, tool: tool?.id || null, owned: [...owned], earned, forged: { ...forged }, mats: { ...found }, fed: Math.round(fed) }),
     // things from a save code or another phone are added to what is here
-    join(s) { for (const id of known(s.owned)) owned.add(id); if (Number.isFinite(s.earned)) earned = Math.max(earned, s.earned); learn(s); settle(); if (owned.has(s.weapon)) weapon = WEAPONS.find(w => w.id === s.weapon) || weapon; if ('tool' in s) tool = TOOLS.find(t => t.id === s.tool && owned.has(t.id)) || null; api.holdOwn(); api.refresh(); },
+    join(s) { for (const id of known(s.owned)) owned.add(id); if (Number.isFinite(s.earned)) earned = Math.max(earned, s.earned); if (Number.isFinite(s.fed)) fed = Math.max(fed, s.fed); learn(s); settle(); if (owned.has(s.weapon)) weapon = WEAPONS.find(w => w.id === s.weapon) || weapon; if ('tool' in s) tool = TOOLS.find(t => t.id === s.tool && owned.has(t.id)) || null; api.holdOwn(); api.refresh(); },
     // everything on the page that shows coins or what is carried
-    refresh() { document.querySelectorAll('.coins').forEach(e => { e.lastChild.textContent = api.coins; }); const m = api.mats; document.querySelectorAll('.mats').forEach(e => { for (const k of MATS) e.querySelector(`.${k}`).nextSibling.textContent = m[k]; }); for (const [b, id, name] of [['swap', weapon.id, weapon.name], ['swapt', tool?.id || 'none', (tool || NO_TOOL).name]]) { const e = document.getElementById(b); e.setAttribute('aria-label', `Change ${b === 'swap' ? 'weapon' : 'item'}: ${name}`); if (e.dataset.id !== id) { e.dataset.id = id; api.paint(e.firstElementChild, id); } } document.getElementById('swap').hidden = mine(WEAPONS).length < 2; document.getElementById('swapt').hidden = !mine(TOOLS).length; document.querySelector('#acts [data-k=shot]').textContent = !tool ? 'Shot' : tool.id === 'food' ? 'Eat' : 'Throw'; },
+    refresh() { document.querySelectorAll('.coins').forEach(e => { e.lastChild.textContent = api.coins; }); const m = api.mats; document.querySelectorAll('.mats').forEach(e => { for (const k of MATS) e.querySelector(`.${k}`).nextSibling.textContent = m[k]; }); for (const [b, id, name] of [['swap', weapon.id, api.nameOf(weapon)], ['swapt', tool?.id || 'none', (tool || NO_TOOL).name]]) { const e = document.getElementById(b); e.setAttribute('aria-label', `Change ${b === 'swap' ? 'weapon' : 'item'}: ${name}`); const face = id === 'living' ? id + life().stage : id; if (e.dataset.id !== face) { e.dataset.id = face; api.paint(e.firstElementChild, id); } } document.getElementById('swap').hidden = mine(WEAPONS).length < 2; document.getElementById('swapt').hidden = !mine(TOOLS).length; document.querySelector('#acts [data-k=shot]').textContent = !tool ? 'Shot' : tool.id === 'food' ? 'Eat' : 'Throw'; },
   };
 
   // ---------- weapon moves with no opponent: in the shop and in the open world they aim at a point, or at a training dummy
@@ -90,8 +95,8 @@ export function makeArmory(G, kept, rivals) {
 }
 
 // A weapon laid out to be looked at: both blades of a pair, and the chain of a chain weapon.
-export function display(id) {
-  const m = buildWeapon(id), g = new THREE.Group(); g.add(m.right); if (m.left) { m.left.position.z = 0.30; g.add(m.left); } if (!m.chain) return g;
+export function display(id, stage = 1) {
+  const m = buildWeapon(id, stage), g = new THREE.Group(); g.add(m.right); if (m.left) { m.left.position.z = 0.30; g.add(m.left); } if (!m.chain) return g;
   const C = buildChain(m.chain), M = new THREE.Object3D(), n = C.links, at = i => { const u = i / n; return m.chain.stick ? V(0, 0.17 + 0.05 * Math.sin(u * 3.1), u * 0.14) : V(0, -0.16 + 0.34 * u + 0.05 * Math.sin(u * 14), -0.10 - 0.16 * Math.sin(u * 3)); };
   for (let i = 0; i < n; i++) { const a = at(i), b = at(i + 1); M.position.copy(a).lerp(b, 0.5); M.quaternion.setFromUnitVectors(V(0, 1, 0), b.sub(a).normalize()); M.scale.setScalar(m.chain.stick ? 1 : 0.9); M.updateMatrix(); C.mesh.setMatrixAt(i, M.matrix); }
   C.mesh.instanceMatrix.needsUpdate = true; C.end.position.copy(at(n)); g.add(C.root); return g;

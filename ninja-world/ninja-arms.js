@@ -2,7 +2,7 @@
 //   const arms = new Arms(ninja, scene);   arms.equip('katana');   arms.equip('fists');
 // Each weapon replaces the moves of the same name (Idle, Run, Guard, Jab ... Kick, Special), so the fight rules and the rival's thinking work unchanged.
 import * as THREE from 'three';
-import { WEAPONS, buildWeapon, buildChain } from './ninja-weapons.js';
+import { WEAPONS, buildWeapon, buildChain, lifeOf } from './ninja-weapons.js';
 import { Shine, LEGEND } from './forge.js';
 import { Poser, REST } from './ninja-poses.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), D = Math.PI / 180, lerp = (a, b, t) => a + (b - a) * t, mix = (a, b, t) => a.map((x, i) => lerp(x, b[i], t));
@@ -19,12 +19,15 @@ const STANCE = {
   sickle: { ...LOW, hip: [0, -0.09, 0], yaw: -24, twist: -6, lean: 9, r: [-0.27, 1.20, 0.30], w: [0.15, 0.95, 0.10], e: [0.2, 0, 1], l: [0.27, 1.02, 0.30], c: [0.30, 0.62, 0.42], pin: 0 },
   chucks: { ...LOW, hip: [0, -0.07, 0], yaw: -28, twist: -8, lean: 5, r: [-0.24, 1.34, 0.26], w: [0.15, 0.85, -0.35], l: [0.18, 1.22, 0.36] },
   ki: { ...LOW, hip: [0, -0.06, 0], yaw: -38, twist: -10, lean: 4, r: [-0.30, 0.98, 0.22], w: [-0.05, -0.30, 0.95], e: [0, -1, -0.3], l: [0.20, 1.34, 0.36] },
+  living: { ...LOW, hip: [0, -0.10, 0], yaw: -40, twist: -12, lean: 9, r: [-0.36, 1.02, 0.08], w: [-0.30, -0.28, 0.90], e: [0.1, -1, -0.2], l: [0.14, 1.28, 0.42] },
+  shuriken: { ...LOW, hip: [0, -0.10, 0], yaw: -30, twist: -8, lean: 8, r: [-0.50, 1.06, 0.06], w: [0.10, 0.97, 0.20], e: [0.1, -0.2, 0.97], l: [0.16, 1.24, 0.40] },
 };
 // running and walking: the weapon trails behind or rests on a shoulder. Heights follow the chest
 const CARRY = {
   katana: { r: [-0.30, 0.92, -0.06], w: [-0.18, -0.12, -0.97], e: [0, -1, 0], l: [0.24, 0.98, 0.16] }, twin: { r: [-0.34, 0.95, -0.12], w: [-0.35, 0.1, -0.93], e: [0, -1, 0], l: [0.34, 0.95, -0.12], v: [0.35, 0.1, -0.93], f: [0, -1, 0] },
   great: { r: [-0.22, 1.18, 0.22], w: [-0.25, 0.55, -0.80], e: [0, 0.8, 0.5], l: [0.22, 0.95, 0.14] }, naginata: { r: [-0.32, 0.92, -0.04], w: [0.10, 0.30, -0.95], e: [0, 1, 0], l: [0.24, 0.98, 0.16] }, staff: { r: [-0.32, 0.92, -0.04], w: [0.10, 0.42, -0.90], l: [0.24, 0.98, 0.16] },
   club: { r: [-0.22, 1.20, 0.22], w: [-0.20, 0.55, -0.80], l: [0.22, 0.95, 0.14] }, sickle: { r: [-0.32, 0.98, -0.05], w: [-0.2, 0.55, -0.8], e: [0, -0.5, -1], l: [0.24, 1.0, 0.18] }, chucks: { r: [-0.27, 1.08, 0.16], w: [0, 0.9, -0.4], l: [0.24, 1.0, 0.18] }, ki: { r: [-0.34, 0.92, -0.10], w: [-0.22, -0.05, -0.97], e: [0, -1, 0], l: [0.24, 0.98, 0.16] },
+  living: { r: [-0.36, 0.94, -0.12], w: [-0.30, 0.05, -0.95], e: [0, -1, 0], l: [0.24, 0.98, 0.16] }, shuriken: { r: [-0.20, 1.22, -0.24], w: [0.75, 0.62, -0.10], e: [-0.62, 0.75, 0], l: [0.24, 0.98, 0.16] },
 };
 
 // ---------- the pieces moves are made of. Every maker returns { keys, end, hit, cancel, edge, root }
@@ -101,6 +104,16 @@ const MOVES = {
     Roundhouse: stab(S, { time: 0.14, step: 0.4 }), SpinKick: cut(S, { way: -75, time: 0.24, strike: 0.14, lift: 0.75, flip: 360, step: 0.4, rest: 0.45, r: 0.44 }), Kick: stab(S, { time: 0.22, step: 0.6 }),
     Art: chain(S, [cut(S, { way: -45, from: 150, time: 0.55, strike: 0.12, r: 0.44, lift: 0.2 }), cut(S, { way: 225, from: 130, time: 0.16, strike: 0.12, r: 0.44, rest: 0.7, dip: 0.12 })]),
   }),
+  living: S => ({                                                    // wild: it pulls its owner along
+    Jab: cut(S, { way: -50, time: 0.11, strike: 0.13, r: 0.46, lean: 16, step: 0.22 }), Cross: cut(S, { way: 150, time: 0.11, strike: 0.13, r: 0.46, low: 0.12, dip: 0.12, step: 0.22 }), Hook: cut(S, { way: 10, time: 0.12, strike: 0.14, r: 0.46, spin: 360, step: 0.24, low: 0.05 }), Uppercut: cut(S, { way: 80, time: 0.13, strike: 0.15, low: 0.18, from: 115, to: 100, r: 0.44, dip: 0.18, lift: 0.45, spin: 360 }),
+    Roundhouse: cut(S, { way: -78, time: 0.24, strike: 0.14, step: 0.36, lift: 0.95, flip: 360, r: 0.46, bend: 12 }), SpinKick: cut(S, { way: -12, time: 0.24, strike: 0.20, spin: 720, step: 0.34, rest: 0.46, r: 0.48, low: 0.10 }), Kick: stab(S, { time: 0.24, step: 0.7, reach: 0.60, dip: 0.16 }),
+    Art: (() => { const m = chain(S, [cut(S, { way: -45, from: 140, time: 0.44, strike: 0.12, r: 0.46, spin: 360, step: 0.1 }), cut(S, { way: 160, time: 0.10, strike: 0.12, r: 0.46, low: 0.1, step: 0.1 }), stab(S, { time: 0.42, strike: 0.10, rest: 0.80, step: 0.45, reach: 0.62, dip: 0.20, back: -0.1 })]); return { ...m, tricks: [[0.15, 'blur', { t: 0.9, gap: 0.05 }], [m.hits[1] + 0.12, 'grow', { k: 1.5, w: 1.6 }], [m.hit - 0.10, 'close', { d: 1.5 }], [m.hit - 0.03, 'slow', { t: 0.2 }], [m.hit + 0.4, 'grow', { k: 1 }]] }; })(),
+  }),
+  shuriken: S => ({
+    Jab: cut(S, { way: -30, time: 0.13, strike: 0.15, r: 0.50, from: 100, to: 90 }), Cross: cut(S, { way: 175, time: 0.13, strike: 0.15, r: 0.50, from: 100, to: 90 }), Hook: cut(S, { way: 5, time: 0.13, strike: 0.17, r: 0.52, spin: 360, step: 0.22, from: 95, to: 90 }), Uppercut: cut(S, { way: 82, time: 0.14, strike: 0.16, low: 0.10, from: 90, to: 85, r: 0.50, lift: 0.5, flip: -360 }),
+    Roundhouse: cut(S, { way: -85, time: 0.24, strike: 0.15, step: 0.34, lift: 1.0, flip: 720, r: 0.50 }), SpinKick: cut(S, { way: 0, time: 0.24, strike: 0.24, spin: 1080, step: 0.30, rest: 0.46, r: 0.54, low: 0.06 }), Kick: cut(S, { way: -88, from: 130, to: 70, time: 0.26, strike: 0.14, r: 0.50, step: 0.44, lift: 0.45, rest: 0.42, bend: 14 }),
+    Art: { ...cut(S, { way: 4, from: 130, to: 80, time: 0.42, strike: 0.18, spin: 720, step: 0.12, r: 0.54, rest: 0.34, lift: 0.35, dip: 0.14 }), tricks: [[0.1, 'blur', { t: 0.5, gap: 0.045 }], [0.2, 'grow', { k: 1.25, w: 1.1 }], [0.6, 'grow', { k: 1 }]] },
+  }),
 };
 // a move carried up into the air between two moments
 function raise(m, t0, t1, h) { const up = t => t <= t0 || t >= t1 ? 0 : h * Math.sin(Math.min(1, (t - t0) / (t1 - t0)) ** 0.8 * Math.PI) ** 0.7; for (const k of m.keys) { const y = up(k.t); if (!y) continue; k.hip = [k.hip[0], k.hip[1] + y, k.hip[2]]; if (k.r) k.r = [k.r[0], k.r[1] + y, k.r[2]]; if (k.l) k.l = [k.l[0], k.l[1] + y, k.l[2]]; for (const f of ['fl', 'fr']) { k[f] = [...k[f]]; k[f][3] += y * 0.95 + 0.1; k[f][4] += 30; } } return m; }
@@ -134,11 +147,12 @@ const GUARD = {
   katana: { r: [-0.24, 1.36, 0.36], w: [0.95, 0.10, 0.12], e: [0, 0.3, 1], two: 0, l: [0.20, 1.38, 0.40] }, twin: { r: [-0.13, 1.20, 0.42], w: [0.62, 0.75, 0.10], e: [0, 0, 1], l: [0.13, 1.20, 0.46], v: [-0.62, 0.75, 0.10], f: [0, 0, 1] },
   great: { r: [-0.18, 1.48, 0.38], w: [0.42, -0.90, 0.05], e: [1, 0.4, 0], two: 1, g: -0.14 }, naginata: { r: [-0.26, 1.10, 0.36], w: [0.75, 0.62, 0.05], two: 1, g: 0.5 }, staff: { r: [-0.27, 1.12, 0.36], w: [0.80, 0.58, 0.05], two: 1, g: 0.54 }, club: { r: [-0.20, 1.10, 0.38], w: [0.55, 0.82, 0.05], two: 1, g: -0.14 },
   sickle: { r: [-0.16, 1.30, 0.40], w: [0.45, 0.88, 0.05], e: [0.2, 0, 1], l: [0.20, 1.28, 0.38] }, chucks: { r: [-0.18, 1.34, 0.40], w: [0.95, 0.05, 0.1], l: [0.24, 1.36, 0.40] }, ki: { r: [-0.22, 1.12, 0.40], w: [0.60, 0.79, 0.05], e: [0, 0, 1], l: [0.18, 1.10, 0.36] },
+  living: { r: [-0.26, 1.10, 0.42], w: [0.52, 0.84, 0.05], e: [0, 0, 1], l: [0.20, 1.26, 0.40] }, shuriken: { r: [-0.06, 1.18, 0.50], w: [0, 1, 0.05], e: [-1, 0, 0], l: [0.12, 1.18, 0.44] },
 };
 
 const cache = {};                                                                                  // every fighter has the same bones, so moves are only made once
 function library(id, ninja) {
-  if (cache[id]) return cache[id]; const P = new Poser(ninja), S = { ...REST, ...STANCE[id] }; STANCE[id] = S; P.dual = id === 'twin'; P.chain = id === 'sickle'; P.long = { great: 1.4, club: 1.03, katana: 0.98, naginata: 1.42, staff: 0.86, ki: 1.02 }[id] || 0; const out = {}, put = (name, clip, info) => { out[name] = { clip, info }; };
+  if (cache[id]) return cache[id]; const P = new Poser(ninja), S = { ...REST, ...STANCE[id] }; STANCE[id] = S; P.dual = id === 'twin'; P.chain = id === 'sickle'; P.long = { great: 1.4, club: 1.03, katana: 0.98, naginata: 1.42, staff: 0.86, ki: 1.02, living: 1.15, shuriken: 0.74 }[id] || 0; const out = {}, put = (name, clip, info) => { out[name] = { clip, info }; };
   const live = [0, 0.5, 1].map(u => ({ ...S, t: u * 2.4, hold: true, hip: [0, S.hip[1] - (u === 0.5 ? 0.022 : 0), S.hip[2]], lean: S.lean + (u === 0.5 ? 1.5 : 0), r: [S.r[0], S.r[1] - (u === 0.5 ? 0.028 : 0), S.r[2]], l: [S.l[0], S.l[1] - (u === 0.5 ? 0.028 : 0), S.l[2]] })); put('Idle', P.clip('Idle', live, 2.4, 30), { loop: true });
   for (const n of ['WalkF', 'WalkB', 'StrafeL', 'StrafeR']) put(n, P.carry(n, S, 0.008), { loop: true }); put('Run', P.carry('Run', { ...S, two: 0, ...CARRY[id], ...DRAG }, 0.02, 20), { loop: true }); agile(P, put, { ...S, two: 0 }, { ...CARRY[id], ...DRAG });
   const G = { ...S, ...GUARD[id], yaw: S.yaw * 0.8, hip: [0, S.hip[1] - 0.03, -0.02], lean: 8, hold: true }; put('Guard', P.clip('Guard', [{ ...G, t: 0 }, { ...G, t: 0.6, hip: [0, G.hip[1] - 0.008, -0.02] }, { ...G, t: 1.2 }], 1.2, 30), { ...ninja.moves.Guard }); const B = { ...G, hold: false, hip: [0, G.hip[1] - 0.02, -0.10], lean: -4, r: [G.r[0], G.r[1] + 0.02, G.r[2] - 0.10], l: [G.l[0], G.l[1] + 0.02, G.l[2] - 0.10] }, gh = ninja.moves.GuardHit; put('GuardHit', P.clip('GuardHit', [{ ...G, t: 0 }, { ...B, t: 0.06 }, { ...B, t: 0.14 }, { ...G, t: 0.42 }], 0.42), { ...gh });
@@ -177,12 +191,14 @@ export class Arms {
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).sub(K0); const u = v.dot(d); if (u > -0.05 && u < 0.235 && v.addScaledVector(d, -u).length() < 0.062) { out[i] = 1; n++; } } if (n < 30) return null; const I = m.geometry.index.array, less = []; for (let i = 0; i < I.length; i += 3) if (!(out[I[i]] && out[I[i + 1]] && out[I[i + 2]])) less.push(I[i], I[i + 1], I[i + 2]); return { g: m.geometry, full: m.geometry.index, less: new THREE.BufferAttribute(I.constructor.from(less), 1) };
   }
   equip(id, { quiet = false } = {}) {
-    if (id === this.id) return void this.restep(); const n = this.n, W = WEAPONS.find(w => w.id === id); if (this.model) { for (const k of ['right', 'left']) this.model[k]?.removeFromParent(); this.chain?.root.removeFromParent(); } this.chain = null; this.id = id; this.info = W; this.restep(); this.model = id === 'fists' ? null : (this.kept ||= {})[id] ||= buildWeapon(id); this.C.scale.x = 0;
+    if (id === this.id) { this.restep(); if (id !== 'living' || this.shape === this.stage) return; } const n = this.n, W = WEAPONS.find(w => w.id === id); if (this.model) { for (const k of ['right', 'left']) this.model[k]?.removeFromParent(); this.chain?.root.removeFromParent(); } this.chain = null; this.id = id; this.info = W; this.restep(); this.away = false; const born = id === 'living' ? this.stage : 1; this.shape = born; if (id === 'living') this.info = lifeOf(born); this.model = id === 'fists' ? null : (this.kept ||= {})[id + (born > 1 ? born : '')] ||= buildWeapon(id, born); this.C.scale.x = 0;
     if (this.model) { this.R.add(this.model.right); if (this.model.left) this.L.add(this.model.left); const c = this.model.chain; if (c) { this.chain = (this.chains ||= {})[id] ||= buildChain(c); this.scene.add(this.chain.root); this.chain.p = null; } } if (this.hidden && this.hero) this.hidden.g.setIndex(id === 'katana' ? this.hidden.less : this.hidden.full);
     n.arm(id === 'fists' ? bare(n) : library(id, n)); this.pop = 0; this.sheen = 0; this.show(this.shown !== false); if (!quiet && id !== 'fists') n.play('Flourish');
   }
   // how far each weapon was forged, by id: steps(id) gives 0 to 3
   restep() { this.step = this.id === 'fists' ? 0 : Math.min(3, this.steps?.(this.id) || 0); }
+  // how far the living sword has grown: stages() gives 1 to 5
+  get stage() { return Math.min(5, Math.max(1, Math.round(this.stages?.() || 1))); }
   get color() { return this.step >= 3 ? LEGEND[this.id][1] : this.info.color; }
   get name() { return this.step >= 3 ? LEGEND[this.id][0] : this.info.name; }
   // makes the weapon bigger (w) and longer (h) for a while
@@ -195,9 +211,9 @@ export class Arms {
   tint(c) { this.glow.set(c || '#000'); }
   update(dt, m, t) { this.move(dt, m, t); this.tricks?.update(dt, m, t); }
   move(dt, m, t) {
-    this.size.lerp(this.want || V(1, 1, 1), 1 - Math.exp(-dt * 16)); this.time += dt; this.sheen += dt; if (m.special) this.pop = Math.max(0, this.pop - dt * 9); else this.pop = Math.min(1, this.pop + dt * 5); if (this.chain) this.chain.root.visible = this.shown && this.pop > 0.05; const M = this.model, c = M ? this.n.form ? this.n.form.glow[0] : this.color : '#fff', e = m.edge?.find(e => t >= e[0] && t <= e[1]); if (!M) { for (const s of Object.values(this.sweeps)) s.update(dt, false); return; }
+    this.size.lerp(this.want || V(1, 1, 1), 1 - Math.exp(-dt * 16)); this.time += dt; this.sheen += dt; if (m.special || this.away) this.pop = Math.max(0, this.pop - dt * 9); else this.pop = Math.min(1, this.pop + dt * 5); if (this.chain) this.chain.root.visible = this.shown && this.pop > 0.05; const M = this.model, c = M ? this.n.form ? this.n.form.glow[0] : this.color : '#fff', e = m.edge?.find(e => t >= e[0] && t <= e[1]); if (!M) { for (const s of Object.values(this.sweeps)) s.update(dt, false); return; }
     const hot = this.n.form || this.charged ? 0.55 + 0.25 * Math.sin(this.time * 14) : [0, 0.10, 0.20 + 0.06 * Math.sin(this.time * 5), 0.24 + 0.08 * Math.sin(this.time * 6)][this.step || 0], k = 1 + Math.sin(this.pop * Math.PI) * 0.25; for (const o of [M.right, M.left]) if (o) { o.userData.heat.value.set(c).multiplyScalar(hot); o.userData.gleam.value = (this.sheen % 3.4) * 1.8 - 0.2; o.scale.copy(this.size).multiplyScalar(Math.max(0.01, this.pop) * k); }
-    (this.shine ||= new Shine()).step(dt, this.id, M, this.step || 0, c); if (M.flame) { const col = new THREE.Color(c); M.flame.forEach((f, i) => { if (i < 2) f.material.color.copy(col); f.scale.set(1 + 0.12 * Math.sin(this.time * 41 + i * 2), 1 + 0.025 * Math.sin(this.time * 33 + i), 1 + 0.14 * Math.sin(this.time * 37 + i)); }); }
+    M.live?.(this.time, m.edge && t < (m.hit || 0) + 0.2 ? 1 : 0); (this.shine ||= new Shine()).step(dt, this.id, M, this.step || 0, c); if (M.flame) { const col = new THREE.Color(c); M.flame.forEach((f, i) => { if (i < 2) f.material.color.copy(col); f.scale.set(1 + 0.12 * Math.sin(this.time * 41 + i * 2), 1 + 0.025 * Math.sin(this.time * 33 + i), 1 + 0.14 * Math.sin(this.time * 37 + i)); }); }
     const a = V(), b = V(); for (const [s, o] of [['r', this.R], ['l', this.L]]) { const S = this.sweeps[s], on = !!e && dt > 0 && (e[2] === s || e[2] === 'both' || (this.id === 'twin' && m === this.n.moves.SpinKick)); S.mesh.material.uniforms.color.value.set(c); if (on) { a.copy(M.from).lerp(M.to, 0.12).multiply(this.size); o.localToWorld(a); if (this.id === 'chucks' && this.chain?.tip) b.copy(this.chain.tip); else o.localToWorld(b.copy(M.to).multiply(this.size)); } if (e?.[2] === 'c' && s === 'l' && this.chain?.tip) { b.copy(this.chain.tip); a.copy(this.chain.before || b).lerp(b, 0.82); S.update(dt, true, a, b); } else S.update(dt, on, a, b); }
     if (this.chain) this.swing(dt);
   }
