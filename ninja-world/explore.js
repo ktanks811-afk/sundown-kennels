@@ -15,6 +15,7 @@ import { PURSE } from './armory.js';
 import { makeCamps } from './camps.js';
 import { makeEvents, ICON } from './events.js';
 import { makeSky, DUSK } from './weather.js';
+import { makeBeastForm } from './beast-form.js';
 import { Pieces, Craters, lookOf } from './wreck.js';
 const $ = id => document.getElementById(id), KEY = 'ninja-world-v1', clamp = THREE.MathUtils.clamp, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
@@ -46,7 +47,7 @@ export async function makeExplore(G, saved) {
   for (const n of ['up', 'down', 'boost']) { const b = $(n), on = v => e => { e.preventDefault(); if (v && n === 'up' && !hold.up) tapUp = true; hold[n] = v; b.classList.toggle('on', v); }; b.addEventListener('pointerdown', e => { try { b.setPointerCapture(e.pointerId); } catch {} on(true)(e); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, on(false)); }
   const letGo = () => { dropStick(); drag.clear(); pinch = 0; tapUp = false; Object.assign(joy, { x: 0, y: 0, lx: 0, ly: 0, up: false, down: false, boost: false }); for (const k in keys) keys[k] = false; for (const k in hold) { hold[k] = false; $(k).classList.remove('on'); } };
   for (const n of ['strike', 'cast', 'form']) { const b = $(n); b.addEventListener('pointerdown', e => { e.preventDefault(); ACT[n](); }); b.addEventListener('click', e => { if (e.detail === 0) ACT[n](); }); }
-  addEventListener('keydown', e => { if (!active || duel() || e.repeat || e.metaKey || e.ctrlKey && e.code !== 'ControlLeft' || document.querySelector('dialog[open]')) return; if (e.code === 'KeyM') { $('atlas').classList.contains('on') ? shutMap() : atlas(); return; } if (e.code === 'Escape') shutMap(); if (busyScreen()) return; if (e.code === 'Space') { e.preventDefault(); tapUp = true; } const a = { KeyJ: 'strike', KeyU: 'cast', KeyP: 'form', KeyQ: 'swap' }[e.code]; if (a) ACT[a](); keys[e.code] = true; }); addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', letGo);
+  addEventListener('keydown', e => { if (!active || duel() || e.repeat || e.metaKey || e.ctrlKey && e.code !== 'ControlLeft' || document.querySelector('dialog[open]')) return; if (e.code === 'KeyM') { $('atlas').classList.contains('on') ? shutMap() : atlas(); return; } if (e.code === 'Escape') shutMap(); if (busyScreen()) return; if (e.code === 'Space') { e.preventDefault(); tapUp = true; } const a = { KeyJ: 'strike', KeyU: 'cast', KeyP: 'form', KeyQ: 'swap', KeyB: 'beast' }[e.code]; if (a) ACT[a](); keys[e.code] = true; }); addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', letGo);
   pad.classList.toggle('off', !touch);
 
   // ---------- speed lines, rings and dust
@@ -131,7 +132,7 @@ export async function makeExplore(G, saved) {
   // ---------- rivals: the closest one stands on the ring; step onto it and the challenge opens
   let closest = null, worn = null, declined = null, turn = Math.PI, dueling = null;
   // both fighters stand on the ring, against a rival here or another player
-  const mount = r => { dueling = r; A.solo.end(); slide.set(0, 0, 0); casting = 0; acting = leaping = false; boosting = false; aura.visible = lines.visible = false; if (r.beam) r.beam.visible = false; hero.object.rotation.set(0, 0, 0); base.set(r.x, r.y, r.z); world.uniforms.shade.value.w = 0; };
+  const mount = r => { beast.end(true); dueling = r; A.solo.end(); slide.set(0, 0, 0); casting = 0; acting = leaping = false; boosting = false; aura.visible = lines.visible = false; if (r.beam) r.beam.visible = false; hero.object.rotation.set(0, 0, 0); base.set(r.x, r.y, r.z); world.uniforms.shade.value.w = 0; };
   const dismount = r => { dueling = null; declined = r; const h = hero.object.position; if (Math.hypot(h.x, h.z) < 3) { h.set(0, 0, -4); hero.object.rotation.y = 0; } pos.copy(hero.object.position).add(base); pos.y = r.y; seat.copy(hero.object.position); seat.y = 0; facing = yaw = hero.object.rotation.y; pitch = -0.08; vel.set(0, 0, 0); lean = roll = speed = 0; flying = false; hook(); hero.aura.dim = 0.7; hero.rest = 'Idle'; save(); };
   const challenge = r => {
     if (r.event) { letGo(); vel.set(0, 0, 0); sound.play('gong'); G.duel.offer({ ...events.offer(r), look: lookOf(world.biomeAt(r.x, r.z)), onStart: () => mount(r), onDecline() { declined = r; }, onLeave() { dismount(r); camps.hide(); worn = null; } }); return; }
@@ -179,6 +180,25 @@ export async function makeExplore(G, saved) {
     $('up').textContent = flying ? 'Up' : 'Jump'; $('form').textContent = G.kin.label(hero.form);
   };
 
+  // ---------- the giant beast of the race: while it is out it does the moving, the hitting and the camera
+  const beast = makeBeastForm(G, {
+    world, scene, camera, pos, vel, puff, pieces, craters, banner, usable: () => usable() && !dueling, casting: () => casting, dust: (x, z) => DUST[world.biomeAt(x, z)], titans: () => G.explore?.titans, knock: (t, n) => events.knock(t, n),
+    star: (p, r) => events.target({ x: p.x, z: p.z, y: Math.max(0, world.heightAt(p.x, p.z)) }, r * 0.6),
+    view: { get yaw() { return yaw; }, set yaw(v) { yaw = v; }, get pitch() { return pitch; }, set pitch(v) { pitch = v; }, get zoom() { return clamp(zoom, 0.6, 1.8); }, get idle() { return sinceLook; }, get facing() { return facing; } },
+    // the thumbs, keys and controller as [sideways, ahead, up, down, boost, Up was just pressed]; the camera also turns with the walking direction
+    input() { return thumbs; },
+    begin() { A.solo.end(); letGo(); acting = leaping = boosting = false; casting = speed = lean = roll = 0; slide.set(0, 0, 0); aura.visible = lines.visible = false; G.rival?.show(false); camps.hide(); worn = null; for (const r of rings) r.beam.visible = false; },
+    end(way) { letGo(); hero.show(true); hero.rest = 'Idle'; hero.speed = 1; hero.play('Idle'); acting = leaping = false; if (way === undefined) return; facing = way; flying = true; vel.set(0, 10, 0); dist = 30; look2 = 0; },
+  });
+  let thumbs = [0, 0, false, false, false, false]; const ridden = dt => {
+    const free = usable(), on = (a, b) => free && !!(a || b), x = clamp(stick.x + joy.x + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), -1, 1), y = clamp(-stick.y - joy.y + (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), -1, 1);
+    if (free && (joy.lx || joy.ly)) { yaw -= joy.lx * Math.abs(joy.lx) * dt * 2.8; pitch = clamp(pitch - joy.ly * Math.abs(joy.ly) * dt * 1.8, -1.25, 0.95); sinceLook = 0; } sinceLook += dt; if (free && sinceLook > 0.9 && x) yaw -= x * Math.abs(x) * dt * 0.9;
+    thumbs = [free ? x : 0, free ? y : 0, on(hold.up || joy.up, keys.Space), on(hold.down || joy.down, keys.KeyC || keys.ControlLeft), on(hold.boost || joy.boost, keys.ShiftLeft || keys.ShiftRight), free && tapUp]; tapUp = false;
+    beast.step(dt); if (!beast.on) return; facing = beast.facing; flying = beast.air; speed = 0; base.copy(pos).sub(seat); hero.object.position.copy(seat); hero.object.rotation.set(0, facing, 0); hero.update(dt); fx.update(dt);
+  };
+  for (const n of ['strike', 'cast']) { const own = ACT[n]; ACT[n] = () => beast.on ? usable() && beast[n]() : own(); }
+  { const { form, swap } = ACT; ACT.form = () => { if (!beast.on) form(); }; ACT.swap = () => { if (!beast.on) swap(); }; ACT.beast = () => beast.toggle(); }
+
   // ---------- small round map and the big one
   const mini = new Image(); mini.src = 'mini.jpg'; const mc = $('mini').firstElementChild, mx = mc.getContext('2d'); let mt = 0; const tag = r => G.beaten.has(r.i) ? '#ffd23f' : '#c04dff';
   // the dojo, the shop and the place the GPS leads to stay on the rim when they are further away than the small map shows
@@ -206,7 +226,7 @@ export async function makeExplore(G, saved) {
   const shutMap = () => $('atlas').classList.remove('on'); $('mini').onclick = atlas; $('shut').onclick = shutMap; $('more').onclick = () => resize(scale * 1.4, ...mid()); $('less').onclick = () => resize(scale / 1.4, ...mid());
   // where to appear, and what to look at, for each place
   const VIEW = { emberleaf: [560, 165, 0.45], arena: [330, 110, 0.5], nova: [760, 230, 2.9], harbor: [620, 90, -1.75], blade: [760, 260, 0.6], skyshrine: [420, 720, 0.5], falls: [420, 120, 0.12], monastery: [300, 95, 0.12], volcano: [1150, 620, 2.9], crystal: [330, 90, 0.4], jade: [760, 230, 0.6], blossom: [250, 60, 1.0], crater: [480, 190, 0.4], rustfang: [340, 85, 0.35], oasis: [300, 80, 0.6], ribs: [380, 110, 0.7], sleeper: [330, 90, 0.18], watch: [230, 60, 0.5] };
-  const settle = () => { vel.set(0, 0, 0); flying = true; world.resetMood(); queue = []; cardT = 0; card.classList.remove('on'); look2 = 0; };
+  const settle = () => { beast.end(true); vel.set(0, 0, 0); flying = true; world.resetMood(); queue = []; cardT = 0; card.classList.remove('on'); look2 = 0; };
   const visit = p => {
     if (p.hall || p.shop) { pos.copy(p.start); left = false; yaw = facing = Math.PI; pitch = -0.1; flying = false; vel.set(0, 0, 0); settle(); return; }
     if (p.level || p.camp || p.event) { let a = 0, best = 1e9; for (let i = 0; i < 12; i++) { const w = i / 12 * 6.2832 + (p.camp ? Math.PI : 0), far = p.event ? 46 : 34, h = world.floorAt(p.x + Math.sin(w) * far, p.z + Math.cos(w) * far); if (Math.abs(h - p.y) < best) { best = Math.abs(h - p.y); a = w; } } { const far = p.event ? 46 : 34; pos.set(p.x + Math.sin(a) * far, 0, p.z + Math.cos(a) * far); } pos.y = Math.max(p.y, world.floorAt(pos.x, pos.z)) + 5; yaw = facing = a + Math.PI; pitch = -0.12; declined = null; settle(); return; }
@@ -224,10 +244,10 @@ export async function makeExplore(G, saved) {
   let saveT = 5;
   const size = () => { camera.aspect = view.w / view.h; camera.updateProjectionMatrix(); }; size(); count();
   return {
-    calm: () => usable() && !flying && !dueling && speed < 1 && casting <= 0,
-    world, places, rings, camps, raid, sparks, sky, versus, join, banner, hall, shop, market, gps, trade, scene, camera, pos, vel, stick, hold, pad: joy, atlas, visit, state, save, size, ACT, events, challenge, halt(p) { letGo(); vel.set(0, 0, 0); speed = 0; if (p) { facing = yaw = Math.atan2(p.x - pos.x, p.z - pos.z); pitch = -0.02; } }, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
+    calm: () => !beast.on && usable() && !flying && !dueling && speed < 1 && casting <= 0,
+    beast, world, places, rings, camps, raid, sparks, sky, versus, join, banner, hall, shop, market, gps, trade, scene, camera, pos, vel, stick, hold, pad: joy, atlas, visit, state, save, size, ACT, events, challenge, halt(p) { letGo(); vel.set(0, 0, 0); speed = 0; if (p) { facing = yaw = Math.atan2(p.x - pos.x, p.z - pos.z); pitch = -0.02; } }, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
     enter() { active = true; document.body.classList.add('world'); hero.show(true); hero.aura.dim = 0.7; if (hero.form) hero.powerDown(); acting = leaping = false; casting = 0; seat.set(0, 0, 0); hero.rest = 'Idle'; hero.play('Idle'); hook(); count(); A.refresh(); worn = null; left = away() < 5; world.resetMood(); },
-    exit() { sky.quiet(); camps.hide(); market.close(); A.solo.end(); if (A.foe?.chain) A.foe.chain.root.position.set(0, 0, 0); G.online?.quit(); if (dueling) G.duel.leave(); events.leave(); save(); letGo(); shutMap(); active = false; fx.clear(); document.body.classList.remove('world'); hero.aura.dim = 1; if (hero.form) hero.powerDown(); },
+    exit() { beast.end(true); sky.quiet(); camps.hide(); market.close(); A.solo.end(); if (A.foe?.chain) A.foe.chain.root.position.set(0, 0, 0); G.online?.quit(); if (dueling) G.duel.leave(); events.leave(); save(); letGo(); shutMap(); active = false; fx.clear(); document.body.classList.remove('world'); hero.aura.dim = 1; if (hero.form) hero.powerDown(); },
     refresh() { count(); paintBeams(); },
     // add discoveries brought over from the old map page; nothing already found here is lost
     adopt(s) { if (!s || !Array.isArray(s.found) || !Array.isArray(s.scrolls)) throw new Error('Not map progress'); for (const f of s.found) if (P.some(p => p.id === f)) found.add(f); for (const i of s.scrolls) if (places.scrolls[i]) got.add(i); goBack(s); hideGot(); count(); save(); },
@@ -235,9 +255,11 @@ export async function makeExplore(G, saved) {
       clock += dt;
       if (dueling) { G.duel.update(dt, camera); if (dueling) { camera.position.add(base); ground(); pos.copy(hero.object.position).add(base); speed = 0; effects(dt); } }
       else if (market.on) { market.step(dt, camera); if (market.on) { camera.position.add(base); effects(dt); } }
+      else if (beast.on) { ridden(dt); effects(dt); gps.step(dt, { pos, yaw, flying, speed }); drawMini(dt); }
       else { if (busyScreen()) { vel.set(0, 0, 0); speed = 0; } else move(dt); body(dt); chase(dt); effects(dt); meet(dt); if (!document.querySelector('dialog[open]')) { browse(); gps.step(dt, { pos, yaw, flying, speed }); drawMini(dt); } }
       G.online?.step(dt, base, camera, !!dueling || busyScreen());
       G.dojo.flash(dt, camera); notice(dt); collect(dt); events.step(dt, camera, !!dueling || busyScreen()); hall.update(dt); shop.update(dt, camera.position); sky.step(dt, camera, market.on || hall.inside(pos) || shop.inside(pos)); if (market.on) Object.assign(world.light, { sun: Math.max(0.85, world.light.sun), amb: Math.max(0.95, world.light.amb) }); world.update(dt, camera); places.update(dt, camera); stage.outdoors(world, dueling || market.on ? hero.object.position : seat, !!dueling);
+      if (!beast.on) beast.idle(dt);
       if ((saveT -= dt) < 0 && !dueling) { saveT = 5; save(); }
     },
     // the land first, then the fighters over it with the same depth, seen from the same spot measured from the stage's origin

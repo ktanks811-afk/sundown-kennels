@@ -13,6 +13,7 @@ import { bodyLook, rivalKin } from './lineage.js';
 import { RACES, raceOf, formName } from './races.js';
 import { formOf } from './ninja-forms.js';
 import { nextForm } from './race-fight.js';
+import { makeWild } from './beast-duel.js';
 import { WEAPONS, TOOLS } from './ninja-weapons.js';
 import { TECHS } from './techs.js';
 import { shot as techView, techReady, warm } from './ninja-techs.js';
@@ -53,6 +54,7 @@ export function makeDuel(G) {
   const evolve = () => { const at = new THREE.Vector3(), c = A0.arms.color; say(A0.arms.name, 1.6); motion.burst(c); fight.slowmo(0.7); sound.play('roar', { depth: 1, level: 240 }); sound.play('fuse'); [0, 0.12, 0.26].forEach((t, i) => fx.later(t, () => { if (!on) return; hero.bone('RightHand', at); fx.boom(at.clone(), [c, '#fff0d2'], 0.8 + 0.5 * i); fx.ring(at.clone(), c, { size: 1.6 + i, life: 0.5, flat: false, dir: at.clone().add(line) }); })); shake = calm ? 0 : 1.6; grown = grown.filter(n => n !== 'living').concat('living'); fight.hero.second = A0.second?.id || null; };
   const wreck = makeWreck({ scene: stage.scene, fx, sound });
   const fight = new Fight({ hero, rival, fx, sound, wreck, onEvent, onShake: k => { shake = calm ? 0 : Math.max(shake, k); } }); if (calm) fight.slowmo = () => {};
+  const wild = fight.wild = makeWild(G, fight, say);
   const still = { busy: false, ready() {} }, camAt = new THREE.Vector3(), look = new THREE.Vector3(), f1 = new THREE.Vector3(), f2 = new THREE.Vector3(), f3 = new THREE.Vector3(), f4 = new THREE.Vector3(), f5 = new THREE.Vector3(), line = new THREE.Vector3(0, 0, 1), put = (el, k) => { el.style.transform = `scaleX(${Math.max(0, k).toFixed(3)})`; };
   const enter = () => {
     sound.unlock(); document.body.classList.remove('won'); if (!on) foe.onStart?.(); on = true; punch = hits = 0; orbit = null; rival.repaint(foe.palette || { ...RIVAL.palette }); rival.show(true); hero.aura.dim = 0.45; document.body.classList.add('fighting');
@@ -115,10 +117,12 @@ export function makeDuel(G) {
       if (!calm && !fight.scene) techView(fight, camAt, look, dt);
       if (clock > +$('grow').dataset.t) $('grow').classList.remove('on');
       camera.position.copy(camAt); camera.lookAt(look);
+      wild.view(camera, camAt, look, line, dt);
       shake *= Math.exp(-dt * 7); camera.position.x += shake * 0.030 * Math.sin(clock * 61); camera.position.y += shake * 0.030 * Math.sin(clock * 73 + 1);
       if (!calm) camera.rotateZ(shake * 0.012 * Math.sin(clock * 47)); punch *= Math.exp(-dt * 8); const fov = (tall ? 54 : 40) * (1 - (calm ? 0 : 0.09 * punch)); if (camera.fov !== fov || camera.zoom !== 1) { camera.fov = fov; camera.zoom = 1; camera.updateProjectionMatrix(); }
       [fight.hero, fight.rival].forEach((f, i) => { const h = H[i], full = f.full || 1000, n = i ? fight.gang ? `${f.name}, ${fight.gang.left} left` : foe.name || 'Rival' : G.maker.name, t = f.form ? `${n}, ${f.form.name}` : n; if (h.name.textContent !== t) h.name.textContent = t; put(h.hp, f.hp / full); put(h.lag, f.shown / full); put(h.en, f.energy); h.hp.parentNode.classList.toggle('low', f.hp < full * 0.3); h.en.parentNode.classList.toggle('ready', f.energy >= f.cost('special')); });
-      const me = fight.hero, pw = !me.form ? 'Power up' : nextForm(me) && me.energy >= me.cost('power') ? 'Awaken' : 'Power down', pb = $('acts').querySelector('[data-k=power]'); if (pb.textContent !== pw) pb.textContent = pw; $('acts').style.setProperty('--cue', me.colors[0]); for (const b of $('acts').children) { const c = COST[b.dataset.k] && me.cost(b.dataset.k); b.classList.toggle('cue', !!me.cue && me.cue.k === b.dataset.k); b.classList.toggle('no', !!c && me.energy < c && !(b.dataset.k === 'power' && me.form)); }
+      const me = fight.hero, pw = wild.word(me) || (!me.form ? 'Power up' : nextForm(me) && me.energy >= me.cost('power') ? 'Awaken' : 'Power down'), pb = $('acts').querySelector('[data-k=power]'); if (pb.textContent !== pw) pb.textContent = pw; $('acts').style.setProperty('--cue', me.colors[0]); for (const b of $('acts').children) { const c = COST[b.dataset.k] && me.cost(b.dataset.k); b.classList.toggle('cue', !!me.cue && me.cue.k === b.dataset.k); b.classList.toggle('no', !!c && me.energy < c && !(b.dataset.k === 'power' && me.form)); }
+      pb.classList.toggle('wild', !me.wild && pw === 'Beast');
       techBtns.forEach((b, i) => { const id = me.techs[i]; if (b.id2 !== id) { b.id2 = id; b.hidden = !id; if (id) { b.querySelector('path').setAttribute('d', TECHS[id].icon); b.setAttribute('aria-label', TECHS[id].name); b.dataset.t = id; } } if (!id) return; const cd = Math.max(0, me.cd[id] || 0) / TECHS[id].cool; b.style.setProperty('--cd', cd.toFixed(3)); b.classList.toggle('no', !techReady(me, id) && !(id === 'cursed' && me.cursed)); b.classList.toggle('lit', id === 'cursed' && me.cursed || id === 'infuse' && me.infused > 0 || id === 'copy' && !!me.saw && !(cd > 0)); });
       if (turnBtn.id2 !== me.second) { turnBtn.id2 = me.second; turnBtn.hidden = !me.second; if (me.second) { A0.paint(turnBtn.firstElementChild, me.second); turnBtn.setAttribute('aria-label', `Switch to ${A0.titleOf(me.second)}`); } } turnBtn.style.setProperty('--cd', (Math.max(0, me.swapped) / 1.6).toFixed(3)); turnBtn.classList.toggle('lit', me.attackMove && me.swapped <= 0); $('acts').classList.toggle('mash', !!fight.lock); $('acts').querySelector('.sig').classList.toggle('lit', me.star?.phase === 1);
       document.body.classList.toggle('hurt', me.hp > 0 && me.hp < 300); if (me.combo > hits && me.combo > 1) motion.pop($('combo'), 1.4 + Math.min(1, me.combo * 0.08)); hits = me.combo; if (me.combo > 1) { $('combo').textContent = `${me.combo} hits`; $('combo').classList.add('on'); } else $('combo').classList.remove('on'); if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').firstElementChild.classList.remove('on');

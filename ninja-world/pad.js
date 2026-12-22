@@ -65,7 +65,7 @@ export function makePad(G, { dojo, first, world }) {
       now.forEach((v, i) => { if (!v) stale.delete(i); }); const hit = i => now[i] && !was[i] && !stale.has(i), down = i => now[i] && !stale.has(i), [x, y] = tilt(p, 0), [lx, ly] = tilt(p, 2); if (now.some((v, i) => v && !was[i])) sound.unlock();
       if (screen === 'fight') { for (const i in FIGHT) if (hit(+i)) d.fight.press(down(LB) && TECH[i] || FIGHT[i]); if (hit(R3)) d.fight.press('t:swap'); Object.assign(d.pad, { x, y: -y, guard: down(LB), charge: down(LT) }); if (hit(LEFT) || hit(RIGHT)) d.swap(); if (hit(DOWN)) d.swapTool(); if (hit(START)) d.pause(); }
       else if (screen === 'world') {
-        Object.assign(e.pad, { x, y, lx, ly, up: down(A), down: down(B) || down(LT), boost: down(RT) || down(RB) }); if (hit(A)) e.tap(); if (hit(X)) e.ACT.strike(); if (hit(Y)) e.ACT.cast(); if (hit(LB) || hit(UP)) e.ACT.form(); if (hit(LEFT) || hit(RIGHT)) e.ACT.swap(); if (hit(VIEW)) e.atlas(); if (hit(START)) top = true;
+        Object.assign(e.pad, { x, y, lx, ly, up: down(A), down: down(B) || down(LT), boost: down(RT) || down(RB) }); if (hit(A)) e.tap(); if (hit(R3)) e.ACT.beast(); if (hit(X)) e.ACT.strike(); if (hit(Y)) e.ACT.cast(); if (hit(LB) || hit(UP)) e.ACT.form(); if (hit(LEFT) || hit(RIGHT)) e.ACT.swap(); if (hit(VIEW)) e.atlas(); if (hit(START)) top = true;
       } else {
         settle(fresh); const way = down(UP) ? 'up' : down(DOWN) ? 'down' : down(LEFT) ? 'left' : down(RIGHT) ? 'right' : Math.hypot(x, y) < 0.45 ? '' : Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : y < 0 ? 'up' : 'down';
         if (!way) going = ''; else if (going !== 'held') { if (way !== going) { going = way; wait = 0.36; go(way); } else if ((wait -= dt) <= 0) { wait = 0.12; go(way); } }
