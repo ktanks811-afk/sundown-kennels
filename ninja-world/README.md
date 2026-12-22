@@ -29,6 +29,9 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
     TOUCH=1 node tests/run.cjs tests/b.cjs 740 360   # controls and layout on a phone (needs Playwright)
     TOUCH=1 node tests/run.cjs tests/shop.cjs 844 390   # weapons, shop, map signs and GPS
     TOUCH=1 node tests/run.cjs tests/skills.cjs 844 390   # mastery ranks
+    TOUCH=1 node tests/run.cjs tests/camps.cjs 844 390   # bandit camps (raid.cjs: how hard they are)
+    TOUCH=1 node tests/run.cjs tests/forge.cjs 844 390   # materials and weapon upgrades
+    TOUCH=1 node tests/run.cjs tests/wreck.cjs 844 390   # things that break; also poses.cjs, wear.cjs, sky.cjs, lobby.cjs
     TOUCH=1 node tests/run.cjs tests/account.cjs 844 390   # accounts
     node tests/online.cjs                       # two players: servers, challenges, duels, a dropped line (npm install first; SITE_URL=... tests a live site)
     node tests/app.cjs <a copy of this folder>       # offline play and updating

@@ -16,7 +16,7 @@ const LIST = [
   ['Cinder crew', 'Soot', 12, 'great', '#5a2b3a', 'volcano', 'We burned the last one.'], ['Petal thieves', 'Thorn', 7, 'twin', '#a03c74', 'blossom', 'Pretty place to lose.'], ['Glass Rats', 'Shiv', 11, 'chucks', '#5a45a8', 'crystal', 'Everything here is ours.'], ['Bone pickers', 'Rattle', 13, 'club', '#6b6550', 'ribs', 'We could use your bones.'],
 ], GRUNTS = ['katana', 'staff', 'chucks', 'fists', 'sickle', 'twin'], NAMES = ['Lookout', 'Brute', 'Cutter', 'Sneak', 'Digger', 'Drummer'];
 // how strong a camp is after it was cleared n times
-export const strength = n => ({ total: Math.min(7, 3 + Math.ceil(n / 2)), hp: 230 + 32 * n, boss: 480 + 60 * n, difficulty: n < 2 ? 0 : n < 5 ? 1 : 2, pair: n >= 3, rank: Math.min(20, 3 + 2 * n), coins: 180 + 55 * n, points: 300 + 90 * n, crystal: 1 + Math.floor(n / 2) });
+export const strength = n => ({ total: Math.min(7, 3 + Math.ceil(n / 2)), hp: 230 + 22 * n, boss: 480 + 45 * n, difficulty: n < 3 ? 0 : n < 8 ? 1 : 2, pair: n >= 7, rank: Math.min(18, 3 + Math.round(1.5 * n)), coins: 180 + 55 * n, points: 300 + 90 * n, crystal: 1 + Math.floor(n / 2) });
 
 function build(world, c) {
   const k = new Kit(), depth = Math.min(12, c.hi - c.lo + 4), wood = '#7a5136', dark = '#4a3026';
