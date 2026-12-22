@@ -68,7 +68,7 @@ export function makeFirst(G) {
     const turn = now => { if (over) return; const u = Math.min(1, Math.max(0, (now - begin) / time)), y = run * (1 - (1 - u) ** 3.2); strip.style.transform = `translateY(${-y * H}px)`; if (Math.round(y) !== at) { at = Math.round(y); G.sound.play('guard'); } u < 1 ? requestAnimationFrame(turn) : land(); };
     requestAnimationFrame(turn); setTimeout(land, time + 1500);
   };
-  const enter = el('button', { className: 'go', onclick: () => { finish(); $('enter').click(); } }), world = () => { enter.textContent = $('enter').textContent; enter.disabled = $('enter').disabled; }; new MutationObserver(world).observe($('enter'), { attributes: true, childList: true, characterData: true, subtree: true });
+  const enter = el('button', { className: 'go', onclick: () => { finish(); $('enter').click(); } }), world = () => { enter.textContent = $('enter').textContent; }; new MutationObserver(world).observe($('enter'), { attributes: true, childList: true, characterData: true, subtree: true });
   const reveal = () => {
     const form = firstForm(G.power), o = rarityOf(G.power), tag = el('p', { className: 'tag', textContent: o.rarity }); tag.style.background = o.color; world(); step('done');
     G.sound.play(o.chance < 20 ? 'win' : 'gong'); G.motion.burst(); G.dojo.go(form.level);

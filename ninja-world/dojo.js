@@ -4,6 +4,7 @@ import { FORMS } from './ninja-fighter.js';
 import { SIGNATURES } from './ninja-specials.js';
 import { creator } from './ninja-creator.js';
 import { open, shut } from './duel.js';
+import { arrived } from './press.js';
 import { WORTH } from './train.js';
 import { PURSE } from './armory.js';
 const $ = id => document.getElementById(id);
@@ -95,7 +96,7 @@ export function makeDojo(G) {
     place, home, show, go, get ninja() { return ninja; }, controls, special,
     enter() { active = true; document.body.classList.add('dojo'); reset(); arrive(); show(G.level); },
     exit() { if (making()) G.maker.close(); active = false; card.classList.remove('on'); document.body.classList.remove('dojo'); camera.clearViewOffset(); for (const f of flashes) f.visible = false; },
-    rivalReady() { $('fight').disabled = false; if (active) hook(); },
+    rivalReady() { if (active) hook(); arrived($('fight')); },
     step(dt) {
       clock += dt; if (cardT > 0 && (cardT -= dt) <= 0) card.classList.remove('on');
       const f = fighting(); if (f) { if (camera.fov === 30) place(); G.duel.update(dt, camera); } else { train(dt); ninja.update(dt); fx.update(dt); }

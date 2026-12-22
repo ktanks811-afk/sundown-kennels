@@ -1,6 +1,7 @@
 // Starts the game and switches between its two parts: the dojo (home screen, creator, forms, practice) and the open world.
 import { makePacer } from './pace.js';
 import { prepare, ready, installButton, stayFresh } from './app.js';
+import { listen, arrived, idle } from './press.js';
 import { arrive, makeAccount } from './account.js';
 const $ = id => document.getElementById(id), KEY = 'ninja-game-v1';
 const start = async saved => { try {
@@ -46,7 +47,9 @@ const start = async saved => { try {
   // ---------- moving between the two parts
   const fade = f => { sound.play('bigswing'); G.motion.wipe(f); };
   // nobody goes out without a power: the scroll comes first
-  const enter = then => { if (!explore) return; if (!G.power) return $('gift').click(); G.fullscreen(); fade(() => { setMode(explore); then?.(); }); }; $('enter').onclick = () => enter(); $('drills').onclick = () => enter(() => explore.visit(explore.hall)); $('toshop').onclick = () => enter(() => { explore.visit(explore.shop); explore.trade(); }); $('home').onclick = () => fade(() => setMode(dojo)); G.formPicked = n => { if (G.hero.form && !G.hero.transforming) { G.hero.transform(n); } };
+  let going = false; const enter = then => { if (!explore || going) return; if (!G.power) return $('gift').click(); going = true; G.fullscreen(); fade(() => { going = false; setMode(explore); then?.(); }); };
+  const atHome = () => { const c = document.body.classList; return c.contains('dojo') && !document.querySelector('dialog[open]') && !['world', 'making', 'first', 'fighting', 'shopping'].some(k => c.contains(k)) && !G.duel?.on && !explore?.market.on; }; listen(atHome);
+  $('enter').onclick = () => enter(); $('drills').onclick = () => enter(() => explore.visit(explore.hall)); $('toshop').onclick = () => enter(() => { explore.visit(explore.shop); explore.trade(); }); $('home').onclick = () => fade(() => setMode(dojo)); G.formPicked = n => { if (G.hero.form && !G.hero.transforming) { G.hero.transform(n); } };
 
   installButton({ open, shut });
 
@@ -71,7 +74,7 @@ const start = async saved => { try {
   self.claude?.hot?.snapshot?.(() => ({ game: G.keep(), world: explore ? explore.state() : saved?.world }));
   const rivalIn = loadNinja('rival.glb', { moves: G.hero, ...RIVAL }).then(async r => { r.show(false); stage.scene.add(r.object); G.rival = r; G.armory.rivalReady(r); teach(r); G.duel = makeDuel(G); dojo.rivalReady(); });
   rivalIn.catch(e => { console.error(e); $('fight').textContent = 'Rival did not load'; });
-  try { const x = await makeExplore(G, saved?.world); await rivalIn.catch(() => {}); if (!window.__manual) await renderer.compileAsync(x.scene, x.camera).catch(() => {}); explore = G.explore = x; G.online = makeOnline(G, () => enter()); $('online').disabled = false; $('enter').textContent = 'Enter the world'; $('enter').disabled = $('drills').disabled = $('toshop').disabled = false; } catch (e) { console.error(e); $('enter').textContent = 'World did not load'; }
-  ready(); stayFresh(() => { const c = document.body.classList; return c.contains('dojo') && !document.querySelector('dialog[open]') && !['world', 'making', 'first', 'fighting', 'shopping'].some(k => c.contains(k)) && !G.duel?.on && !explore?.market.on; });
+  try { const x = await makeExplore(G, saved?.world); await rivalIn.catch(() => {}); if (!window.__manual) await renderer.compileAsync(x.scene, x.camera).catch(() => {}); explore = G.explore = x; G.online = makeOnline(G, () => enter()); $('enter').textContent = 'Enter the world'; arrived($('enter'), $('drills'), $('toshop'), $('online')); } catch (e) { console.error(e); $('enter').textContent = 'Try again'; $('enter').onclick = () => location.reload(); arrived($('enter')); }
+  ready(); stayFresh(() => idle() > 20000 && atHome());
 } catch (e) { console.error(e); if (/fetch|import|network/i.test(e?.message)) return self.retryLoad(); $('load').hidden = false; $('lmsg').textContent = 'The game could not start here. Try reloading, or open it in another browser.'; } };
 const hot = self.claude?.hot; hot?.ready ? hot.ready(start) : start(hot?.data);

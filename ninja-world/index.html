@@ -21,11 +21,11 @@ html,body{height:100%;overscroll-behavior:none}body{margin:0;overflow:hidden;bac
 #dock{position:fixed;left:0;right:0;bottom:0;padding:8px 0 14px;display:grid;gap:8px;justify-items:center}
 #forms{display:flex;gap:8px;width:min(700px,100%);padding:0 12px}
 button{font:inherit;color:#fff;background:#1a1238;border:2px solid #1a1238;border-radius:6px;min-height:46px;padding:0 15px;cursor:pointer;flex:none;touch-action:manipulation;-webkit-user-select:none;user-select:none}
-button:disabled{opacity:.5}button:hover{background:#33246b}button[aria-pressed=true]{background:#fff;color:#1a1238}button:active{scale:.93}
+button:disabled,button.later{opacity:.5}button.wanted{opacity:1;outline:3px solid #fff;outline-offset:2px}button.down{filter:brightness(1.35)}@media(hover:hover){button:hover{background:#33246b}}button[aria-pressed=true]{background:#fff;color:#1a1238}button:active{scale:.93}
 button:focus-visible,input:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
-.go{background:#ffd23f;color:#1a1238;padding:0 24px}.go:hover{background:#ffe27d}
+.go{background:#ffd23f;color:#1a1238;padding:0 24px}@media(hover:hover){.go:hover{background:#ffe27d}}
 #pick{flex:1;display:flex;align-items:center;gap:10px;text-align:left;overflow:hidden;padding:0 12px}#pick span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#pick i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid #fff}
-#power{background:#d22b3c}#power:hover{background:#e8475a}
+#power{background:#d22b3c}@media(hover:hover){#power:hover{background:#e8475a}}
 #card{position:fixed;left:0;right:0;bottom:84px;text-align:center;pointer-events:none;opacity:0;transition:opacity .35s}#card.on{opacity:1}
 #card b{display:block;font:400 clamp(38px,9cqw,76px)/1 Bangers,Impact,sans-serif;-webkit-text-stroke:7px #1a1238;paint-order:stroke fill}#card span{font-size:20px;text-shadow:0 0 5px #1a1238,0 0 5px #1a1238}
 #side{position:fixed;right:12px;top:14px;display:flex;gap:8px}#side button{min-height:44px;padding:0 12px}
@@ -102,8 +102,8 @@ h1,h2,.big{font-family:Bangers,Impact,sans-serif;font-weight:400;line-height:1;l
 #side{align-items:flex-end}#side button{background:linear-gradient(90deg,var(--glow) 0 6px,#1a1238 6px);padding:0 16px 0 20px;min-width:158px;text-align:left}#side button:nth-child(2){margin-right:8px}#side button:nth-child(3){margin-right:16px}#side button:nth-child(4){margin-right:24px}#side button:nth-child(5){margin-right:32px}
 #home0 h1{transform:rotate(-3deg);transform-origin:0 100%}#home0 .train{margin-top:14px}.train i{transform:skewX(-20deg);border-radius:2px}.train u{position:relative;overflow:hidden;border-radius:0;background:linear-gradient(90deg,#ffd23f,var(--glow))}
 #enter{font:400 24px/1 Bangers,Impact,sans-serif;letter-spacing:.03em}#enter,.train u,#rollit,#begin{position:relative;overflow:hidden}
-#enter:not(:disabled)::after,.train u::after,#rollit::after,#begin::after{content:"";position:absolute;top:0;bottom:0;left:0;width:34px;background:linear-gradient(90deg,#fff0,#ffffffd0,#fff0);transform:translateX(-60px) skewX(-18deg);animation:sheen 3.2s infinite}
-#enter:not(:disabled){animation:rise .42s .30s cubic-bezier(.2,1.5,.4,1) backwards,glow 1.6s 1s infinite alternate}
+#enter:not(.later)::after,.train u::after,#rollit::after,#begin::after{content:"";position:absolute;top:0;bottom:0;left:0;width:34px;background:linear-gradient(90deg,#fff0,#ffffffd0,#fff0);transform:translateX(-60px) skewX(-18deg);animation:sheen 3.2s infinite}
+#enter:not(.later){animation:rise .42s .30s cubic-bezier(.2,1.5,.4,1) backwards,glow 1.6s 1s infinite alternate}
 @keyframes sheen{0%,55%{transform:translateX(-60px) skewX(-18deg)}100%{transform:translateX(340px) skewX(-18deg)}}
 @keyframes glow{to{box-shadow:0 0 22px 3px #ffd23fb0}}
 @keyframes rise{from{translate:0 110px}}@keyframes fromright{from{translate:260px 0}}@keyframes fromleft{from{translate:-320px 0}}@keyframes drop{from{translate:0 -120px}}@keyframes popin{from{scale:0}}
@@ -158,8 +158,8 @@ body.won :is(#pad,#swap,#swapt,#combo){visibility:hidden}
 <script type="importmap">{"imports":{"three":"./vendor/three/core/three.module.js","three/addons/":"./vendor/three/jsm/"}}</script>
 </head><body>
 <div id="edges"></div><div id="game"><canvas id="view"></canvas>
-<div id="lines"></div><div id="danger"></div><div id="home0"><h1>Ninja world</h1><div class="train soft" id="mypower" hidden><span></span><i><u></u></i></div><div class="coins soft"><i></i><span></span></div><div class="line"><button id="gift" class="go" hidden>Open your free scroll</button><button id="install" class="go" hidden>Get the app</button><button id="hskills">Powers</button><button id="hpose">Win pose</button><button id="online" class="go" disabled>Play online</button><button id="acct" class="go">Sign up or log in</button></div></div>
-<div id="side"><button id="make">Create character</button><button id="drills" disabled>Dojo training</button><button id="toshop" disabled>Weapon shop</button><button id="fight" disabled>Practice fight</button><button id="import">Bring my save</button><button class="mute">Sound on</button></div>
+<div id="lines"></div><div id="danger"></div><div id="home0"><h1>Ninja world</h1><div class="train soft" id="mypower" hidden><span></span><i><u></u></i></div><div class="coins soft"><i></i><span></span></div><div class="line"><button id="gift" class="go" hidden>Open your free scroll</button><button id="install" class="go" hidden>Get the app</button><button id="hskills">Powers</button><button id="hpose">Win pose</button><button id="online" class="go later">Play online</button><button id="acct" class="go">Sign up or log in</button></div></div>
+<div id="side"><button id="make">Create character</button><button id="drills" class="later">Dojo training</button><button id="toshop" class="later">Weapon shop</button><button id="fight" class="later">Practice fight</button><button id="import">Bring my save</button><button class="mute">Sound on</button></div>
 <button id="quit">Leave</button><button id="swap" class="tile" hidden><canvas width="148" height="156"></canvas></button><button id="swapt" class="tile" hidden><canvas width="148" height="156"></canvas></button>
 <div id="hud"><div class="who" id="h0"><b></b><div class="bar hp"><i class="lag"></i><i class="now"></i></div><div class="bar en"><i class="now"></i></div></div><div class="who" id="h1"><b></b><div class="bar hp"><i class="lag"></i><i class="now"></i></div><div class="bar en"><i class="now"></i></div></div></div>
 <div id="combo"></div><div id="grow" aria-live="polite"></div><div id="banner" aria-live="polite"><b></b></div>
@@ -168,7 +168,7 @@ body.won :is(#pad,#swap,#swapt,#combo){visibility:hidden}
 <div class="row"><button class="go" id="begin" autofocus>Start</button><button id="leave">Back</button></div></dialog>
 <div id="msg" role="status"></div><div id="shade" hidden></div>
 <div id="card" aria-live="polite"><b></b><span></span></div>
-<div id="dock"><div id="forms"><button id="prev" aria-label="Previous form"><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M17 1v18L1 10Z" fill="currentColor"/></svg></button><button id="pick"><i></i><span></span></button><button id="next" aria-label="Next form"><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M1 1v18l16-9Z" fill="currentColor"/></svg></button><button id="power">Power up</button><button id="enter" class="go" disabled>Loading the world</button></div></div>
+<div id="dock"><div id="forms"><button id="prev" aria-label="Previous form"><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M17 1v18L1 10Z" fill="currentColor"/></svg></button><button id="pick"><i></i><span></span></button><button id="next" aria-label="Next form"><svg width="18" height="20" viewBox="0 0 18 20" aria-hidden="true"><path d="M1 1v18l16-9Z" fill="currentColor"/></svg></button><button id="power">Power up</button><button id="enter" class="go later">Loading the world</button></div></div>
 <dialog id="all" aria-labelledby="alltitle"><div id="top"><h2 id="alltitle">Forms</h2><div class="train soft" hidden><span></span><i><u></u></i></div><button id="close">Close</button></div><div id="list"></div></dialog>
 <div id="whud">
   <div id="tags" aria-hidden="true"></div><button id="meet" class="go" hidden></button>
