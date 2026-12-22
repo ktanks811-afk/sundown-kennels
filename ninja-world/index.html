@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="description" content="Create your ninja, fly over a huge island, and fight 15 rivals.">
 <meta name="theme-color" content="#1a1238"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ninja world"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/favicon.png?v=2"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
+<link rel="preload" as="image" href="loading.jpg"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/favicon.png?v=2"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
 <script>addEventListener('beforeinstallprompt',e=>{e.preventDefault();self.installPrompt=e})</script>
 <style>
 @font-face{font-family:Bangers;font-weight:400;font-display:swap;src:url(fonts/bangers-latin-400-normal.woff2) format("woff2")}
@@ -65,7 +65,12 @@ dialog button{background:#33246b}
 #wcard{position:fixed;left:0;right:0;top:24%;text-align:center;pointer-events:none;opacity:0;transform:translateY(8px);transition:opacity .4s,transform .4s;padding:0 14px}#wcard.on{opacity:1;transform:none}#wcard b{display:block;font-size:clamp(36px,6cqw,78px)}#wcard span{font-size:20px}
 @container(max-width:559px){#wcard{top:31%}}
 #flash{position:fixed;inset:0;z-index:5;background:#fff;opacity:0;pointer-events:none;transition:opacity .3s}
-#load{position:fixed;inset:0;z-index:4;background:#6cc0ef;display:grid;align-content:end;justify-items:center;gap:10px;padding:0 20px 13cqh;text-align:center;pointer-events:none}#load h1{font-size:clamp(52px,11cqw,120px)}#bar{width:min(320px,76cqw);height:14px;border-radius:9px;background:var(--ink);padding:3px}#bar i{display:block;height:100%;width:6%;border-radius:6px;background:var(--gold);transition:width .3s}
+/* the loading picture always shows its title and the line under it; what does not fit is cut from the top. The bar sits in the dark strip the picture has at its foot */
+#load{position:fixed;inset:0;z-index:4;background:#1b0711;overflow:hidden;container-type:size;cursor:pointer}#art{--w:min(max(100cqw,177.7cqh),140cqw);--h:calc(var(--w)*.5628);position:absolute;left:50%;top:min(max(0px,50cqh - var(--h)/2),100cqh - var(--h)*.95);width:var(--w);height:var(--h);margin-left:calc(var(--w)/-2)}
+#art img{width:100%;height:100%;display:block;transform-origin:50% 88%;animation:near 9s infinite alternate ease-in-out}@keyframes near{to{transform:scale(1.035)}}
+#strip{position:absolute;left:50%;top:89.6%;width:min(92cqw,100%);transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;gap:14px;text-align:center}#lmsg{margin:0;font-size:17px;line-height:1.1;text-shadow:0 0 5px #1b0711,0 0 5px #1b0711}#lmsg:empty{display:none}
+#bar{width:min(340px,50cqw);height:10px;border-radius:9px;background:#0008;border:1px solid #ffb84d80;padding:1px}#bar i{display:block;height:100%;width:4%;border-radius:6px;background:linear-gradient(90deg,#ff8a1f,#ffd23f);transition:width .3s}
+#load.said #bar,#load.ready #bar{display:none}#load.ready #lmsg{font:400 30px/1 Bangers,Impact,sans-serif;letter-spacing:.04em;color:#ffd23f;animation:beat .7s infinite alternate ease-in-out}@keyframes beat{to{transform:scale(1.09)}}@media(prefers-reduced-motion:reduce){#art img,#load.ready #lmsg{animation:none}}
 #atlas{position:fixed;inset:0;z-index:2;background:#17638f;display:none;flex-direction:column}#atlas.on{display:flex}
 #atlas header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--ink);z-index:2}#atlas h2{flex:1;font-size:30px;-webkit-text-stroke:0}#atlas header button{background:#33246b}
 #scroll{flex:1;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}#sheet{position:relative;margin:0 auto}#sheet img{width:100%;height:100%;display:block;pointer-events:none}
@@ -75,7 +80,7 @@ dialog button{background:#33246b}
 #info{display:none;align-items:center;gap:14px;padding:12px 16px;background:var(--ink)}#info.on{display:flex}#info div{flex:1}#info b{display:block;font-size:23px;line-height:1.1}#info button{background:var(--gold);color:var(--ink);font-weight:700}
 @container(max-height:480px){#where{left:22px;top:10px}#where span{font-size:16px;margin-top:3px}#mini{width:88px;height:88px;right:18px;top:10px}#mapword{display:none}
 #wpad{width:120px;height:120px;left:34px;bottom:24px}#keys{right:22px;bottom:18px;width:190px;height:172px}#boost{width:94px;height:94px}#up{width:70px;height:70px;left:8px}#down{width:70px;height:70px;right:6px}#wcard{top:16%}
-#atlas header{padding:4px 14px}#atlas h2{font-size:26px}#info{position:absolute;right:14px;bottom:14px;max-width:min(420px,70cqw);border-radius:10px;padding:8px 14px}#load{padding-bottom:9cqh}}
+#atlas header{padding:4px 14px}#atlas h2{font-size:26px}#info{position:absolute;right:14px;bottom:14px;max-width:min(420px,70cqw);border-radius:10px;padding:8px 14px}}
 @container(max-height:330px){#keys{transform:scale(.86);transform-origin:right bottom}#wpad{width:104px;height:104px;bottom:16px}}
 
 /* the picture runs under the camera cutout; everything else sits between --l and --r */
@@ -119,7 +124,7 @@ dialog[open]{animation:panel .26s cubic-bezier(.2,1.3,.4,1) backwards}dialog h2{
 #atlas.on{animation:fadein .2s}#atlas.on header{animation:drop .3s cubic-bezier(.2,1.2,.4,1) backwards}#info.on{animation:fromright .3s cubic-bezier(.2,1.2,.4,1) backwards}#me svg{animation:here .7s infinite alternate}@keyframes here{to{scale:1.3}}.pin.sel::before{animation:here .5s infinite alternate}
 #maker{animation:fromright .34s cubic-bezier(.2,1,.4,1) backwards}#makebar button{animation:rise .36s cubic-bezier(.2,1.4,.4,1) backwards}#makename{animation:slamin .4s backwards}
 #first h1,#first .side h2{animation:slamin .42s backwards}#first .side button{animation:rise .36s .1s cubic-bezier(.2,1.3,.4,1) backwards}#first .tag{animation:popin .3s cubic-bezier(.2,1.6,.4,1) backwards}
-#wcard.on b,#card.on b{animation:slamin .34s cubic-bezier(.3,.8,.4,1) backwards}#wcard b,#card b,#banner b{transform:rotate(-3deg)}#load h1{animation:bob 1.1s infinite alternate ease-in-out}@keyframes bob{from{translate:0 -5px;rotate:-2deg}to{translate:0 5px;rotate:1deg}}
+#wcard.on b,#card.on b{animation:slamin .34s cubic-bezier(.3,.8,.4,1) backwards}#wcard b,#card b,#banner b{transform:rotate(-3deg)}
 #combo{transform:rotate(-6deg);transform-origin:0 50%}#danger,#lines{position:fixed;inset:0;left:calc(-1*var(--l));right:calc(-1*var(--r));pointer-events:none;opacity:0}#danger{background:radial-gradient(ellipse,#0000 55%,#e01030a0 115%)}body.fighting.hurt #danger{animation:danger .55s infinite alternate}@keyframes danger{from{opacity:.25}to{opacity:.95}}
 #lines{inset:-25%;-webkit-mask:radial-gradient(ellipse,#0000 36%,#000 72%);mask:radial-gradient(ellipse,#0000 36%,#000 72%)}
 #flash{overflow:hidden;background:none;opacity:1}#flash i{position:absolute;top:0;bottom:0;left:-20%;width:140%;background:var(--glow);transform:translateX(-135%) skewX(-14deg)}#flash i:nth-child(2){background:#d22b3c}#flash i:nth-child(3){background:#1a1238}
@@ -217,16 +222,17 @@ body.won :is(#pad,#swap,#swapt,#combo){visibility:hidden}
 <dialog id="bring" aria-labelledby="bt"><h2 id="bt">Bring my save</h2><p>Open the old <a href="https://claude.ai/artifact/YS6cqoexB1jVfA6rdQeEwt" target="_blank" rel="noopener">fighter page</a> for your ninja, or the old <a href="https://claude.ai/artifact/DdTf31dS37enY6UiKQgrPv" target="_blank" rel="noopener">map page</a> for your scrolls and places. Tap "Copy my save" there, then paste the code here. From the earlier <a href="https://claude.ai/artifact/LwJSeCGcL1QVo5BqRds1Sv" target="_blank" rel="noopener">Ninja world page</a>, use its "Bring my save" and "Copy this game's save".</p><textarea id="code" aria-label="Your code" placeholder="Paste the code here" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea><p id="brought" role="status"></p><div class="row"><button class="go" id="dobring">Bring it in</button><button id="copy">Copy this game's save</button><button id="nobring">Close</button></div></dialog>
 <dialog id="getapp" aria-labelledby="gt"><h2 id="gt">Get the app</h2><p>1. In Safari, tap the Share button.</p><p>2. Tap "Add to Home Screen", then "Add".</p><p>3. Start Ninja world from its new icon. It opens full screen and plays without internet once it has loaded.</p><p>The app keeps its own save. To carry on from here, tap "Bring my save" and "Copy this game's save" first, then paste the code into the app.</p><div class="row"><button class="go" id="gotapp">Got it</button></div></dialog>
 <dialog id="account" aria-labelledby="achead"><form id="acform" novalidate><h2 id="achead">Sign up</h2><div class="pair"><label for="acname">Name</label><input id="acname" type="text" name="username" maxlength="16" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false"><label for="acpass">Password</label><span><input id="acpass" type="password" name="password" maxlength="72" autocapitalize="off" autocorrect="off" spellcheck="false"><button type="button" id="acsee">Show</button></span></div><p id="acsay" role="status"></p><div class="row"><button class="go" id="acgo">Sign up</button><button type="button" id="acswap">I have an account</button><button type="button" id="acno">Back</button></div></form><div id="acin" hidden><h2 id="acwho"></h2><p id="acstate" role="status"></p><div class="row"><button class="go" id="acback">Back</button><button id="acout">Log out</button></div></div></dialog>
-<div id="load"><h1 class="big">Ninja world</h1><div id="bar"><i></i></div><p id="lmsg" class="soft" role="status" style="margin:0">Calling your ninja</p></div>
+<div id="load"><div id="art"><img src="loading.jpg" alt="Ninja World. Roll your scroll. Become a legend."><div id="strip"><div id="bar"><i></i></div><p id="lmsg" role="status"></p></div></div></div>
 </div>
 <script>
 // A file that fails to arrive would leave the loading screen up for good, so start over twice and then let the player choose.
 self.retryLoad = () => {
   let n = 9; try { n = +sessionStorage.getItem('retries') || 0; sessionStorage.setItem('retries', n + 1); } catch {}
-  const say = t => { document.getElementById('load').hidden = false; document.getElementById('lmsg').textContent = t; };
+  const say = t => { const l = document.getElementById('load'); l.hidden = false; l.className = 'said'; document.getElementById('lmsg').textContent = t; };
   if (n < 2) { say('Slow connection. Trying again'); setTimeout(() => location.reload(), 2000 + 3000 * n); }
   else { say('The game did not finish loading. Check your connection, then tap to try again.'); addEventListener('click', () => { try { sessionStorage.removeItem('retries'); } catch {} location.reload(); }, { once: true }); }
 };
 </script>
+<script type="module" src="song.js"></script>
 <script type="module" src="game.js" onerror="retryLoad()"></script>
 </body></html>

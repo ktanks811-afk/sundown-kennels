@@ -14,14 +14,14 @@ const CSS = `#maker{display:none}body.making #maker{display:grid}body.making hea
 #makename{display:none;position:fixed;left:16px;top:12px;max-width:38%;font:400 clamp(24px,4.4cqw,44px)/1 Bangers,Impact,sans-serif;-webkit-text-stroke:5px #1a1238;paint-order:stroke fill;overflow-wrap:anywhere;pointer-events:none}body.making #makename{display:block}
 @container (orientation:portrait){#maker{width:100%;top:46%}#makebar{bottom:calc(54% + 8px);max-width:none}#makename{max-width:80%}}`;
 
-export function creator({ game, renderer, hero, onOpen, onClose, onBusy, onWear, sound }) {
+export function creator({ game, renderer, hero, onOpen, onClose, onBusy, onLoad, onWear, sound }) {
   const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const k in props) k.startsWith('aria') || k === 'role' ? e.setAttribute(k, props[k]) : k === 'css' ? e.style.cssText = props[k] : e[k] = props[k]; e.append(...kids); return e; };
   document.head.append(el('style', { textContent: CSS }));
   const tabs = el('div', { className: 'tabs', role: 'tablist' }), body = el('div', { className: 'body' }), foot = el('div', { className: 'foot' }), root = el('div', { id: 'maker' }, tabs, body, foot), title = el('div', { id: 'makename' }), bar = el('div', { id: 'makebar' }); game.append(root, title, bar);
   let W = null, loading = null, o = null, tab = 'body', chip = -1, past = [], job = 0;
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1 && s.slots) o = { ...defaultOutfit(), ...s }; } catch {}
   const save = () => { try { o ? localStorage.setItem(KEY, JSON.stringify(o)) : localStorage.removeItem(KEY); } catch {} };
-  const ready = () => loading ||= loadWardrobe('wardrobe.glb', { onProgress: e => onBusy?.(`Loading the clothes, ${(e.loaded / 1048576).toFixed(1)} MB`) }).then(w => { W = w; onBusy?.(''); return w; }).catch(e => { loading = null; onBusy?.(''); throw e; });
+  const ready = () => loading ||= loadWardrobe('wardrobe.glb', { onProgress: e => { onLoad?.(e.loaded); onBusy?.(`Loading the clothes, ${(e.loaded / 1048576).toFixed(1)} MB`); } }).then(w => { W = w; onBusy?.(''); return w; }).catch(e => { loading = null; onBusy?.(''); throw e; });
   const wear = () => { hero.dress(W.build(o)); title.textContent = o.name || 'Ninja'; };
   // every change goes through here, so it can be undone
   const change = (fn, redraw = true) => { past.push(JSON.stringify(o)); if (past.length > 60) past.shift(); fn(); wear(); onWear?.(); save(); if (redraw) paint(); bar.children[1].disabled = false; };

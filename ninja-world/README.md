@@ -9,6 +9,7 @@ Plain HTML and ES modules. No framework and no build step; three.js and the font
 After changing any file, run `node tools/stamp.mjs`. It writes each file's fingerprint into `sw.js`, which is how phones know what to fetch again. Players get the new version when they start the game or come back to its home screen.
 
 - `game.js` starts the game and switches between the dojo and the world
+- `song.js` the loading song (`song.m4a`, optional: without the file the game starts in silence): from opening the game until the player is in the world. The loading picture is `loading.jpg`; `game.js` takes it away once everything is loaded and has been drawn once
 - `dojo.js` home screen, forms and character creator; `explore.js` open world
 - `duel.js`, `rivals.js` the fights and the 15 rivals (add rivals only at the end: saves count by position)
 - `first.js` the first start: name, clothes, and the free scroll with its odds
@@ -34,6 +35,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 
     python3 -m http.server 8000                 # then open http://localhost:8000
     TOUCH=1 node tests/run.cjs tests/b.cjs 740 360   # controls and layout on a phone (needs Playwright)
+    node tests/loading.cjs                      # the loading picture and the song (needs ffmpeg)
     TOUCH=1 node tests/run.cjs tests/shop.cjs 844 390   # weapons, shop, map signs and GPS
     TOUCH=1 node tests/run.cjs tests/skills.cjs 844 390   # mastery ranks
     TOUCH=1 node tests/run.cjs tests/powers.cjs 844 390  # powers, living sword, shuriken, changing weapons, beam clash, fusion

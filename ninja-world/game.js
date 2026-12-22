@@ -1,6 +1,7 @@
 // Starts the game and switches between its two parts: the dojo (home screen, creator, forms, practice) and the open world.
 import { makePacer } from './pace.js';
 import { prepare, ready, installButton, stayFresh } from './app.js';
+import { song } from './song.js';
 import { listen, arrived, idle } from './press.js';
 import { arrive, makeAccount } from './account.js';
 const $ = id => document.getElementById(id), KEY = 'ninja-game-v1';
@@ -12,7 +13,9 @@ const start = async saved => { try {
   const view = { turned: false, w: 1, h: 1, left: 0, right: 0, x: e => view.turned ? e.clientY : e.clientX, y: e => view.turned ? innerWidth - e.clientX : e.clientY };
   const measure = () => { view.turned = touch && innerHeight > innerWidth && innerWidth < 600; view.w = view.turned ? innerHeight : innerWidth; view.h = view.turned ? innerWidth : innerHeight; game.classList.toggle('turned', view.turned); game.style.width = view.w + 'px'; game.style.height = view.h + 'px';
     const s = getComputedStyle($('edges')); view.left = parseFloat(view.turned ? s.paddingTop : s.paddingLeft) || 0; view.right = parseFloat(view.turned ? s.paddingBottom : s.paddingRight) || 0; game.style.setProperty('--l', view.left + 'px'); game.style.setProperty('--r', view.right + 'px'); }; measure();
-  const bar = p => { $('bar').firstElementChild.style.width = p + '%'; }, breathe = () => new Promise(r => setTimeout(r, 20));
+  // how far each part of the game has come, and its share of the loading bar
+  const SHARE = { hero: 30, rival: 16, clothes: 32, world: 16, warm: 6 }, come = {}, loaded = (part, k) => { come[part] = Math.max(come[part] || 0, Math.min(1, k)); $('bar').firstElementChild.style.width = Object.entries(come).reduce((s, [p, k]) => s + SHARE[p] * k, 4) + '%'; };
+  const breathe = () => new Promise(r => setTimeout(r, 20));
   const THREE = await import('three'), { loadNinja, RIVAL } = await import('./ninja-fighter.js'), { CombatFX, SIGNATURES } = await import('./ninja-specials.js'), { Sound } = await import('./ninja-sound.js'), { makeStage } = await import('./stage.js'), { makeDuel, open, shut } = await import('./duel.js'), { makeDojo } = await import('./dojo.js'), { makeExplore } = await import('./explore.js'), { makeFirst } = await import('./first.js'), { makeTraining } = await import('./train.js'), { makePad } = await import('./pad.js'), { makeArmory } = await import('./armory.js'), { GRADES } = await import('./rivals.js'), { makeMotion } = await import('./motion.js'), { makeOnline } = await import('./online.js'), { makeSkills } = await import('./skills.js'), { pack, unpack } = await import('./saves.js'), { makePoses, teach } = await import('./poses.js'), { makeTechs } = await import('./techs.js'), { makeFusion } = await import('./fusion.js'), { makeMemory, teachCounters } = await import('./memory.js'), { makeCutin } = await import('./cutin.js');
 
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); const pacer = makePacer(Math.min(devicePixelRatio, 2), r => { renderer.setPixelRatio(r); renderer.setSize(view.w, view.h, false); }); renderer.setPixelRatio(pacer.ratio); renderer.shadowMap.enabled = true; renderer.setSize(view.w, view.h, false);
@@ -20,7 +23,7 @@ const start = async saved => { try {
   let fresh = !saved?.game; try { fresh &&= !['ninja-outfit-v1', 'ninja-world-v1', KEY].some(k => localStorage.getItem(k)); } catch {}
   let kept = {}; try { kept = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {} if (saved?.game) kept = saved.game;
   const G = {
-    game, touch, calm, view, renderer, breathe, camera: new THREE.PerspectiveCamera(30, 1, 0.1, 200), stage: makeStage(), sound: new Sound(), rival: null, duel: null, maker: null,
+    game, touch, calm, view, renderer, breathe, loaded, camera: new THREE.PerspectiveCamera(30, 1, 0.1, 200), stage: makeStage(), sound: new Sound(), rival: null, duel: null, maker: null,
     level: Math.min(300, Math.max(1, Math.round(+kept.level) || 1)), difficulty: [0, 1, 2].includes(kept.difficulty) ? kept.difficulty : 1, beaten: new Set(Array.isArray(kept.beaten) ? kept.beaten : []), power: SIGNATURES[kept.power] ? kept.power : null, xp: Math.max(0, Math.round(+kept.xp) || 0), fresh: fresh || kept.fresh === true, framing: 0,
     keep: () => ({ level: G.level, difficulty: G.difficulty, beaten: [...G.beaten], muted: G.sound.muted, power: G.power, xp: G.xp, fresh: G.fresh, ...G.armory.keep(), ...G.skills.keep(), ...G.poses.keep(), ...G.techs.keep(), ...G.fusion.keep(), ...G.memory.keep(), charms: [...G.charms], events: G.eventsKept, ...(G.explore ? G.explore.camps.keep() : { camps: G.campsKept }) }), campsKept: kept.camps || [], eventsKept: kept.events && typeof kept.events === 'object' ? kept.events : {}, save() { try { localStorage.setItem(KEY, JSON.stringify(G.keep())); } catch {} },
     signature: el => SIGNATURES[el], busy(t, s = 0) { $('msg').textContent = t; if (s) setTimeout(() => { if ($('msg').textContent === t) $('msg').textContent = ''; }, s * 1000); },
@@ -28,15 +31,15 @@ const start = async saved => { try {
     fullscreen() { if (touch && !document.fullscreenElement) document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); },
   };
   G.motion = makeMotion(calm); const { stage, sound, camera } = G; G.fx = new CombatFX(stage.scene); sound.muted = !!kept.muted;
-  bar(8); G.hero = await loadNinja('ninja.glb', { onProgress: e => bar(8 + 84 * Math.min(1, e.loaded / 7061832)) }); stage.scene.add(G.hero.object); G.training = makeTraining(G); G.armory = makeArmory(G, kept, GRADES); G.skills = makeSkills(G, kept.skills); G.poses = makePoses(G, kept.pose); G.techs = makeTechs(G, kept.techs); G.fusion = makeFusion(G, kept.fusion); G.charms = new Set(Array.isArray(kept.charms) ? kept.charms : []); G.memory = makeMemory(G, kept.memory); G.cutin = makeCutin(G); const dojo = G.dojo = makeDojo(G), first = makeFirst(G);
+  G.hero = await loadNinja('ninja.glb', { onProgress: e => loaded('hero', e.loaded / 7061832) }); loaded('hero', 1); stage.scene.add(G.hero.object); G.training = makeTraining(G); G.armory = makeArmory(G, kept, GRADES); G.skills = makeSkills(G, kept.skills); G.poses = makePoses(G, kept.pose); G.techs = makeTechs(G, kept.techs); G.fusion = makeFusion(G, kept.fusion); G.charms = new Set(Array.isArray(kept.charms) ? kept.charms : []); G.memory = makeMemory(G, kept.memory); G.cutin = makeCutin(G); const dojo = G.dojo = makeDojo(G), first = makeFirst(G);
 
-  let mode = dojo, explore = null; const setMode = m => { if (m === mode) return; mode.exit(); mode = m; m.enter(); pacer.reset(); };
-  dojo.enter(); if (G.fresh) first.start(); $('load').hidden = true; bar(100); try { sessionStorage.removeItem('retries'); } catch {} G.maker.restore().catch(e => { console.error(e); G.busy('Your outfit did not load. Check your connection and reload.', 5); });
+  let mode = dojo, explore = null; const setMode = m => { if (m === mode) return; mode.exit(); mode = m; if (m !== dojo) song.leave(); m.enter(); pacer.reset(); };
+  dojo.enter(); if (G.fresh) first.start(); const clothesIn = G.maker.restore().then(() => G.maker.load()).catch(e => { console.error(e); G.busy('Your outfit did not load. Check your connection and reload.', 5); });
 
   // ---------- sound, sleep and touch
   for (const n of ['pointerdown', 'pointerup', 'keydown']) addEventListener(n, () => sound.unlock(), true);
   const saveAll = () => { G.save(); explore?.save(); }; addEventListener('pagehide', saveAll); document.addEventListener('visibilitychange', () => { if (document.hidden) { sound.sleep(); G.duel?.drop(); saveAll(); } else if (sound.ctx) sound.unlock(); });
-  const mutes = document.querySelectorAll('.mute'), showMute = () => mutes.forEach(b => { b.textContent = sound.muted ? 'Sound off' : 'Sound on'; }); showMute(); mutes.forEach(b => { b.onclick = () => { sound.muted = !sound.muted; if (sound.muted) sound.charge(false); showMute(); G.save(); }; });
+  const mutes = document.querySelectorAll('.mute'), showMute = () => mutes.forEach(b => { b.textContent = sound.muted && !song.on ? 'Sound off' : 'Sound on'; }); showMute(); song.watch(showMute); mutes.forEach(b => { b.onclick = () => { sound.muted = song.on || !sound.muted; song.hush(); if (sound.muted) sound.charge(false); showMute(); G.save(); }; });
   addEventListener('contextmenu', e => { if (!e.target.closest('input,textarea')) e.preventDefault(); }); document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('touchmove', e => { if (!e.target.closest('#scroll,#maker,nav,dialog,.rack')) e.preventDefault(); }, { passive: false });
   const closeTop = () => { const d = ['asked', 'trader', 'net', 'skills', 'poses', 'fusion', 'all', 'bring', 'getapp', 'account'].map($).find(d => d.open); if (d) shut(d); return !!d; };
   addEventListener('keydown', e => { if (e.key === 'Escape' && !closeTop()) { if ($('menu').open) G.duel.back(); else explore?.market.close(); } }); $('shade').onclick = closeTop;
@@ -68,13 +71,15 @@ const start = async saved => { try {
 
   // ---------- every frame
   let last = performance.now(); const pad = makePad(G, { dojo, first, world: () => explore }), step = dt => { pad.step(dt); mode.step(dt); }, draw = () => { mode.draw(); G.cutin.draw(renderer); };
-  const loop = t => { if (explore && !document.hidden) pacer.frame(t - last); step(Math.min(0.05, Math.max(0, (t - last) / 1000))); last = t; if (!$('atlas').classList.contains('on')) draw(); }; if (!window.__manual) renderer.setAnimationLoop(loop); else { window.__g = { G, step, draw, dojo, setMode, get mode() { return mode; }, get explore() { return explore; } }; }
+  let shown = false; const loop = t => { if (!shown) return; if (explore && !document.hidden) pacer.frame(t - last); step(Math.min(0.05, Math.max(0, (t - last) / 1000))); last = t; if (!$('atlas').classList.contains('on')) draw(); }; if (!window.__manual) renderer.setAnimationLoop(loop); else { window.__g = { G, step, draw, dojo, setMode, get mode() { return mode; }, get explore() { return explore; } }; }
 
-  // ---------- the rival and the world arrive while the ninja is already on screen
+  // ---------- the loading picture stays up until the rival, the clothes and the world are in, and everything has been drawn once: the first drawing of a thing is what makes a phone stutter
+  const warm = (scene, cam) => { const back = []; scene.traverse(o => { if (o.frustumCulled) { o.frustumCulled = false; back.push(o); } }); renderer.render(scene, cam); for (const o of back) o.frustumCulled = true; };
+  const reveal = async () => { loaded('warm', 1); try { sessionStorage.removeItem('retries'); } catch {} await song.begin(); shown = true; last = performance.now(); pacer.reset(); $('load').hidden = true; };
   self.claude?.hot?.snapshot?.(() => ({ game: G.keep(), world: explore ? explore.state() : saved?.world }));
-  const rivalIn = loadNinja('rival.glb', { moves: G.hero, ...RIVAL }).then(async r => { r.show(false); stage.scene.add(r.object); G.rival = r; G.armory.rivalReady(r); teach(r); teachCounters(r); G.duel = makeDuel(G); dojo.rivalReady(); });
+  const rivalIn = loadNinja('rival.glb', { moves: G.hero, ...RIVAL, onProgress: e => loaded('rival', e.loaded / 4097136) }).then(async r => { r.show(false); stage.scene.add(r.object); G.rival = r; G.armory.rivalReady(r); teach(r); teachCounters(r); G.duel = makeDuel(G); dojo.rivalReady(); });
   rivalIn.catch(e => { console.error(e); $('fight').textContent = 'Rival did not load'; });
-  try { const x = await makeExplore(G, saved?.world); await rivalIn.catch(() => {}); if (!window.__manual) await renderer.compileAsync(x.scene, x.camera).catch(() => {}); explore = G.explore = x; G.online = makeOnline(G, () => enter()); $('enter').textContent = 'Enter the world'; arrived($('enter'), $('drills'), $('toshop'), $('online')); } catch (e) { console.error(e); $('enter').textContent = 'Try again'; $('enter').onclick = () => location.reload(); arrived($('enter')); }
-  ready(); stayFresh(() => idle() > 20000 && atHome());
-} catch (e) { console.error(e); if (/fetch|import|network/i.test(e?.message)) return self.retryLoad(); $('load').hidden = false; $('lmsg').textContent = 'The game could not start here. Try reloading, or open it in another browser.'; } };
+  try { const x = await makeExplore(G, saved?.world); loaded('world', 1); await Promise.all([rivalIn.catch(() => {}), clothesIn]); if (!window.__manual) { await Promise.all([renderer.compileAsync(x.scene, x.camera), renderer.compileAsync(stage.scene, camera)]).catch(() => {}); loaded('warm', 0.5); await breathe(); warm(x.scene, x.camera); await breathe(); G.rival?.show(true); warm(stage.scene, camera); G.rival?.show(false); } explore = G.explore = x; G.online = makeOnline(G, () => enter()); $('enter').textContent = 'Enter the world'; arrived($('enter'), $('drills'), $('toshop'), $('online')); } catch (e) { console.error(e); $('enter').textContent = 'Try again'; $('enter').onclick = () => location.reload(); arrived($('enter')); }
+  await reveal(); ready(); stayFresh(() => idle() > 20000 && atHome());
+} catch (e) { console.error(e); if (/fetch|import|network/i.test(e?.message)) return self.retryLoad(); $('load').hidden = false; $('load').className = 'said'; $('lmsg').textContent = 'The game could not start here. Try reloading, or open it in another browser.'; } };
 const hot = self.claude?.hot; hot?.ready ? hot.ready(start) : start(hot?.data);
