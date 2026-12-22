@@ -203,7 +203,7 @@ function fuseThrow(f) {
 
 // ---------- every frame, for both fighters and on both phones. Returns true while the fighter cannot do anything of its own
 export function techTick(f, dt) {
-  const n = f.n, g = f.game, mine = !f.puppet, cur = n.current, foe = f.foe, L = n.techLook, fight = g.state === 'fight'; for (const id in f.cd) if (f.cd[id] > 0) f.cd[id] -= dt; f.swapped -= dt; f.slow -= dt; f.attackMove = /^(Jab|Cross|Hook|Uppercut|Roundhouse|SpinKick|Kick)$/.test(cur);
+  const n = f.n, g = f.game, mine = !f.puppet, cur = n.current, foe = f.foe, L = n.techLook, fight = g.state === 'fight'; for (const id in f.cd) if (f.cd[id] > 0) f.cd[id] -= dt; f.swapped -= dt; f.slow -= dt; f.attackMove = /^(Jab|Cross|Hook|Uppercut|Roundhouse|SpinKick|Kick|W_\w+)$/.test(cur);
   if (f.copying && mine && cur !== f.copied && cur !== 'T_copy') endCopy(f); else if (f.hue && !f.copying && !/^Sig/.test(cur)) f.hue = null; if (!fight && (f.cursed || f.infused > 0) && g.state === 'over') { f.cursed = false; f.infused = 0; }
   if (f.switched && !f.attackMove) f.switched = false; if (f.infused > 0) f.infused -= dt;
   if (f.cursed && mine && fight) { const soft = (f.cursedDrain ?? 1) * (rank(f, 'cursed') >= 3 ? 0.75 : 1), full = f.full || 1000; f.hp -= dt * full * 0.024 * soft; f.shown = Math.max(f.shown, f.hp); if ((f.drainT += dt) > 1) { f.drainT = 0; f.practise('t:cursed'); } if (f.hp < full * 0.05) { f.hp = Math.max(1, f.hp); calm(f); g.emit('spent', f); } }

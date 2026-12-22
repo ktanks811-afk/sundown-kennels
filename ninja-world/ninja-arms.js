@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { WEAPONS, buildWeapon, buildChain, lifeOf } from './ninja-weapons.js';
 import { Shine, LEGEND } from './forge.js';
 import { Poser, REST } from './ninja-poses.js';
+import { weaponCombo, isFinal } from './combo.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), D = Math.PI / 180, lerp = (a, b, t) => a + (b - a) * t, mix = (a, b, t) => a.map((x, i) => lerp(x, b[i], t));
 
 // ---------- stances: how each weapon is held at rest and on the move
@@ -160,8 +161,8 @@ function library(id, ninja) {
   const th = (t, k, more = {}) => ({ ...S, two: 0, t, yaw: lerp(8, -44, k), twist: lerp(26, -30, k), l: k < 0.5 ? [0.34, 1.62, -0.06] : [0.04, 1.28, 0.56], v: k < 0.5 ? [0, 0.9, -0.4] : [0, -0.3, 1], lean: lerp(0, 14, k), hip: [0, S.hip[1] - 0.03 * k, 0.05 * k], ...more }); put('Shot', P.clip('Shot', [{ ...S, t: 0 }, th(0.11, 0), th(0.15, 0.04), th(0.21, 0.9), th(0.27, 1), { ...S, t: 0.52, hold: true }], 0.52), { hit: 0.20, cancel: 0.32, loop: false });
   const eat = l => ({ ...S, two: 0, l, look: 0, nod: -10 }); put('Eat', P.clip('Eat', [{ ...S, t: 0 }, { ...eat([0.20, 1.2, 0.3]), t: 0.12 }, { ...eat([0.05, 1.56, 0.22]), t: 0.28 }, { ...eat([0.05, 1.55, 0.21]), t: 0.52 }, { ...S, t: 0.75, hold: true }], 0.75), { hit: 0.32, cancel: 0.6, loop: false });
   // showing off when it is picked
-  const F = id === 'great' || id === 'club' ? cut(S, { way: -60, from: 150, to: 90, time: 0.42, strike: 0.26, rest: 0.6, step: 0 }) : chain(S, [cut(S, { way: 0, time: 0.24, strike: 0.2, step: 0, spin: 360 }), cut(S, { way: -50, time: 0.14, strike: 0.16, step: 0, hand: 'r', rest: 0.5, both: id === 'twin' })]); const all = { ...MOVES[id](S), Flourish: F };
-  for (const [n, m] of Object.entries(all)) { dressUp(id, n, m); const root = []; for (let i = 0; i <= Math.ceil(m.end * 60); i++) { const t = i / 60; let k = 0; while (k < m.root.length - 2 && t > m.root[k + 1][0]) k++; const [t0, x0] = m.root[k], [t1, x1] = m.root[k + 1] || m.root[k], u = THREE.MathUtils.smoothstep(t, t0, t1 + 1e-6); root.push(lerp(x0, x1, u)); } const edge = Array.isArray(m.edge[0]) ? m.edge : m.edge.length ? [m.edge] : []; put(n, P.clip(n, m.keys, m.end), { hit: m.hit, hits: m.hits, cancel: m.cancel, edge, root, tricks: (m.tricks || []).sort((a, b) => a[0] - b[0]), loop: false }); }
+  const F = id === 'great' || id === 'club' ? cut(S, { way: -60, from: 150, to: 90, time: 0.42, strike: 0.26, rest: 0.6, step: 0 }) : chain(S, [cut(S, { way: 0, time: 0.24, strike: 0.2, step: 0, spin: 360 }), cut(S, { way: -50, time: 0.14, strike: 0.16, step: 0, hand: 'r', rest: 0.5, both: id === 'twin' })]); const all = { ...MOVES[id](S), ...weaponCombo(id, S, { cut, stab, chain }), Flourish: F };
+  for (const [n, m] of Object.entries(all)) { dressUp(id, n, m); const root = []; for (let i = 0; i <= Math.ceil(m.end * 60); i++) { const t = i / 60; let k = 0; while (k < m.root.length - 2 && t > m.root[k + 1][0]) k++; const [t0, x0] = m.root[k], [t1, x1] = m.root[k + 1] || m.root[k], u = THREE.MathUtils.smoothstep(t, t0, t1 + 1e-6); root.push(lerp(x0, x1, u)); } const edge = Array.isArray(m.edge[0]) ? m.edge : m.edge.length ? [m.edge] : []; put(n, P.clip(n, m.keys, m.end), { hit: m.hit, hits: m.hits, cancel: m.cancel, ends: isFinal(n), edge, root, tricks: (m.tricks || []).sort((a, b) => a[0] - b[0]), loop: false }); }
   return (cache[id] = out);
 }
 // Bare hands can throw and eat too

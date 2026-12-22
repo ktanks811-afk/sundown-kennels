@@ -98,7 +98,7 @@ let parts = null; const PARTS = () => parts ||= build(), whole = {};
 const GROUPS = { skull: ['Skull cracked!', V(0, 1.72, 0)], jaw: ['Jaw broken!', V(0, 1.6, 0.06)], spine: ['Spine snapped!', V(0, 1.2, -0.05), 3], ribsL: ['Ribs broken!', V(0.10, 1.33, 0.03), 5], ribsR: ['Ribs broken!', V(-0.10, 1.33, 0.03), 5], sternum: null, pelvis: ['Hip broken!', V(0, 0.97, 0), 1] };
 for (const [k, s] of [['L', 1], ['R', -1]]) Object.assign(GROUPS, { ['collar' + k]: ['Collar bone broken!', V(s * 0.10, 1.475, 0.04)], ['upperarm' + k]: ['Arm broken!', V(s * 0.31, 1.35, -0.005)], ['forearm' + k]: ['Arm broken!', V(s * 0.51, 1.18, -0.005)], ['thigh' + k]: ['Leg broken!', V(s * 0.14, 0.71, 0)], ['shin' + k]: ['Shin broken!', V(s * 0.15, 0.30, 0)] });
 // how eagerly a place is chosen when several are about as close
-const LIKE = { ribsL: 0.06, ribsR: 0.06, skull: 0.03, jaw: 0.05, spine: 0, collarL: -0.04, collarR: -0.04, pelvis: 0 };
+const LIKE = { ribsL: 0.17, ribsR: 0.17, skull: 0.12, jaw: 0.13, spine: 0.10, forearmL: -0.10, forearmR: -0.10, collarL: -0.04, collarR: -0.04, pelvis: 0 };
 
 export class Bones {
   constructor(ninja) {
@@ -132,7 +132,7 @@ export class Bones {
       if (key === 'skull') { n.set(0.35, 0.9, 0.2).normalize(); c.set(0, 1.765, 0); } const s = Math.random() * 9, R = key === 'skull' ? 60 : 210, wild = clean ? 0 : key === 'skull' ? 0.010 : 0.012;
       const f = v => (v[0] - c.x) * n.x + (v[1] - c.y) * n.y + (v[2] - c.z) * n.z + wild * (Math.sin(v[0] * R + s) + Math.sin(v[2] * R * 1.3 + v[1] * R * 0.4 + s * 2));
       const turn = V().crossVectors(axis, d); if (turn.lengthSq() < 1e-3) turn.set(1, 0, 0); turn.normalize(); const J = this.joints[p.bone], rib = key.startsWith('ribs');
-      for (const w of [1, -1]) { const g = p.part.side(f, w).mesh(); if (!g.attributes.position.count) continue; const m = this.hang(g, J); bits.push({ m, J, w, pivot: w > 0 ? p.b : p.a, turn, push: d.clone().multiplyScalar(rib ? 0.020 + 0.014 * Math.random() : 0.012).addScaledVector(axis, w * (clean ? 0.012 : 0.007)), angle: (key === 'skull' ? 0.10 : key === 'jaw' ? 0.35 : key === 'spine' ? 0.5 : rib ? 0.42 + 0.35 * Math.random() : 0.34) * w }); }
+      for (const w of [1, -1]) { const g = p.part.side(f, w).mesh(); if (!g.attributes.position.count) continue; const m = this.hang(g, J); bits.push({ m, J, w, pivot: w > 0 ? p.b : p.a, turn, push: d.clone().multiplyScalar(rib ? 0.046 + 0.030 * Math.random() : 0.024).addScaledVector(axis, w * (clean ? 0.022 : 0.016)), angle: (key === 'skull' ? 0.10 : key === 'jaw' ? 0.35 : key === 'spine' ? 0.5 : rib ? 0.50 + 0.45 * Math.random() : 0.40) * w }); }
     }
     // the bone they were part of, without them
     for (const name of new Set(hurt.map(p => p.bone))) { const gone = new Set([...this.broken.flatMap(b => b.hurt), ...hurt]), was = this.meshes[name], g = joined(this.list.filter(p => p.bone === name && !gone.has(p)).map(p => p.part)).mesh(); for (const o of was.children) { if (o.geometry !== whole[name]) o.geometry.dispose(); o.geometry = g; } }
