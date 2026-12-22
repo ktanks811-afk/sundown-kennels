@@ -1,0 +1,54 @@
+// Small helpers for building low-poly props: every part goes into one mesh with painted vertex colours.
+import * as THREE from 'three';
+export const rng = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+const C = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
+export const xf = (x = 0, y = 0, z = 0, ry = 0, s = 1, rx = 0, rz = 0) => new THREE.Matrix4().compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), Array.isArray(s) ? S.set(...s) : S.setScalar(s));
+
+// tint: 0 keeps the painted colour, 1 lets each copy choose its own colour, -1 glows.
+export class Kit {
+  constructor() { this.p = []; this.n = []; this.c = []; this.t = []; this.base = null; }
+  add(geo, color, m, { tint = 0, smooth = false, top = null } = {}) {
+    let g = geo.index ? geo.toNonIndexed() : geo.clone(); if (m) g.applyMatrix4(m); if (this.base) g.applyMatrix4(this.base); if (!smooth) g.computeVertexNormals();
+    const p = g.attributes.position, n = g.attributes.normal; g.computeBoundingBox(); const y0 = g.boundingBox.min.y, y1 = g.boundingBox.max.y, a = C.set(color).toArray(), b = top ? C.set(top).toArray() : a;
+    for (let i = 0; i < p.count; i++) {
+      this.p.push(p.getX(i), p.getY(i), p.getZ(i)); this.n.push(n.getX(i), n.getY(i), n.getZ(i));
+      const k = top ? (p.getY(i) - y0) / (y1 - y0 || 1) : 0; this.c.push(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k); this.t.push(tint);
+    }
+    return this;
+  }
+  box(w, h, d, color, x = 0, y = 0, z = 0, ry = 0, o) { return this.add(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), color, xf(x, y, z, ry), o); }
+  cyl(rt, rb, h, seg, color, x = 0, y = 0, z = 0, o) { return this.add(new THREE.CylinderGeometry(rt, rb, h, seg).translate(0, h / 2, 0), color, xf(x, y, z), o); }
+  ball(r, color, x, y, z, o = {}) { return this.add(new THREE.IcosahedronGeometry(r, o.detail ?? 1), color, xf(x, y, z, 0, o.s || 1), { smooth: true, ...o }); }
+  // Swooping temple roof with four corners (or more, for round towers).
+  roof(w, d, h, color, x = 0, y = 0, z = 0, ry = 0, { sides = 4, tint = 1, lip = 0.12 } = {}) {
+    const pts = [[1, -lip], [1.04, lip * 0.4], [0.72, 0.17], [0.42, 0.42], [0.18, 0.74], [0.03, 1]].map(([r, t]) => new THREE.Vector2(r, t * h)), k = sides === 4 ? Math.SQRT1_2 : 0.5;
+    this.add(new THREE.LatheGeometry(pts, sides, sides === 4 ? Math.PI / 4 : 0), color, xf(x, y, z, ry, [w * k, 1, d * k]), { tint });
+    return this.add(new THREE.CylinderGeometry(1, 1, 0.05, sides, 1, false, sides === 4 ? Math.PI / 4 : 0), '#4a2c2a', xf(x, y - lip * h, z, ry, [w * k * 0.99, 1, d * k * 0.99]));
+  }
+  tube(pts, r0, r1, seg, color, o) {
+    const curve = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p))), n = Math.max(4, pts.length * 3), g = new THREE.TubeGeometry(curve, n, 1, seg), p = g.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3();
+    for (let i = 0; i <= n; i++) { curve.getPointAt(i / n, c); const r = r0 + (r1 - r0) * i / n; for (let j = 0; j <= seg; j++) { const k = i * (seg + 1) + j; v.fromBufferAttribute(p, k).sub(c).multiplyScalar(r).add(c); p.setXYZ(k, v.x, v.y, v.z); } }
+    g.computeVertexNormals(); return this.add(g, color, null, { smooth: true, ...o });
+  }
+  geometry() {
+    const g = new THREE.BufferGeometry(), f = (n, a, k) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); f('position', this.p, 3); f('normal', this.n, 3); f('color', this.c, 3); f('tint', this.t, 1); return g;
+  }
+}
+// One painted material for all props. far/near make instanced copies grow in and out instead of popping.
+export function propMaterial({ near = 0, far = 0, wind = 0, uniforms = {}, side = THREE.FrontSide } = {}) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side });
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, uniforms);
+    s.vertexShader = 'attribute float tint;varying float vGlow;uniform float time;\n' + s.vertexShader.replace('#include <color_vertex>', `vGlow = tint < 0. ? 1. : 0.; vColor = vec4(color, 1.);
+      #ifdef USE_INSTANCING_COLOR
+      vColor.rgb *= mix(vec3(1.), instanceColor.rgb, max(tint, 0.));
+      #endif`).replace('#include <begin_vertex>', `#include <begin_vertex>
+      #ifdef USE_INSTANCING
+      { vec3 at = instanceMatrix[3].xyz; float d = distance(at.xz, cameraPosition.xz);
+        ${far ? `transformed *= 1. - smoothstep(${(far * 0.86).toFixed(1)}, ${far.toFixed(1)}, d);` : ''} ${near ? `transformed *= smoothstep(${(near * 0.86).toFixed(1)}, ${near.toFixed(1)}, d);` : ''}
+        ${wind ? `float w = position.y * position.y * ${wind.toFixed(4)}; transformed.x += w * sin(time * 1.7 + at.x * .05 + at.z * .03); transformed.z += w * .6 * sin(time * 1.3 + at.z * .06);` : ''} }
+      #endif`);
+    s.fragmentShader = 'varying float vGlow;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vColor.rgb * 1.15, vGlow);\n#include <opaque_fragment>');
+  };
+  m.customProgramCacheKey = () => [near, far, wind].join(); return m;
+}

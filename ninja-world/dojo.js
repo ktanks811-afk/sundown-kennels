@@ -1,0 +1,109 @@
+// The dojo: the home screen. Look at your ninja, try every move and all 300 forms, open the character creator, or practise against the rival.
+import * as THREE from 'three';
+import { FORMS } from './ninja-fighter.js';
+import { SIGNATURES } from './ninja-specials.js';
+import { creator } from './ninja-creator.js';
+import { open, shut } from './duel.js';
+const $ = id => document.getElementById(id);
+
+export function makeDojo(G) {
+  const { hero, sound, fx, stage, view, camera, renderer, calm } = G, canvas = renderer.domElement; let ninja = hero, tour = 0, charge = 0, active = false, focusT = 0, focusAt = null, picked = null;
+  const fighting = () => active && !!G.duel?.on, making = () => !!G.maker?.open, card = $('card');
+
+  // ---------- drag to turn, pinch or scroll to zoom; also works while the screen is turned sideways
+  const controls = { target: new THREE.Vector3(0, 1.02, 0), spin: new THREE.Vector2(), zoom: 1, off: new THREE.Spherical(), v: new THREE.Vector3(), update() { const s = this.off.setFromVector3(this.v.copy(camera.position).sub(this.target)); s.theta += this.spin.x; s.phi = Math.min(1.62, Math.max(0.5, s.phi + this.spin.y)); s.radius = Math.min(9, Math.max(1.8, s.radius * this.zoom)); this.spin.multiplyScalar(0.86); this.zoom = 1; camera.position.setFromSpherical(s).add(this.target); camera.lookAt(this.target); } };
+  { const P = new Map(), usable = () => active && !fighting(); let gap = 0; const span = () => { const [a, b] = [...P.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+    canvas.addEventListener('pointerdown', e => { if (!usable()) return; focusT = 0; try { canvas.setPointerCapture(e.pointerId); } catch {} P.set(e.pointerId, [view.x(e), view.y(e)]); if (P.size === 2) gap = span(); });
+    canvas.addEventListener('pointermove', e => { const p = P.get(e.pointerId); if (!p || !usable()) return; const x = view.x(e), y = view.y(e); if (P.size === 1) { controls.spin.x -= (x - p[0]) * 0.0011; controls.spin.y -= (y - p[1]) * 0.0011; } p[0] = x; p[1] = y; if (P.size === 2) { const g = span(); if (gap > 0 && g > 0) controls.zoom *= gap / g; gap = g; } });
+    const up = e => { P.delete(e.pointerId); gap = 0; }; canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('wheel', e => { if (usable()) { e.preventDefault(); controls.zoom *= Math.exp(e.deltaY * 0.001); } }, { passive: false }); }
+  // frame the ninja in the space between the title and the buttons
+  const place = () => {
+    const { w, h } = view; camera.near = 0.1; camera.far = 200; camera.aspect = w / h;
+    if (making()) { const side = w > h; camera.setViewOffset(w, h, side ? w * .29 : 0, side ? h * .06 : h * .27, w, h); return 5; }
+    const f = fighting(), below = f ? (w > h ? 0 : Math.min(h * 0.3, 230)) : $('dock').offsetHeight, above = f && w > h ? 64 : Math.min(90, h * 0.1); camera.setViewOffset(w, h, 0, (below - above) / 2, w, h);
+    return Math.max(2.45 * h / Math.max(200, h - below - above), 1.75 * h / w) / (2 * Math.tan(Math.PI / 12));
+  };
+  const home = () => { camera.fov = 30; const d = Math.min(8.8, place()), p = hero.object.position; camera.position.copy(p).add(controls.v.set(0.42 * d, 1.05, 0.90 * d)); controls.target.copy(p).setY(1.02); controls.spin.set(0, 0); controls.update(); };
+
+  // ---------- moves
+  const nav = $('nav'), btn = {}, add = (id, label, act, cls = '') => { const b = btn[id] = document.createElement('button'); b.textContent = label; b.id = 'move-' + id.toLowerCase(); b.className = cls; b.onclick = () => { tour = 0; act(); }; nav.append(b); };
+  const once = k => () => { ninja.rest = 'Idle'; ninja.play(k); }, hold = k => () => { ninja.rest = ninja.current === k ? 'Idle' : k; ninja.play(ninja.rest); };
+  const lh = new THREE.Vector3(), rh = new THREE.Vector3(), palms = out => { ninja.bone('LeftFingers1', lh); ninja.bone('RightFingers1', rh); out.copy(lh).add(rh).multiplyScalar(0.5); }, glowOf = () => ninja.form ? ninja.form.glow : ninja === hero ? ['#35e0e6', '#d8ffff'] : ['#ff3355', '#ffb3c0'];
+  add('Attack', 'Attack', () => { ninja.rest = 'Idle'; ninja.attack(); }); add('Combo', 'Full combo', () => { ninja.rest = 'Idle'; ninja.combo(); });
+  add('Special', 'Special', () => { ninja.rest = 'Idle'; ninja.special(); sound.play('gather', { level: G.level }); if (ninja.form) fx.windup(palms, glowOf(), ninja.moves[ninja.current].hit); });
+  add('Kick', 'Kick', once('Kick')); add('Dash', 'Dash', once('Dash')); add('Backflip', 'Backflip', once('Backflip')); add('Blast', 'Blast', once('Blast')); add('Run', 'Run', hold('Run')); add('Fly', 'Fly', hold('Fly'));
+  const swap = () => { if (!G.rival) return; const next = ninja === hero ? G.rival : hero; ninja.rest = 'Idle'; ninja.play('Idle'); ninja.show(false); ninja = next; ninja.show(true); ninja.object.position.copy(follow); btn.Swap.textContent = ninja === hero ? 'See the rival' : 'See your ninja'; show(ninja.form?.level || G.level); };
+  add('Swap', 'See the rival', swap); btn.Swap.disabled = true;
+  addEventListener('keydown', e => { if (active && !fighting() && !making() && !document.querySelector('dialog[open]') && e.code === 'Space' && !e.repeat && e.target.tagName !== 'BUTTON') { e.preventDefault(); btn.Attack.click(); } });
+
+  // ---------- the 300 forms
+  const list = $('list'), show = n => { G.level = (n - 1 + 300) % 300 + 1; const f = FORMS[G.level - 1]; $('pick').querySelector('span').textContent = `${G.level}. ${f.name}`; $('pick').querySelector('i').style.background = `linear-gradient(135deg,${f.hair[0]},${f.glow[0]})`; $('power').textContent = ninja.form?.level === G.level && !ninja.transforming ? 'Power down' : 'Power up'; };
+  const go = n => { show(n); ninja.transform(G.level); $('power').textContent = 'Power up'; }, chose = n => { shut($('all')); tour = 0; if (picked) { show(n); picked(n); } else go(n); G.save(); };
+  $('prev').onclick = () => { tour = 0; go(G.level - 1); G.save(); }; $('next').onclick = () => { tour = 0; go(G.level + 1); G.save(); };
+  $('power').onclick = () => { tour = 0; if (ninja.form?.level === G.level && !ninja.transforming) ninja.powerDown(); else go(G.level); };
+  for (let e = 0; e < 15; e++) {
+    const h = document.createElement('h3'), d = document.createElement('div'); h.textContent = `${FORMS[e * 20].element}, ${e * 20 + 1} to ${e * 20 + 20}`; list.append(h, d);
+    for (const f of FORMS.slice(e * 20, e * 20 + 20)) { const b = document.createElement('button'); b.textContent = f.level; b.title = f.name; b.setAttribute('aria-label', `${f.level}, ${f.name}`); b.style.background = `linear-gradient(135deg,${f.hair[0]},${f.glow[0]} 60%,${f.glow[1]})`; b.onclick = () => chose(f.level); d.append(b); }
+  }
+  // cb: choose a form without playing its transformation here
+  G.pickForm = (cb = null) => { picked = cb; $('tour').hidden = !!cb; open($('all')); const bs = list.querySelectorAll('button'); bs.forEach((b, i) => b.setAttribute('aria-current', i === G.level - 1)); bs[G.level - 1].scrollIntoView({ block: 'center' }); };
+  $('pick').onclick = () => G.pickForm(); $('close').onclick = () => shut($('all'));
+  $('jump').onchange = e => { const n = Math.round(+e.target.value); e.target.value = ''; if (n >= 1 && n <= 300) chose(n); };
+  $('tour').onclick = () => { shut($('all')); tour = 1; go(G.level); };
+
+  // ---------- creator
+  G.maker = creator({ game: G.game, renderer, hero, sound, onBusy: G.busy, onOpen: () => { if (ninja !== hero) swap(); tour = 0; charge = 0; if (hero.form) hero.powerDown(); show(G.level); place(); focusT = 1; }, onClose: home });
+  $('make').onclick = () => { $('make').disabled = true; G.maker.show().catch(e => { console.error(e); G.busy('The clothes did not load. Check your connection and try again.', 4); }).finally(() => { $('make').disabled = false; }); };
+
+  // ---------- what happens on screen when a move lands or a form changes
+  const star = new THREE.Shape(); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.2832, r = i % 2 ? 0.32 : (i % 4 ? 0.65 : 1); star[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
+  const flashes = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.ShapeGeometry(star), new THREE.MeshBasicMaterial({ color: '#fffbe0', transparent: true, depthWrite: false, fog: false })); m.visible = false; m.userData = { t: 9, r: 0 }; m.renderOrder = 6; stage.scene.add(m); return m; });
+  let nf = 0, cardT = 0, push = 0, pushTo = 0, shake = 0, was = 1, clock = 0; const title = (a, b, s) => { card.querySelector('b').textContent = a; card.querySelector('span').textContent = b; card.classList.add('on'); cardT = s; };
+  // the signature attack with nobody to hit; also used in the open world
+  G.castSpecial = (who, onHit) => { const el = who.form?.element || 'Ember', from = new THREE.Vector3(), dir = new THREE.Vector3(0, 0, 1).applyQuaternion(who.object.quaternion).setY(0).normalize(); palms(from); const floor = who.object.position.clone().addScaledVector(dir, 3.6); sound.special(el, 'cast'); fx.special(el, { from, to: floor.clone().setY(floor.y + 1.2), floor, colors: glowOf(), hit: (k, last) => { if (last || k > 0.35) { sound.special(el, 'land'); onHit?.(last); } } }); return el; };
+  const showHit = ({ move, position }) => {
+    if (move === 'Shot') return; if (move === 'Blast') { sound.special('None', 'cast'); return; }
+    if (ninja.moves[move].special) { const el = G.castSpecial(ninja, last => { shake = calm ? 0 : last ? 1 : 0.5; }); title(SIGNATURES[el], `${el} signature attack`, 1.7); return; }
+    sound.play(/Kick|house/.test(move) ? 'bigswing' : 'swing'); const f = flashes[nf++ % 3]; f.position.copy(position); f.userData = { t: 0, r: nf * 0.7 };
+  };
+  G.flash = showHit;
+  // the camera leans in while power gathers, kicks back at the burst, and the sky takes on the form's colour
+  const showStage = (s, f) => {
+    G.stageSound(s, f);
+    if (s === 'gather') { pushTo = 0.16; card.classList.remove('on'); } if (s === 'strain') { pushTo = 0.24; stage.tone.set(f.glow[0]); }
+    if (s === 'burst') { pushTo = -0.10; shake = calm ? 0 : 1; title(f.name, `Form ${f.level}: power \u00d7${f.stats.power}, speed \u00d7${f.stats.speed}, toughness \u00d7${f.stats.tough}`, 1.9); }
+    if (s === 'finish' || s === 'down') pushTo = 0; if (s === 'done' && tour) charge = 0.9; show(G.level);
+  };
+  const hook = () => { for (const n of [hero, G.rival]) if (n) { n.onHit = h => { if (n === ninja) showHit(h); }; n.onStage = (s, f) => { if (n === ninja) showStage(s, f); }; } };
+
+  const follow = new THREE.Vector3(), move = new THREE.Vector3(), f1 = new THREE.Vector3();
+  const reset = () => { ninja = hero; btn.Swap.textContent = 'See the rival'; hero.show(true); G.rival?.show(false); hero.object.position.set(0, 0, 0); hero.object.rotation.set(0, 0, 0); hero.travel = true; hero.speed = 1; hero.rest = 'Idle'; hero.play('Idle'); follow.set(0, 0, 0); push = pushTo = shake = 0; hook(); };
+  $('fight').onclick = () => { if (ninja !== hero) swap(); G.duel.offer({ title: 'Fight the rival', text: 'A practice fight in the dojo.', onStart: () => { tour = charge = 0; card.classList.remove('on'); }, onLeave: () => { reset(); home(); show(G.level); } }); place(); };
+  show(G.level);
+  return {
+    place, show, get ninja() { return ninja; }, controls, btn,
+    enter() { active = true; document.body.classList.add('dojo'); reset(); home(); show(G.level); },
+    exit() { if (making()) G.maker.close(); if (ninja !== hero) swap(); active = false; tour = charge = 0; card.classList.remove('on'); document.body.classList.remove('dojo'); camera.clearViewOffset(); for (const f of flashes) f.visible = false; },
+    rivalReady() { btn.Swap.disabled = $('fight').disabled = false; if (active) hook(); },
+    step(dt) {
+      clock += dt; if (charge > 0 && (charge -= dt) <= 0 && tour) go(G.level + 1); if (cardT > 0 && (cardT -= dt) <= 0) card.classList.remove('on');
+      const f = fighting(); if (f) { if (camera.fov === 30) place(); G.duel.update(dt, camera); } else { ninja.update(dt); fx.update(dt); }
+      const deep = ninja.transforming ? (ninja.powered && !ninja.current.startsWith('Burst') ? 0.9 : 1) : ninja.powered ? 0.72 : 0; for (const k of ['Run', 'Fly']) btn[k].setAttribute('aria-pressed', ninja.current === k);
+      this.flash(dt, camera);
+      // the camera glides after the fighter; the canyon comes along, the loose rocks do not
+      const o = ninja.object.position; if (f) { follow.copy(hero.object.position).lerp(G.rival.object.position, 0.5); follow.y = 0; } else { move.copy(o).sub(follow); const far = move.length(); move.multiplyScalar(Math.max(1 - Math.exp(-dt * 7), far > 0.45 ? 1 - 0.45 / far : 0)); follow.add(move); camera.position.add(move); controls.target.add(move); }
+      stage.dojo(dt, { at: follow, hero: o, deep, fighting: f, camera }); if (f) return;
+      if (making() && focusAt !== G.maker.focus) { focusAt = G.maker.focus; focusT = 1.1; }
+      if (making() && focusT > 0) {                              // glide to the part being dressed, and round to the back for capes and gear
+        const [y, d] = G.maker.focus, k = 1 - Math.exp(-dt * 7), sp = controls.off.setFromVector3(f1.copy(camera.position).sub(controls.target)), want = d === 4.6 ? Math.PI - .45 : .38; focusT -= dt; let turn = want - sp.theta; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+        sp.theta += turn * k; sp.phi += (1.47 - sp.phi) * k; sp.radius += (d * (view.w > view.h ? 1 : 1.5) - sp.radius) * k; controls.target.y += (y - controls.target.y) * k; camera.position.setFromSpherical(sp).add(controls.target);
+      }
+      controls.update(); push += (pushTo - push) * (1 - Math.exp(-dt * (pushTo < 0 ? 12 : 2.2))); shake *= Math.exp(-dt * 7);
+      const zoom = 1 / (1 - push * (calm ? 0.4 : 1)); if (Math.abs(zoom - was) > 1e-4) { camera.zoom = zoom; camera.updateProjectionMatrix(); was = zoom; }
+      this.kick = [shake * 0.030 * Math.sin(clock * 61), shake * 0.030 * Math.sin(clock * 73 + 1)];
+    },
+    // small star where a strike lands
+    flash(dt, cam) { for (const f of flashes) { f.userData.t += dt; const u = f.userData.t / 0.16; f.visible = u < 1; f.scale.setScalar(0.08 + 0.30 * Math.sqrt(u)); f.material.opacity = Math.max(0, 1 - u); f.quaternion.copy(cam.quaternion); f.rotateZ(f.userData.r); } },
+    draw() { const k = this.kick || [0, 0], f = fighting(); if (!f) { camera.position.x += k[0]; camera.position.y += k[1]; } renderer.render(stage.scene, camera); if (!f) { camera.position.x -= k[0]; camera.position.y -= k[1]; } },
+  };
+}

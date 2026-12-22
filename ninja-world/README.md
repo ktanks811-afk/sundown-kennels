@@ -1,0 +1,20 @@
+# Ninja world
+
+A 3D open world action game for phones, played sideways: create a ninja, fly over a huge island, find scrolls, and fight 15 rivals. It is an installable web app and works offline once it has loaded.
+
+Plain HTML and ES modules. No framework and no build step; three.js and the fonts are in the folder.
+
+## Changing the game
+
+After changing any file, run `node tools/stamp.mjs`. It writes each file's fingerprint into `sw.js`, which is how phones know what to fetch again. Players get the new version the next time they start the game after it has been fetched.
+
+- `game.js` starts the game and switches between the dojo and the world
+- `dojo.js` home screen, forms and character creator; `explore.js` open world
+- `duel.js`, `rivals.js` the fights and the 15 rivals (add rivals only at the end: saves count by position)
+- `app.js`, `sw.js`, `manifest.webmanifest` the installable app
+
+## Running and testing
+
+    python3 -m http.server 8000                 # then open http://localhost:8000
+    TOUCH=1 node tests/run.cjs tests/b.cjs 740 360   # controls and layout on a phone (needs Playwright)
+    node tests/app.cjs <a copy of this folder>       # offline play and updating

@@ -1,0 +1,175 @@
+// A one-on-one fight between two loaded fighters: movement, hits, guarding, health, energy, forms and a computer opponent.
+//   const fight = new Fight({ hero, rival, fx, sound, onEvent });
+//   fight.start({ level: 42, difficulty: 1 });      // the form the hero powers up into; 0 easy, 1 normal, 2 hard
+//   fight.press('attack');                          // attack heavy shot dodge vanish special power
+//   fight.update(dt, { move: Vector3, guard: bool, charge: bool });   // move is a world direction, length 0 to 1
+// fight.hero and fight.rival hold hp, energy (0 to 1), form and combo for drawing the bars.
+import * as THREE from 'three';
+import { FORMS } from './ninja-forms.js';
+
+export const HP = 1000, COST = { shot: 7, vanish: 14, special: 45, power: 35, dodge: 0 }, ARENA = 8.5;
+// damage, how the target reacts, reach from chest to chest, and energy gained
+const STRIKES = {
+  Jab: { dmg: 20, react: 'HurtA', reach: 1.45, freeze: 0.045 }, Cross: { dmg: 26, react: 'HurtB', reach: 1.5, freeze: 0.05 }, Hook: { dmg: 30, react: 'HurtA', reach: 1.45, freeze: 0.06 }, Uppercut: { dmg: 38, react: 'HurtUp', reach: 1.45, freeze: 0.08 },
+  Roundhouse: { dmg: 44, react: 'Stagger', reach: 1.75, freeze: 0.09, heavy: true }, SpinKick: { dmg: 64, react: 'KnockDown', reach: 1.85, freeze: 0.13, heavy: true }, Kick: { dmg: 58, react: 'Stagger', reach: 1.8, freeze: 0.11, heavy: true, breaks: true }, Launcher: { dmg: 54, react: 'Launch', reach: 1.6, freeze: 0.12, heavy: true },
+};
+const DOWNED = new Set(['KnockDown', 'Launch', 'GetUp', 'KnockOut']), WALK = { WalkF: 1.07, WalkB: 0.93, StrafeL: 0.86, StrafeR: 0.86, Run: 3.25 }, V = () => new THREE.Vector3(), a = V(), b = V(), c = V();
+const turnTo = (o, yaw, k) => { let d = yaw - o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.rotation.y += d * k; };
+
+class Fighter {
+  constructor(game, ninja, side) { this.game = game; this.n = ninja; this.side = side; this.glow = ninja.color; }
+  reset(z, level) {
+    const n = this.n; Object.assign(this, { hp: HP, shown: HP, energy: 0.45, combo: 0, comboT: 0, safe: 0, freeze: 0, cool: 0, want: null, level, wasDown: false, launcher: false, dead: false, chip: 0, rest: 0, blocks: 0, away: 0, spark: 0, struck: false, casting: null });
+    n.powerDown(); n.show(true); n.rest = 'Idle'; n.play('Idle'); n.speed = 1; n.travel = true; n.object.position.set(0, 0, z); n.object.rotation.y = z < 0 ? 0 : Math.PI;
+    n.onHit = h => this.strike(h); n.onStage = (s, f) => { this.stage?.(s, f); this.game.stage(this, s, f); };
+  }
+  get pos() { return this.n.object.position; } get form() { return this.n.form; } get stats() { return this.n.form?.stats || { power: 1, speed: 1, tough: 1, drain: 0 }; }
+  get colors() { return this.form ? this.form.glow : this.side ? ['#ff3355', '#ffb3c0'] : ['#35e0e6', '#d8ffff']; }
+  get down() { return DOWNED.has(this.n.current); } get free() { return this.n.free && !this.dead && !this.away; }
+  get attacking() { return !!STRIKES[this.n.current] && !this.struck; }
+  chest(out) { return this.n.bone('Chest', out); }
+  yawTo(foe) { return Math.atan2(foe.pos.x - this.pos.x, foe.pos.z - this.pos.z); }
+  spend(k) { const e = COST[k] / 100; if (this.energy < e) { if (!this.side) { this.game.sound?.play('empty'); this.game.emit('empty', this, k); } return false; } this.energy -= e; return true; }
+  gain(e) { this.energy = Math.min(1, this.energy + e); }
+
+  press(k) {
+    const n = this.n, foe = this.foe, cur = n.current; if (this.dead || this.away) return; if (n.transforming) return;
+    if (this.down) { if (k === 'attack' || k === 'dodge') this.want = null; return; }
+    const chain = ['Jab', 'Cross', 'Hook', 'Uppercut', 'Roundhouse', 'SpinKick'].includes(cur);
+    if (k === 'vanish') { if (cur === 'Vanish' || cur === 'Appear' || cur === 'GuardHit' || cur.startsWith('Sig')) return; if (this.spend('vanish')) this.vanish(); return; }      // also escapes a beating
+    if (k === 'attack' && chain && cur !== 'SpinKick') { n.attack(); return; }
+    if (this.rest > 0 && (k === 'attack' || k === 'heavy')) { if (this.rest < 0.3) this.want = { k, t: 0.35 }; return; }
+    if ((!this.free || this.rest > 0 && k === 'attack') && !(k === 'heavy' && chain)) { this.want = { k, t: 0.35 }; return; }                   // a tap that came a little early still counts
+    if (k === 'attack') this.swing(() => n.attack());
+    if (k === 'heavy') { if (chain) { if (this.landed && cur !== 'Uppercut') { this.launcher = true; this.swing(() => n.play('Uppercut')); } else this.want = { k, t: 0.35 }; } else this.swing(() => n.play('Kick')); }
+    if (k === 'shot' && this.spend('shot')) { this.face(1); n.play('Shot'); }
+    if (k === 'dodge' && this.cool <= 0) this.dodge();
+    if (k === 'special') { if (this.spend('special')) { this.face(1); n.special(); this.windup(); } }
+    if (k === 'power') { if (this.form) { n.powerDown(); this.game.sound?.play('down'); } else if (this.spend('power')) { this.face(1); n.transform(this.level); } }
+  }
+  swing(go) { this.launcher &&= this.n.current !== 'Uppercut'; this.landed = this.struck = false; this.face(1); go(); this.game.sound?.play('swing'); }
+  face(k) { turnTo(this.n.object, this.yawTo(this.foe), k); }
+  dodge() {
+    const m = this.move, n = this.n; this.cool = 0.45; this.safe = Math.max(this.safe, 0.34); let name = 'HopBack';
+    if (m && m.length() > 0.3) { a.set(0, 0, 1).applyQuaternion(n.object.quaternion); const f = a.dot(m) / m.length(); b.set(1, 0, 0).applyQuaternion(n.object.quaternion); const s = b.dot(m) / m.length(); name = Math.abs(s) > Math.abs(f) ? (s > 0 ? 'SlipL' : 'SlipR') : f > 0 ? 'Dash' : 'HopBack'; }
+    this.game.sound?.play(name === 'Dash' ? 'dash' : 'dodge'); n.play(name); if (name === 'Dash') this.game.fx.dust(a.copy(this.pos).setY(0.05), 0.9);
+  }
+  vanish() { const n = this.n; this.safe = 0.7; this.want = null; n.play('Vanish'); this.away = 0.0001; this.game.sound?.play('vanish'); this.game.fx.vanish(this.pos.clone(), this.colors[0]); n.show(false); }
+  windup() {
+    const n = this.n, m = n.moves[n.current], S = () => n.speed || 1, el = this.form?.element; this.casting = el || 'None'; this.game.sound?.play('gather', { level: this.form?.level || 0 });
+    if (el) this.game.fx.windup(out => { n.bone('LeftFingers1', a); n.bone('RightFingers1', b); out.copy(a).add(b).multiplyScalar(0.5); }, this.colors, m.hit / S()); this.safe = Math.max(this.safe, 0); this.game.emit('special', this, this.casting);
+  }
+
+  // The instant a move connects, reported by the animation
+  strike({ move, position }) {
+    const g = this.game, foe = this.foe, n = this.n; if (g.state === 'idle') return;
+    if (move === 'Shot') { const [c1] = this.colors, dmg = 34; g.sound?.play('shot'); g.fx.flash(position, c1, 0.3); g.fx.shot(n.bone('RightFingers2', V()), () => foe.chest(V()), c1, 0.11, 10.5 * Math.min(1.5, this.stats.speed), (p, d) => { if (d > 0.55 || foe.away || foe.dead) return false; if (foe.safe > 0) return false; g.fx.spray(p.clone(), this.colors, { n: 10, speed: 3.5 }); g.fx.flash(p.clone(), c1, 0.5); foe.take(this, { dmg, react: 'HurtA', freeze: 0.03 }); return true; }); return; }
+    if (n.moves[move].special || move === 'Blast') return this.release();
+    const S = move === 'Uppercut' && this.launcher ? STRIKES.Launcher : STRIKES[move]; if (!S) return; this.struck = true; a.copy(foe.pos).sub(this.pos); a.y = 0; const d = a.length(); a.normalize(); b.set(0, 0, 1).applyQuaternion(n.object.quaternion);
+    if (d > S.reach * 1.06 || a.dot(b) < 0.35 || foe.away || (foe.down && !(foe.n.current === 'Launch' && foe.n.time < 0.7))) return;
+    if (foe.safe > 0) { g.emit('dodged', foe); return; }
+    this.landed = true; if (!foe.guarding(this)) g.fx.flash(position, '#fff6d0', S.heavy ? 0.5 : 0.3, 0.12); foe.take(this, S, position); this.freeze = S.freeze; this.combo++; this.comboT = 1.3; this.gain(S.heavy ? 0.055 : 0.04);
+  }
+  release() {
+    const g = this.game, foe = this.foe, n = this.n, el = this.casting || 'None', from = V(); n.bone('LeftFingers1', a); n.bone('RightFingers1', b); from.copy(a).add(b).multiplyScalar(0.5); const to = foe.chest(V()), floor = foe.pos.clone().setY(0), total = 200; if (foe.down) to.y = Math.max(to.y, 0.4);
+    g.sound?.special(el, 'cast'); g.shake(0.5); let caught = null;                 // a clean dodge or teleport at the start escapes the whole attack
+    const hit = (k, last) => { if (g.state !== 'fight' && g.state !== 'over') return; if (caught === null) caught = !foe.away && !(foe.safe > 0) && foe.pos.distanceTo(floor) < 1.5; if (last || k > 0.35) { g.sound?.special(el, 'land'); g.shake(last ? 1.2 : 0.6); } if (!caught) { if (last) g.emit('dodged', foe); return; } if (foe.dead) return; this.combo++; this.comboT = 1.6; foe.take(this, { dmg: total * k, react: last ? 'KnockDown' : 'HurtLow', freeze: last ? 0.12 : 0.02, heavy: last, special: true }); };
+    if (el === 'None') { n.reach = (Math.max(1, from.distanceTo(to) - 0.2)) / n.object.scale.z; [0.1, 0.24, 0.38, 0.55].forEach((t, i) => g.fx.later(t, () => { hit(i === 3 ? 0.4 : 0.2, i === 3); g.fx.spray(foe.chest(V()), this.colors, { n: 10, speed: 5 }); })); } else g.fx.special(el, { from, to, floor, colors: this.colors, hit });
+  }
+  guarding(from) { if (!(this.n.current === 'Guard' || this.n.current === 'GuardHit')) return false; a.copy(from.pos).sub(this.pos).setY(0).normalize(); b.set(0, 0, 1).applyQuaternion(this.n.object.quaternion); return a.dot(b) > 0.1; }
+  take(from, S, at = null) {
+    const g = this.game, n = this.n; if (this.dead) return; at ||= this.chest(V()); let dmg = 0.85 * S.dmg * from.stats.power / this.stats.tough * (from.side ? g.might : 1); dmg *= Math.max(0.45, 1 - from.combo * 0.035);
+    const guard = this.guarding(from), armour = n.transforming || n.current.startsWith('Sig') || n.current === 'Blast';
+    if (guard) { dmg *= S.breaks ? 0.4 : S.special ? 0.35 : 0.14; this.gain(0.02); g.sound?.play('guard'); n.bone('LeftHand', c); g.fx.shield(c.clone(), from.chest(V()), this.colors[0]); } else { this.gain(0.022); g.sound?.play(S.heavy ? 'heavy' : 'hit'); if (!S.special) { a.copy(this.pos).sub(from.pos).setY(0).normalize(); g.fx.spray(at.clone(), ['#fff3b0', from.colors[0]], { n: S.heavy ? 18 : 9, speed: S.heavy ? 5.5 : 3.6, dir: a.multiplyScalar(0.4).clone() }); } if (S.heavy) { g.fx.ring(at.clone(), '#fff3d0', { size: 1.1, life: 0.28, flat: false, dir: from.chest(V()) }); g.shake(0.55); } }
+    this.hp = Math.max(0, this.hp - dmg); this.freeze = armour ? 0 : S.freeze; this.chip = 0.5; g.emit('damage', this, dmg);
+    if (this.hp <= 0) { this.dead = true; turnTo(n.object, this.yawTo(from), 1); n.speed = 1; n.play('KnockOut'); this.want = null; g.knockout(this); return; }
+    if (armour && !(S.heavy && !n.transforming)) return;                             // transformations and lighter hits on a signature attack are not interrupted
+    this.want = null; this.casting = null;
+    if (guard && !S.breaks) {
+      turnTo(n.object, this.yawTo(from), 1); n.play('GuardHit');
+      if (!S.special && !S.scaled && ++this.blocks >= 4) { this.blocks = 0; g.fx.ring(this.pos.clone().setY(1), this.colors[0], { size: 1.6, life: 0.3 }); from.want = null; if (!from.dead && !from.down) { turnTo(from.n.object, from.yawTo(this), 1); from.n.play('Stagger'); } g.emit('repel', this); }      // four blocks in a row throw the attacker off balance
+      return;
+    }
+    if (this.down) { if (S.special && S.heavy) this.safe = 0.1; if (n.current !== 'Launch') return; }
+    turnTo(n.object, this.yawTo(from), 1); n.play(S.react); if (DOWNED.has(S.react)) n.rest = 'GetUp';
+  }
+
+  update(dt, move, guard, charge) {
+    const n = this.n, g = this.game, foe = this.foe, cur = n.current, st = this.stats; this.move = move;
+    this.freeze = Math.max(0, this.freeze - dt); this.safe = Math.max(0, this.safe - dt); this.cool = Math.max(0, this.cool - dt); this.rest = Math.max(0, this.rest - dt); if (cur !== 'Guard' && cur !== 'GuardHit') this.blocks = 0; if ((this.comboT -= dt) <= 0) this.combo = 0; if ((this.chip -= dt) <= 0) this.shown += (this.hp - this.shown) * (1 - Math.exp(-dt * 6));
+    if (cur === 'GetUp') { n.rest = 'Idle'; this.safe = Math.max(this.safe, 0.05); } else if (!this.down && n.rest === 'GetUp') n.rest = 'Idle';
+    if (this.down && !this.wasDown) this.landing = cur === 'Launch' ? 0.98 : cur === 'KnockOut' ? 0.74 : 0.57; if (this.down && this.landing && n.time >= this.landing) { this.landing = 0; g.sound?.play('thud'); g.fx.dust(this.pos.clone().setY(0.05), 1.1); } this.wasDown = this.down;
+    if (this.away) {                                                                   // out of sight: reappear behind the other fighter
+      if ((this.away += dt) > 0.24) { this.away = 0; a.set(0, 0, 1).applyQuaternion(foe.n.object.quaternion); if (this.pos.distanceTo(foe.pos) < 7) this.pos.copy(foe.pos).addScaledVector(a, -1.15); else this.pos.addScaledVector(b.copy(foe.pos).sub(this.pos).normalize(), 4); this.pos.y = 0; g.bound(this); this.face(1); n.show(true); n.play('Appear'); g.fx.vanish(this.pos.clone(), this.colors[0]); g.sound?.play('appear'); this.safe = 0.18; } return void n.update(0); }
+    if (this.want && (this.want.t -= dt) <= 0) this.want = null; if (this.want && this.free && !(this.rest > 0 && /attack|heavy/.test(this.want.k))) { const k = this.want.k; this.want = null; this.press(k); }
+    this.gain(dt * (this.side ? [0.008, 0.02, 0.035][g.difficulty] : 0.012)); if (this.form && !n.transforming) { this.energy -= dt * st.drain / 100; if (this.energy <= 0) { this.energy = 0; n.powerDown(); g.sound?.play('down'); g.emit('spent', this); } }
+    const loop = n.moves[n.current].loop, idle = this.free && (loop || n.current === 'Appear' || STRIKES[n.current] || /^(Slip|Hop|Dash|Hurt|Shot|GuardHit|Stagger)/.test(n.current)), speed = move ? Math.min(1, move.length()) : 0; let pace = 0.9 + 0.1 * st.speed, name = null;
+    if (STRIKES[n.current] || n.current === 'Shot' || /^(Slip|Hop|Dash)/.test(n.current)) pace = 1.04 * Math.min(1.35, st.speed);
+    this.charging = false;
+    if (idle && g.state === 'fight') {
+      if (guard) name = 'Guard'; else if (charge) { name = 'PowerUp'; this.charging = true; this.gain(dt * 0.30); if ((this.spark -= dt) < 0) { this.spark = 0.09; g.fx.charge(this.pos.clone(), this.colors[0]); if (Math.random() < 0.3) g.fx.ring(this.pos.clone().setY(0.04), this.colors[0], { size: 1.3, life: 0.5, width: 0.04 }); } }
+      else if (speed > 0.15) {
+        a.set(0, 0, 1).applyQuaternion(n.object.quaternion); const f = a.dot(move) / move.length(), far = this.pos.distanceTo(foe.pos), run = speed > 0.75 && f > 0.55 && far > 1.5; b.set(1, 0, 0).applyQuaternion(n.object.quaternion); const s = b.dot(move) / move.length();
+        const v = (run ? 4.7 : 1.85) * st.speed * (f < -0.3 ? 0.9 : 1); name = run ? 'Run' : Math.abs(s) > Math.abs(f) ? (s > 0 ? 'StrafeL' : 'StrafeR') : f > 0 ? 'WalkF' : 'WalkB'; pace = v / WALK[name]; const step = v * dt * (run ? 1 : Math.max(0.6, speed)); if (!(f > 0 && far < 0.95)) this.pos.addScaledVector(c.copy(move).normalize(), this.freeze ? 0 : step);
+      } else if (loop) name = 'Idle';
+      if (name && n.current !== name) { n.rest = 'Idle'; n.play(name); }
+    } else if (loop && n.current !== 'Idle' && !n.transforming && g.state !== 'fight') n.play('Idle');
+    // turn to face the opponent, except while being thrown around
+    if (!this.dead && !this.down && !(n.current === 'Dash' && !n.free) && !foe.away) this.face(1 - Math.exp(-dt * (loop ? 12 : this.attacking ? 9 : 2)));
+    // attacks home in, so a strike started just out of range still arrives
+    if (this.attacking && !foe.away && !foe.down) { a.copy(foe.pos).sub(this.pos).setY(0); const d = a.length(), gap = d - 1.02; if (gap > 0 && d < 3.4) this.pos.addScaledVector(a.normalize(), this.freeze ? 0 : Math.min(gap, dt * 7.5 * st.speed)); }
+    if (n.current !== this.lastMove) { if (n.current === 'SpinKick' || n.current === 'Kick' && !this.side) this.rest = n.current === 'Kick' ? 0.5 : 0.95;                  // a finisher leaves an opening
+       if (STRIKES[n.current]) { this.struck = false; this.landed = false; if (n.current !== 'Uppercut') this.launcher = false; if (this.lastMove && STRIKES[this.lastMove]) g.sound?.play(STRIKES[n.current].heavy ? 'bigswing' : 'swing'); } this.lastMove = n.current; }
+    n.speed = this.freeze ? 0.04 : pace; const back = n.current === 'Dash' && this.pos.distanceTo(foe.pos) < 1.25; n.travel = !back && !(this.attacking && this.pos.distanceTo(foe.pos) < 0.95); n.update(dt); this.pos.y = 0;
+  }
+}
+
+export class Fight {
+  constructor({ hero, rival, fx, sound = null, onEvent = null, onShake = null }) { this.fx = fx; this.sound = sound; this.onEvent = onEvent; this.onShake = onShake; this.hero = new Fighter(this, hero, 0); this.rival = new Fighter(this, rival, 1); this.hero.foe = this.rival; this.rival.foe = this.hero; this.state = 'idle'; this.time = 0; }
+  emit(type, who, data) { this.onEvent?.(type, who, data); }
+  shake(k) { this.onShake?.(k); }
+  start({ level = 1, difficulty = 1, rivalLevel = null } = {}) {
+    this.fx.clear(); this.difficulty = difficulty; this.might = [0.7, 1.05, 1.35][difficulty]; const other = level + (level > 150 ? -1 : 1) * 20 * (1 + Math.floor(Math.random() * 3)) + Math.floor(Math.random() * 9) - 4;
+    this.hero.reset(-1.7, level); this.rival.reset(1.7, rivalLevel || Math.min(300, Math.max(1, other))); this.state = 'ready'; this.clock = 1.5; this.ai = { t: 0, plan: 'wait', move: V(), guard: false, charge: false, hits: 0, side: 1 }; this.slow = 1; this.emit('ready'); this.sound?.play('gong');
+  }
+  stop() { this.state = 'idle'; this.sound?.charge(false); this.fx.clear(); for (const f of [this.hero, this.rival]) { f.n.show(true); f.n.onHit = f.n.onStage = null; f.n.rest = 'Idle'; f.n.powerDown(); f.n.play('Idle'); f.n.speed = 1; f.n.travel = true; f.n.reach = 14; } }
+  press(k) { if (this.state === 'fight') this.hero.press(k); }
+  knockout(who) { this.state = 'over'; this.winner = who.foe; this.slow = 0.25; this.clock = 2.6; this.sound?.play('ko'); this.sound?.charge(false); this.shake(1.4); this.emit('ko', who); }
+  stage(f, s, form) { const S = this.sound; if (s === 'gather') S?.play('gather', { level: form.level }); if (s === 'strain') S?.play('roar', { depth: f.side ? 0.95 : 0.25, level: form.level }); if (s === 'burst') { S?.play('burst', { level: form.level }); this.shake(1); this.fx.dust(f.pos.clone().setY(0.05), 2); if (f.pos.distanceTo(f.foe.pos) < 2.4 && f.foe.safe <= 0 && !f.foe.down && this.state === 'fight') f.foe.take(f, { dmg: 30, react: 'KnockDown', freeze: 0.05, heavy: true }); } this.emit('stage', f, { stage: s, form }); }
+  bound(f) { const r = Math.hypot(f.pos.x, f.pos.z); if (r > ARENA) { f.pos.x *= ARENA / r; f.pos.z *= ARENA / r; } }
+  update(dt, input = {}) {
+    if (this.state === 'idle') return; this.time += dt; const { hero, rival } = this;
+    if (this.state === 'ready' && (this.clock -= dt) <= 0) { this.state = 'fight'; this.emit('fight'); }
+    if (this.state === 'over') { this.clock -= dt; this.slow += (1 - this.slow) * (1 - Math.exp(-dt * 0.9)); if (this.clock <= 0 && !this.told) { this.told = true; if (this.winner.n.moves[this.winner.n.current].loop) this.winner.n.play('Finish5'); this.sound?.play(this.winner === hero ? 'win' : 'lose'); this.emit('result', this.winner); } } else { this.told = false; this.slow = 1; }
+    const t = dt * this.slow, ai = this.think(t); hero.update(t, input.move, input.guard, input.charge); rival.update(t, ai.move, ai.guard, ai.charge);
+    this.sound?.charge(this.state === 'fight' && (hero.charging || rival.charging));
+    // bodies never overlap
+    if (!hero.away && !rival.away && !hero.down && !rival.down) { a.copy(rival.pos).sub(hero.pos).setY(0); const d = a.length(); if (d < 0.82) { if (d < 1e-3) a.set(0, 0, 1); else a.divideScalar(d); const push = (0.82 - d) / 2; hero.pos.addScaledVector(a, -push); rival.pos.addScaledVector(a, push); } }
+    this.bound(hero); this.bound(rival); this.fx.update(t);
+  }
+  // ---------- the computer opponent: every fraction of a second it looks at the situation and picks a plan
+  think(dt) {
+    const A = this.ai, me = this.rival, foe = this.hero, D = this.difficulty, R = Math.random; A.t -= dt; if (this.state !== 'fight' || me.dead) { A.guard = A.charge = false; A.move.set(0, 0, 0); return A; }
+    a.copy(foe.pos).sub(me.pos).setY(0); const d = a.length(), to = a.normalize().clone(), side = V().set(to.z, 0, -to.x).multiplyScalar(A.side), threat = foe.attacking && d < 2.4;
+    if (threat && !A.seen) { A.seen = true; const r = R(); if (me.free) { if (r < [0.12, 0.36, 0.56][D]) { A.plan = 'guard'; A.t = 0.35 + R() * 0.4; } else if (r < [0.16, 0.46, 0.70][D]) { A.move.copy(R() < 0.5 ? side : to).multiplyScalar(R() < 0.5 ? 1 : -1); me.move = A.move; me.press('dodge'); A.t = 0.3; } } else if (/^Hurt/.test(me.n.current) && me.energy > 0.2 && r < [0.02, 0.14, 0.28][D]) me.press('vanish'); } if (!foe.attacking) A.seen = false;
+    if (me.n.current === 'GuardHit' && me.free && d < 1.9 && R() < dt * [1, 4, 8][D]) { me.press(R() < 0.4 ? 'heavy' : 'attack'); A.plan = 'combo'; A.hits = 2 + D; A.t = 0.9; }                  // strikes back out of a block
+    if (foe.n.current === 'Stagger' && me.free && d < 2.2 && A.plan !== 'combo' && R() < dt * [2, 7, 14][D]) { me.press('attack'); A.plan = 'combo'; A.hits = 3 + D; A.t = 1.2; }
+    const cast = foe.n.current.startsWith('Sig') || foe.n.current === 'Blast'; if (cast && !A.dodgeCast) { A.dodgeCast = true; A.react = [0.75, 0.42, 0.25][D] < R() ? foe.n.moves[foe.n.current].hit - 0.02 : 99; } if (!cast) A.dodgeCast = false; if (cast && foe.n.time > A.react && me.free) { A.react = 99; if (R() < 0.5 && me.energy > 0.15) me.press('vanish'); else { A.plan = 'guard'; A.t = 1.3; } }
+    if (A.plan === 'combo' && A.hits > 0 && me.landed && me.n.time > 0.12 && STRIKES[me.n.current]) { me.landed = false; A.hits--; if (A.hits === 0 && R() < 0.35 && me.n.current !== 'Uppercut') me.press('heavy'); else me.press('attack'); }
+    if (A.t <= 0 && me.free) {
+      const r = R(), lull = [0.50, 0.20, 0.06][D]; A.side = R() < 0.5 ? 1 : -1; const open = foe.n.current === 'Stagger' || foe.charging || foe.n.transforming;
+      if (!me.form && me.energy > 0.5 && (me.hp < HP * 0.72 || foe.form) && d > 1.6 && r < 0.55) { me.press('power'); A.plan = 'wait'; A.t = 0.5; }
+      else if (me.energy > 0.5 && d > 1.3 && !foe.down && r < (open ? 0.6 : 0.13 + 0.06 * D)) { me.press('special'); A.plan = 'wait'; A.t = 1.2; }
+      else if (foe.down) { if (me.energy < 0.6) { A.plan = 'charge'; A.t = 0.7 + R() * 0.5; } else { A.plan = R() < 0.5 ? 'circle' : 'back'; A.t = 0.6; } }
+      else if (d > 4.2) { if (r < 0.28 && me.energy > 0.2) { me.press('shot'); A.plan = 'wait'; A.t = 0.45; } else if (r < 0.45 && me.energy < 0.7) { A.plan = 'charge'; A.t = 0.6 + R() * 0.8; } else { A.plan = 'close'; A.t = 0.7; } }
+      else if (d > 1.7) { if (r < lull) { A.plan = 'circle'; A.t = 0.5 + R() * 0.7; } else if (r < lull + 0.14 && me.energy > 0.3) { me.press('vanish'); A.plan = 'combo'; A.hits = 2 + Math.floor(R() * 3); A.start = true; A.t = 0.32; } else if (r < lull + 0.24) { me.press('shot'); A.plan = 'wait'; A.t = 0.4; } else { A.plan = 'close'; A.t = 0.45; } }
+      else if (r < lull) { A.plan = R() < 0.5 ? 'guard' : 'back'; A.t = 0.35 + R() * 0.5; }
+      else if (r < lull + 0.16) { me.press('heavy'); A.plan = 'wait'; A.t = 0.7; }
+      else { A.plan = 'combo'; A.hits = 1 + Math.floor(R() * (3 + 1.5 * D)); me.press('attack'); A.t = 0.45 + 0.2 * A.hits + [0.7, 0.25, 0.05][D]; }
+    }
+    if (A.plan === 'combo' && A.start && me.free) { A.start = false; me.press('attack'); A.t = 1; }
+    A.guard = A.plan === 'guard'; A.charge = A.plan === 'charge' && d > 1.8; A.move.set(0, 0, 0);
+    if (A.plan === 'close') { if (d > 1.35) A.move.copy(to); else A.t = 0; } if (A.plan === 'circle') A.move.copy(side).multiplyScalar(0.7); if (A.plan === 'back') A.move.copy(to).multiplyScalar(-0.7);
+    return A;
+  }
+}

@@ -1,0 +1,180 @@
+// The open world: flying and running, the camera, discoveries, the map screen, and walking up to rivals.
+import * as THREE from 'three';
+import { loadWorld, BIOMES } from './world.js';
+import { buildPlaces } from './places.js';
+import { buildRivals } from './rivals.js';
+const $ = id => document.getElementById(id), KEY = 'ninja-world-v1', clamp = THREE.MathUtils.clamp, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+
+export async function makeExplore(G, saved) {
+  const { hero, sound, fx, stage, view, camera: near, renderer, touch, calm } = G, canvas = renderer.domElement, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.8, 30000);
+  const world = await loadWorld(); scene.add(world.group); scene.fog = world.fog; await G.breathe(); const places = buildPlaces(world, scene); await G.breathe(); const rings = buildRivals(world), S = world.size, P = world.info.places;
+  let active = false; const duel = () => G.duel?.on, busyScreen = () => !!document.querySelector('dialog[open]') || $('atlas').classList.contains('on'), usable = () => active && !duel() && !busyScreen();
+
+  // ---------- what the player has found is kept on this device
+  let store = {}; try { store = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {} if (saved?.found) store = saved;
+  const found = new Set(store.found || []), got = new Set(store.scrolls || []), hideGot = () => places.scrolls.forEach((s, i) => { if (got.has(i)) { s.got = true; s.o.visible = false; } }), paintBeams = () => { for (const r of rings) r.beam.visible = !G.beaten.has(r.i); }; hideGot(); paintBeams();
+  const pos = new THREE.Vector3(-1890, 175, 1390), vel = new THREE.Vector3(); let yaw = 1.86, pitch = -0.02, flying = true, facing = yaw, lean = 0, roll = 0, hop = 0;
+  const goBack = s => { if (!Array.isArray(s.pos) || s.pos.length !== 3 || !s.pos.every(Number.isFinite)) return false; pos.fromArray(s.pos); yaw = facing = +s.yaw || 0; flying = s.flying !== false; return true; };
+  const state = () => ({ found: [...found], scrolls: [...got], pos: pos.toArray().map(v => +v.toFixed(1)), yaw: +yaw.toFixed(3), flying }), save = () => { try { localStorage.setItem(KEY, JSON.stringify(state())); } catch {} };
+
+  // ---------- controls: left thumb moves, right thumb looks
+  const stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, drag = new Map(), hold = { up: false, down: false, boost: false }, keys = {}; let sinceLook = 9, pinch = 0, zoom = 1, tapUp = false;
+  const pad = $('wpad'), knob = pad.firstElementChild, px = view.x, py = view.y;
+  canvas.addEventListener('pointerdown', e => { if (!usable()) return; try { canvas.setPointerCapture(e.pointerId); } catch {} if (e.pointerType === 'touch' && stick.id === null && px(e) < view.w * 0.45 && py(e) > view.h * 0.35) { Object.assign(stick, { id: e.pointerId, ox: px(e), oy: py(e) }); const r = pad.offsetWidth / 2; pad.style.cssText = `left:${px(e) - r}px;top:${py(e) - r}px;bottom:auto`; } else drag.set(e.pointerId, [px(e), py(e)]); });
+  canvas.addEventListener('pointermove', e => {
+    if (e.pointerId === stick.id) { let x = (px(e) - stick.ox) / 56, y = (py(e) - stick.oy) / 56; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; knob.style.transform = `translate(${x * 42}px,${y * 42}px)`; return; }
+    const l = drag.get(e.pointerId); if (!l || !usable()) return; const dx = px(e) - l[0], dy = py(e) - l[1]; l[0] = px(e); l[1] = py(e);
+    if (drag.size > 1) { const [a, b] = [...drag.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom = clamp(zoom * pinch / d, 0.5, 2.6); pinch = d; return; }
+    const k = e.pointerType === 'touch' ? 0.0062 : 0.0042; yaw -= dx * k; pitch = clamp(pitch - dy * k * 0.8, -1.25, 0.95); sinceLook = 0;
+  });
+  const dropStick = () => { stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; pad.style.cssText = ''; }, release = e => { if (e.pointerId === stick.id) dropStick(); drag.delete(e.pointerId); pinch = 0; }; for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(n, release);
+  canvas.addEventListener('wheel', e => { if (!usable()) return; e.preventDefault(); zoom = clamp(zoom * Math.exp(e.deltaY * 0.001), 0.5, 2.6); }, { passive: false });
+  for (const n of ['up', 'down', 'boost']) { const b = $(n), on = v => e => { e.preventDefault(); if (v && n === 'up' && !hold.up) tapUp = true; hold[n] = v; b.classList.toggle('on', v); }; b.addEventListener('pointerdown', e => { try { b.setPointerCapture(e.pointerId); } catch {} on(true)(e); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, on(false)); }
+  const letGo = () => { dropStick(); drag.clear(); pinch = 0; tapUp = false; for (const k in keys) keys[k] = false; for (const k in hold) { hold[k] = false; $(k).classList.remove('on'); } };
+  for (const n of ['strike', 'cast', 'form']) { const b = $(n); b.addEventListener('pointerdown', e => { e.preventDefault(); ACT[n](); }); b.addEventListener('click', e => { if (e.detail === 0) ACT[n](); }); }
+  addEventListener('keydown', e => { if (!active || duel() || e.repeat || e.metaKey || e.ctrlKey && e.code !== 'ControlLeft' || document.querySelector('dialog[open]')) return; if (e.code === 'KeyM') { $('atlas').classList.contains('on') ? shutMap() : atlas(); return; } if (e.code === 'Escape') shutMap(); if (busyScreen()) return; if (e.code === 'Space') { e.preventDefault(); tapUp = true; } const a = { KeyJ: 'strike', KeyU: 'cast', KeyP: 'form' }[e.code]; if (a) ACT[a](); keys[e.code] = true; }); addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', letGo);
+  pad.classList.toggle('off', !touch);
+
+  // ---------- speed lines, rings and dust
+  const lines = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.05, 1), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0, depthWrite: false, fog: false }), 70), LP = Array.from({ length: 70 }, () => new THREE.Vector3((Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 120)); lines.frustumCulled = false; lines.renderOrder = 8; scene.add(lines);
+  const aura = new THREE.Mesh(new THREE.ConeGeometry(1.5, 9, 20, 6, true).rotateX(-Math.PI / 2).translate(0, 0, -2.9), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: world.uniforms.time, k: { value: 0 }, c: { value: new THREE.Color() } }, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float t,k;uniform vec3 c;varying vec3 p;void main(){float a=atan(p.y,p.x),z=(1.6-p.z)/9.;float f=.5+.5*sin(a*5.+sin(p.z*1.4+t*18.)*1.4);float v=smoothstep(.35,.75,f)*smoothstep(0.,.12,z)*pow(1.-z,1.4);gl_FragColor=vec4(c*v*k*.8,1.);}' })); aura.renderOrder = 6; aura.visible = false; scene.add(aura);
+  const hoops = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.TorusGeometry(1, 0.05, 6, 48), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, depthWrite: false, fog: false })); m.visible = false; m.userData.t = 9; scene.add(m); return m; }); let rn = 0; const hoop = (dir, s) => { const m = hoops[rn++ % 3]; m.position.copy(pos).y += 1; m.quaternion.setFromUnitVectors(Z, dir); m.userData.t = 0; m.userData.s = s; };
+  const NP = 90, dust = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthWrite: false }), NP), DP = Array.from({ length: NP }, () => ({ p: new THREE.Vector3(), v: new THREE.Vector3(), t: 9, s: 1 })); dust.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(NP * 3).fill(1), 3); dust.frustumCulled = false; scene.add(dust); let dn = 0; const DC = new THREE.Color(), DM = new THREE.Matrix4(), DUST = ['#ffffff', '#d8c9a0', '#c8b98c', '#e0905c', '#f2d79a', '#ffffff', '#8a6a70', '#c8d8b8', '#f0c8d4', '#a79cd8', '#b8c8a0'];
+  const puff = (x, y, z, s, v, c) => { const i = dn++ % NP, d = DP[i]; d.p.set(x, y, z); d.v.set((Math.random() - 0.5) * v, Math.random() * v * 0.6, (Math.random() - 0.5) * v); d.t = 0; d.s = s; dust.setColorAt(i, DC.set(c)); dust.instanceColor.needsUpdate = true; };
+
+  // ---------- the ninja. The body stays near the stage's origin at `seat`, and `base` says where that origin lies in the world, so cloth and effects never lose precision.
+  const Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0), seat = new THREE.Vector3(), base = new THREE.Vector3(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.Vector3(), dir = new THREE.Vector3(), eye = new THREE.Vector3(), slip = new THREE.Vector3(); let dist = 9, speed = 0, boosting = false, wake = 0, far = 0, shake = 0, clock = 0, acting = false, casting = 0, leaping = false;
+  const busy = () => hero.transforming || acting && !hero.moves[hero.current].loop, act = n => { if (busy()) return; acting = leaping = false; hero.rest = n; if (hero.current !== n) hero.play(n); };
+  const ACT = {
+    strike() { if (!usable() || hero.transforming || casting > 0) return; if (leaping) leaping = false; acting = true; hero.speed = 1; hero.attack(); sound.play('swing'); },
+    cast() { if (!usable() || busy()) return; leaping = false; acting = true; hero.speed = 1; hero.special(); casting = hero.length; sound.play('gather', { level: hero.form?.level || 0 }); },
+    form() { if (!usable() || hero.transforming || casting > 0) return; acting = leaping = false; hero.speed = 1; if (hero.form) hero.powerDown(); else hero.transform(G.level); },
+  };
+  const hook = () => { hero.onHit = h => { if (hero.moves[h.move].special) { const el = G.castSpecial(hero, last => { shake = calm ? 0 : last ? 1 : 0.5; }); banner(G.signature(el), `${el} signature attack`); } else G.flash(h); }; hero.onStage = (s, f) => { G.stageSound(s, f); if (s === 'burst') { shake = calm ? 0 : 1; banner(f.name, `Form ${f.level}`); hoop(UP, 6); } }; };
+  const move = dt => {
+    let ix = stick.x + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), iy = -stick.y + (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0); const il = Math.hypot(ix, iy); if (il > 1) { ix /= il; iy /= il; } if (il < 0.12) ix = iy = 0;
+    let up = hold.up || keys.Space, down = hold.down || keys.KeyC || keys.ControlLeft, fast = hold.boost || keys.ShiftLeft || keys.ShiftRight; if (fast && !ix && !iy) iy = 1; if (casting > 0) { casting -= dt; ix = iy = 0; up = down = fast = tapUp = false; }     // a signature attack is thrown standing still
+    sinceLook += dt; if (sinceLook > 0.9 && ix) yaw -= ix * Math.abs(ix) * dt * (flying ? 0.95 : 1.25);
+    const tilt = Math.abs(pitch + 0.10) < 0.12 ? 0 : pitch + 0.10 - 0.12 * Math.sign(pitch + 0.10); fwd.set(Math.sin(yaw), 0, Math.cos(yaw)); side.set(-Math.cos(yaw), 0, Math.sin(yaw));
+    const floor = Math.max(0, world.floorAt(pos.x, pos.z, pos.y)), ground = pos.y - floor;
+    if (flying) {
+      const top = fast ? 270 : 78; want.set(0, 0, 0).addScaledVector(fwd, iy * Math.cos(tilt)).addScaledVector(side, ix); want.y = iy * Math.sin(tilt); want.multiplyScalar(top); if (up) want.y += fast ? 130 : 48; if (down) want.y -= fast ? 170 : 58;
+      vel.lerp(want, 1 - Math.exp(-dt * (casting > 0 ? 8 : fast ? 2.4 : 3.2)));
+      if (fast && !boosting) { dir.copy(want).normalize(); hoop(dir, 7); sound.play('dash'); shake = calm ? 0 : 0.6; if (ground < 12) for (let i = 0; i < 12; i++) puff(pos.x, floor + 0.3, pos.z, 1.6, 16, DUST[world.biomeAt(pos.x, pos.z)]); } boosting = fast;
+      if (ground < 0.35 && vel.y <= 0.5 && (down || (!fast && Math.hypot(vel.x, vel.z) < 14)) && floor > 0.4 && !up) { flying = false; vel.y = 0; sound.play('thud'); for (let i = 0; i < 10; i++) puff(pos.x, floor + 0.2, pos.z, 0.8, 9, DUST[world.biomeAt(pos.x, pos.z)]); }
+      tapUp = false;
+    } else {
+      boosting = fast; const top = fast ? 46 : 15; want.set(0, 0, 0).addScaledVector(fwd, iy).addScaledVector(side, ix).multiplyScalar(top); const k = ground < 0.2 ? 9 : 2.5; vel.x = damp(vel.x, want.x, k, dt); vel.z = damp(vel.z, want.z, k, dt); vel.y -= 42 * dt;
+      if (tapUp) { if (ground < 0.6) { vel.y = 21; hop = 0; sound.play('dodge'); if (!busy()) { leaping = true; acting = false; hero.rest = 'Idle'; hero.speed = 1; hero.play('Backflip'); } hoop(UP, 2); } else { flying = true; vel.y = 16; hoop(UP, 4); } } else if (up && hop > 0.34 && ground > 1) { flying = true; hoop(UP, 4); } hop += dt; tapUp = false;
+      if (floor <= 0.05 && ground < 0.3) { flying = true; vel.y = 14; }   // no swimming yet: hop up and fly over water
+    }
+    const sp = vel.length(), n = Math.max(1, Math.ceil(sp * dt / 6)); for (let i = 0; i < n; i++) {
+      pos.addScaledVector(vel, dt / n); if (world.pushOut(pos, 0.6)) vel.multiplyScalar(0.985);
+      const f = world.floorAt(pos.x, pos.z, pos.y), low = flying ? Math.max(f + 0.05, 0.9) : f; if (pos.y < low) { pos.y = low; if (vel.y < 0) vel.y = 0; } else if (!flying && vel.y <= 0 && pos.y - f < 0.9) pos.y = f;
+    }
+    pos.y = Math.min(pos.y, 2600); const lim = 7600; for (const a of ['x', 'z']) if (Math.abs(pos[a]) > lim) { pos[a] = lim * Math.sign(pos[a]); vel[a] = 0; }
+    speed = vel.length(); const flat = Math.hypot(vel.x, vel.z), air = pos.y - Math.max(0, world.floorAt(pos.x, pos.z, pos.y));
+    // turn the body toward where it is going
+    if (flat > 1.2) { const t = Math.atan2(vel.x, vel.z), d = Math.atan2(Math.sin(t - facing), Math.cos(t - facing)); facing += d * (1 - Math.exp(-dt * 9)); roll = damp(roll, flying ? clamp(-d * 2.2, -0.7, 0.7) : 0, 6, dt); } else roll = damp(roll, 0, 6, dt);
+    const upright = busy(); lean = damp(lean, !upright && flying && speed > 6 ? -Math.asin(clamp(vel.y / speed, -1, 1)) * 0.85 + (boosting ? 0.35 : 0) : 0, 7, dt); if (flying || !leaping || (hop > 0.25 && air < 0.3)) act(flying ? (speed > 9 ? 'Fly' : 'Idle') : flat > 1.6 ? 'Run' : 'Idle');
+    // spray over water, dust when sprinting
+    wake -= dt; if (wake < 0 && speed > 26 && air < 9) { const s = pos.y - air < 0.1; if (s || !flying || air < 5) { wake = 0.035; for (const q of [-1, 1]) puff(pos.x + side.x * q * 1.4, Math.max(0, pos.y - air) + 0.3, pos.z + side.z * q * 1.4, s ? 1.3 : 0.5, s ? 7 : 4, s ? '#ffffff' : DUST[world.biomeAt(pos.x, pos.z)]); } }
+    far = air;
+  };
+  const body = dt => {
+    slip.copy(vel).clampLength(0, 5); seat.addScaledVector(slip, dt); if (Math.hypot(seat.x, seat.z) > 400 || seat.y > 400) seat.set(0, 0, 0); if (seat.y < 0) seat.y = 0;
+    const o = hero.object; o.rotation.set(lean, facing, roll, 'YXZ'); o.position.copy(seat); hero.travel = false; hero.speed = hero.current === 'Run' ? clamp(Math.hypot(vel.x, vel.z) / 9, 0.7, 2.3) : 1; hero.update(dt); fx.update(dt); base.copy(pos).sub(seat); if (flying && speed < 9) base.y += Math.sin(clock * 2.2) * 0.15;
+    const k = aura.material.uniforms.k; k.value = damp(k.value, boosting && speed > 30 ? 1 : 0, 7, dt); aura.visible = k.value > 0.02; if (aura.visible) { aura.material.uniforms.c.value.copy(hero.color); aura.position.copy(pos).y += 1; aura.quaternion.setFromUnitVectors(Z, dir.copy(vel).normalize()); }
+    world.uniforms.shade.value.set(pos.x, pos.z, 0.9 + far * 0.03, clamp(0.5 - far * 0.008, 0, 0.5));
+  };
+  const ground = () => { const g = Math.max(0.6, world.heightAt(camera.position.x, camera.position.z) + 0.9); if (camera.position.y < g) camera.position.y = g; world.pushOut(camera.position, 0.4); };
+  const chase = dt => {
+    dist = damp(dist, (flying ? 9 + Math.min(speed, 270) * 0.024 : 6.8) * zoom * (camera.aspect < 0.8 ? 1.12 : 1), 4, dt); const fov = (camera.aspect < 0.8 ? 68 : 58) + (calm ? 0 : clamp((speed - 60) / 210, 0, 1) * 18); if (Math.abs(fov - camera.fov) > 0.02) { camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); }
+    const cp = Math.cos(pitch), sp = Math.sin(pitch); dir.set(Math.sin(yaw) * cp, sp, Math.cos(yaw) * cp); eye.copy(pos); eye.y += 1.9; camera.position.copy(eye).addScaledVector(dir, -dist).y += dist * 0.09; ground();
+    camera.lookAt(eye.x + dir.x * 40, eye.y + dir.y * 40, eye.z + dir.z * 40); shake *= Math.exp(-dt * 6); if (shake > 0.01) { camera.position.x += Math.sin(clock * 71) * shake * 0.2; camera.position.y += Math.sin(clock * 83) * shake * 0.2; }
+  };
+  const Q1 = new THREE.Quaternion(), S1 = new THREE.Vector3(), V1 = new THREE.Vector3(), effects = dt => {
+    const k = calm ? 0 : clamp((speed - 70) / 160, 0, 1); lines.material.opacity = k * 0.5; lines.visible = k > 0.01; if (lines.visible) { dir.copy(vel).normalize(); Q1.setFromUnitVectors(Z, dir); S1.set(1, 1, 4 + k * 22); LP.forEach((p, i) => { p.z -= speed * dt * 0.9; if (p.z < -70) { p.set((Math.random() - 0.5) * 70, (Math.random() - 0.5) * 60, 60 + Math.random() * 40); if (Math.hypot(p.x, p.y) < 9) p.x += 14 * Math.sign(p.x || 1); } lines.setMatrixAt(i, DM.compose(V1.copy(p).applyQuaternion(Q1).add(pos), Q1, S1)); }); lines.instanceMatrix.needsUpdate = true; }
+    for (const m of hoops) { const u = (m.userData.t += dt) / 0.55; m.visible = u < 1; if (u < 1) { m.scale.setScalar(m.userData.s * (0.2 + 1.6 * Math.sqrt(u))); m.material.opacity = (1 - u) * 0.85; } }
+    Q1.identity(); DP.forEach((d, i) => { d.t += dt; const u = d.t / 0.75; if (u < 1) d.p.addScaledVector(d.v, dt * (1 - u)); dust.setMatrixAt(i, DM.compose(d.p, Q1, S1.setScalar(u < 1 ? d.s * (0.35 + u) * (1 - u * u) : 0))); }); dust.instanceMatrix.needsUpdate = true;
+  };
+
+  // ---------- rivals: the closest one stands on the ring; step onto it and the challenge opens
+  let closest = null, worn = null, declined = null, turn = Math.PI, dueling = null;
+  const challenge = r => {
+    letGo(); vel.set(0, 0, 0); const old = G.beaten.has(r.i); sound.play('gong');
+    G.duel.offer({ title: `${old ? 'Rematch: ' : ''}${r.name}`, text: `\u201c${r.line}\u201d ${r.sub}, ${r.form.name}.`, name: r.name, palette: r.palette, level: r.level, difficulty: r.difficulty,
+      onStart() { dueling = r; casting = 0; acting = leaping = false; boosting = false; aura.visible = lines.visible = false; r.beam.visible = false; hero.object.rotation.set(0, 0, 0); base.set(r.x, r.y, r.z); world.uniforms.shade.value.w = 0; },
+      onEnd(won) { if (!won) return G.level < r.level ? 'Pick a stronger form, or come back when you are ready. Guard when the rival swings, then hit back.' : 'Guard when the rival swings, then hit back. Charge when the rival is down.'; const first = !G.beaten.has(r.i); G.beaten.add(r.i); G.save(); count(); return G.beaten.size === rings.length ? 'That was the last one. You have beaten every rival in the world!' : first ? `${r.name} is beaten. ${G.beaten.size} of ${rings.length} rivals down.` : `${r.name} loses again.`; },
+      onLeave() { dueling = null; declined = r; const h = hero.object.position; if (Math.hypot(h.x, h.z) < 3) { h.set(0, 0, -4); hero.object.rotation.y = 0; } pos.copy(hero.object.position).add(base); pos.y = r.y; seat.copy(hero.object.position); seat.y = 0; facing = yaw = hero.object.rotation.y; pitch = -0.08; vel.set(0, 0, 0); lean = roll = speed = 0; flying = false; hook(); hero.aura.dim = 0.7; hero.rest = 'Idle'; save(); },
+      onDecline() { declined = r; } });
+  };
+  const meet = dt => {
+    let best = 1e9; closest = null; for (const r of rings) { const d = Math.hypot(r.x - pos.x, r.z - pos.z); if (d < best) { best = d; closest = r; } if (d > 26 && declined === r) declined = null; }
+    for (const r of rings) r.beam.visible = !G.beaten.has(r.i) && !(r === closest && best < 45);      // no beam in your eyes once you are there
+    const R = G.rival; if (!R || !closest) return; const gone = Math.max(best, Math.abs(pos.y - closest.y)) > 320; R.show(!gone); if (gone) return;
+    if (worn !== closest) { worn = closest; R.repaint(closest.palette); if (R.form) R.powerDown(); R.rest = 'Idle'; R.play('Idle'); R.speed = 1; }
+    const o = R.object, t = best < 90 ? Math.atan2(pos.x - closest.x, pos.z - closest.z) : Math.PI; turn += Math.atan2(Math.sin(t - turn), Math.cos(t - turn)) * (1 - Math.exp(-dt * 4)); o.rotation.set(0, turn, 0); o.position.set(0, 0, 0); R.travel = false; R.update(dt); o.position.set(closest.x, closest.y, closest.z).sub(base);
+    if (best < 9 && Math.abs(pos.y - closest.y) < 5 && speed < 60 && declined !== closest && !busy()) challenge(closest);
+  };
+
+  // ---------- names, discoveries and scrolls
+  const card = $('wcard'); let cardT = 0, queue = []; const banner = (a, b) => { if (queue.length < 3) queue.push([a, b]); };
+  let region = '', look2 = 0; const total = places.scrolls.length, W = $('where').children, count = () => { W[1].textContent = `Places ${found.size}/${P.length}, scrolls ${got.size}/${total}, rivals ${G.beaten.size}/${rings.length}`; };
+  const notice = dt => {
+    if (cardT > 0) { cardT -= dt; if (cardT <= 0.4) card.classList.remove('on'); } else if (queue.length) { const [a, b] = queue.shift(); card.firstElementChild.textContent = a; card.lastElementChild.textContent = b; card.classList.add('on'); cardT = 3; }
+    if (dueling) return; places.scrolls.forEach((s, i) => { if (s.got) return; const q = s.o.position; if (Math.abs(q.x - pos.x) < 9 && Math.abs(q.z - pos.z) < 9 && Math.abs(q.y - pos.y - 1) < 9) { s.got = true; s.o.visible = false; got.add(i); count(); save(); sound.play('appear'); hoop(UP, 6); for (let k = 0; k < 14; k++) puff(q.x, q.y, q.z, 0.7, 16, '#ffd23f'); banner(got.size === total ? 'All scrolls found!' : 'Spirit scroll!', `${got.size} of ${total} found`); } });
+    if ((look2 -= dt) > 0) return; look2 = 0.25; let here = null, best = 1e9; for (const p of P) { const d = Math.hypot(p.x - pos.x, p.z - pos.z); if (p.id === 'skyshrine' && pos.y < 420) continue; if (d < Math.max(p.r * 1.6, p.r ? 380 : 540) && d < best) { best = d; here = p; } }
+    const name = here ? here.name : BIOMES[world.biomeAt(pos.x, pos.z)]; if (name !== region) { region = name; W[0].textContent = name; }
+    if (here && !found.has(here.id)) { found.add(here.id); count(); save(); banner(here.name, here.sub); }
+    let r = null, rd = 1e9; for (const q of rings) if (!G.beaten.has(q.i)) { const d = Math.hypot(q.x - pos.x, q.z - pos.z); if (d < rd) { rd = d; r = q; } } W[2].textContent = r ? `Nearest rival: ${r.name}, ${Math.max(10, Math.round(rd / 10) * 10)} m` : 'Every rival beaten';
+    $('up').textContent = flying ? 'Up' : 'Jump'; $('form').textContent = hero.form ? 'Power down' : 'Power up';
+  };
+
+  // ---------- small round map and the big one
+  const mini = new Image(); mini.src = 'mini.jpg'; const mc = $('mini').firstElementChild, mx = mc.getContext('2d'); let mt = 0; const tag = r => G.beaten.has(r.i) ? '#ffd23f' : '#c04dff';
+  const drawMini = dt => {
+    if ((mt -= dt) > 0 || !mini.complete || !mini.naturalWidth) return; mt = 0.1; const w = mc.width, sc = w / 2600; mx.fillStyle = '#17638f'; mx.fillRect(0, 0, w, w); mx.save(); mx.translate(w / 2, w / 2); mx.rotate(yaw - Math.PI); mx.scale(sc, sc); mx.translate(-pos.x, -pos.z); mx.drawImage(mini, -S / 2, -S / 2, S, S); mx.lineWidth = 26; mx.strokeStyle = '#1a1238';
+    for (const p of P) { mx.beginPath(); mx.arc(p.x, p.z, 62, 0, 7); mx.fillStyle = found.has(p.id) ? '#ffd23f' : '#fff'; mx.fill(); mx.stroke(); } for (const r of rings) { mx.save(); mx.translate(r.x, r.z); mx.rotate(Math.PI - yaw + Math.PI / 4); mx.beginPath(); mx.rect(-56, -56, 112, 112); mx.fillStyle = tag(r); mx.fill(); mx.stroke(); mx.restore(); } mx.restore();
+    mx.save(); mx.translate(w / 2, w / 2); mx.rotate(yaw - facing); mx.beginPath(); mx.moveTo(0, -17); mx.lineTo(12, 13); mx.lineTo(0, 6); mx.lineTo(-12, 13); mx.closePath(); mx.fillStyle = '#ff5a4a'; mx.lineWidth = 5; mx.strokeStyle = '#1a1238'; mx.lineJoin = 'round'; mx.stroke(); mx.fill(); mx.restore();
+  };
+  const sheet = $('sheet'), scr = $('scroll'); let scale = 0, chosen = null; const pct = v => (v / S + 0.5) * 100 + '%';
+  const pins = [...P, ...rings].map(p => { const b = document.createElement('button'), duelPin = p.level > 0; b.className = duelPin ? 'pin duel' : 'pin soft'; if (p.id === 'arena' && duelPin) b.classList.add('above'); if (duelPin) b.setAttribute('aria-label', `Rival ${p.name}`); else b.textContent = p.name; b.style.left = pct(p.x); b.style.top = pct(p.z); b.onclick = () => { chosen = p; pins.forEach(([q, c]) => c.classList.toggle('sel', q === p)); $('info').classList.add('on'); $('info').querySelector('b').textContent = p.name; $('info').querySelector('span').textContent = duelPin && G.beaten.has(p.i) ? `${p.sub}, beaten` : p.sub; }; sheet.append(b); return [p, b]; });
+  const resize = (s, cx = 0.5, cy = 0.5) => { const fit = Math.min(scr.clientWidth, scr.clientHeight); scale = clamp(s, fit, 2600); sheet.classList.toggle('small', scale < 620); sheet.style.width = sheet.style.height = scale + 'px'; scr.scrollLeft = cx * scale - scr.clientWidth / 2; scr.scrollTop = cy * scale - scr.clientHeight / 2; };
+  const mid = () => [(scr.scrollLeft + scr.clientWidth / 2) / scale, (scr.scrollTop + scr.clientHeight / 2) / scale];
+  const atlas = () => { letGo(); const im = sheet.querySelector('img'); if (!im.src) im.src = 'map.jpg'; $('atlas').classList.add('on'); pins.forEach(([p, b]) => { b.classList.toggle('got', p.level ? G.beaten.has(p.i) : found.has(p.id)); b.classList.remove('sel'); }); $('info').classList.remove('on'); chosen = null; const m = $('me'); m.style.left = pct(clamp(pos.x, -S / 2, S / 2)); m.style.top = pct(clamp(pos.z, -S / 2, S / 2)); m.style.transform = `rotate(${Math.PI - facing}rad)`; resize(scale || Math.max(scr.clientWidth, scr.clientHeight, 1000), clamp(pos.x / S + 0.5, 0, 1), clamp(pos.z / S + 0.5, 0, 1)); };
+  const shutMap = () => $('atlas').classList.remove('on'); $('mini').onclick = atlas; $('shut').onclick = shutMap; $('more').onclick = () => resize(scale * 1.4, ...mid()); $('less').onclick = () => resize(scale / 1.4, ...mid());
+  // where to appear, and what to look at, for each place
+  const VIEW = { emberleaf: [560, 165, 0.45], arena: [330, 110, 0.5], nova: [760, 230, 2.9], harbor: [620, 90, -1.75], blade: [760, 260, 0.6], skyshrine: [420, 720, 0.5], falls: [420, 120, 0.12], monastery: [300, 95, 0.12], volcano: [1150, 620, 2.9], crystal: [330, 90, 0.4], jade: [760, 230, 0.6], blossom: [250, 60, 1.0], crater: [480, 190, 0.4], rustfang: [340, 85, 0.35], oasis: [300, 80, 0.6], ribs: [380, 110, 0.7], sleeper: [330, 90, 0.18], watch: [230, 60, 0.5] };
+  const settle = () => { vel.set(0, 0, 0); flying = true; world.resetMood(); queue = []; cardT = 0; card.classList.remove('on'); look2 = 0; };
+  const visit = p => {
+    if (p.level) { let a = 0, best = 1e9; for (let i = 0; i < 12; i++) { const w = i / 12 * 6.2832, h = world.floorAt(p.x + Math.sin(w) * 34, p.z + Math.cos(w) * 34); if (Math.abs(h - p.y) < best) { best = Math.abs(h - p.y); a = w; } } pos.set(p.x + Math.sin(a) * 34, 0, p.z + Math.cos(a) * 34); pos.y = Math.max(p.y, world.floorAt(pos.x, pos.z)) + 5; yaw = facing = a + Math.PI; pitch = -0.12; declined = null; settle(); return; }
+    const [d, h, a] = VIEW[p.id]; pos.set(p.x + Math.sin(a) * d, 0, p.z + Math.cos(a) * d); const low = Math.max(0, world.heightAt(p.x, p.z)); pos.y = p.id === 'skyshrine' ? h : Math.max(low + h, world.heightAt(pos.x, pos.z) + 30); if (p.id === 'volcano') pos.y = 900; yaw = facing = Math.atan2(p.x - pos.x, p.z - pos.z); pitch = { blade: 0.1, falls: 0.02, volcano: -0.24, jade: 0.02, skyshrine: -0.02 }[p.id] ?? -0.14; settle();
+  };
+  $('go').onclick = () => { if (!chosen) return; const p = chosen; $('flash').style.opacity = 1; setTimeout(() => { shutMap(); visit(p); save(); setTimeout(() => { $('flash').style.opacity = 0; }, 120); }, 300); };
+  if (!goBack(store)) visit(P[0]);
+
+  // ---------- every frame
+  let tipT = store.found?.length ? 24 : 0, saveT = 5; const TIPS = touch ? ['Left thumb moves, right thumb looks. You fly where you look.', 'Hold Boost to fly at full speed.', 'Hold Down to land. On the ground, tap Jump twice to fly again.', 'Tap the round map to fast travel.', 'Rivals wait under the beams of light. Step on the ring to fight.'] : ['W A S D to move, drag to look. You fly where you look.', 'Hold Shift to boost, Space to rise, C to drop and land.', 'On the ground, tap Space twice to fly again. J attacks, U is your special, P powers up.', 'Press M for the world map.', 'Rivals wait under the beams of light. Step on the ring to fight.'];
+  const size = () => { camera.aspect = view.w / view.h; camera.updateProjectionMatrix(); }; size(); count();
+  return {
+    world, places, rings, scene, camera, pos, vel, stick, hold, atlas, visit, state, save, size, ACT, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
+    enter() { active = true; document.body.classList.add('world'); hero.show(true); hero.aura.dim = 0.7; if (hero.form) hero.powerDown(); acting = leaping = false; casting = 0; seat.set(0, 0, 0); hero.rest = 'Idle'; hero.play('Idle'); hook(); count(); worn = null; world.resetMood(); },
+    exit() { if (dueling) G.duel.leave(); save(); letGo(); shutMap(); active = false; fx.clear(); document.body.classList.remove('world'); hero.aura.dim = 1; if (hero.form) hero.powerDown(); },
+    refresh() { count(); paintBeams(); },
+    // add discoveries brought over from the old map page; nothing already found here is lost
+    adopt(s) { if (!s || !Array.isArray(s.found) || !Array.isArray(s.scrolls)) throw new Error('Not map progress'); for (const f of s.found) if (P.some(p => p.id === f)) found.add(f); for (const i of s.scrolls) if (places.scrolls[i]) got.add(i); goBack(s); hideGot(); count(); tipT = Math.max(tipT, 24); save(); },
+    step(dt) {
+      clock += dt;
+      if (dueling) { G.duel.update(dt, camera); if (dueling) { camera.position.add(base); ground(); pos.copy(hero.object.position).add(base); speed = 0; effects(dt); } }
+      else { if (busyScreen()) { vel.set(0, 0, 0); speed = 0; } else move(dt); body(dt); chase(dt); effects(dt); meet(dt); if (!document.querySelector('dialog[open]')) drawMini(dt); }
+      G.dojo.flash(dt, camera); notice(dt); world.update(dt, camera); places.update(dt, camera); stage.outdoors(world, dueling ? hero.object.position : seat, !!dueling);
+      const i = Math.floor(tipT / 6); if (!dueling) tipT += dt; const T = $('tip'); if (i < TIPS.length) { T.textContent = TIPS[i]; T.style.opacity = tipT % 6 > 5.4 ? 0 : 1; } else T.style.opacity = 0; if ((saveT -= dt) < 0 && !dueling) { saveT = 5; save(); }
+    },
+    // the land first, then the fighters over it with the same depth, seen from the same spot measured from the stage's origin
+    draw() {
+      renderer.render(scene, camera); near.projectionMatrix.copy(camera.projectionMatrix); near.projectionMatrixInverse.copy(camera.projectionMatrixInverse); near.position.copy(camera.position).sub(base); near.quaternion.copy(camera.quaternion);
+      renderer.autoClear = false; renderer.render(stage.scene, near); renderer.autoClear = true;
+    },
+  };
+}
