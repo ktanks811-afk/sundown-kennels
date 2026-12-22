@@ -14,6 +14,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `dojo.js` home screen, forms and character creator; `explore.js` open world
 - `duel.js`, `rivals.js` the fights and the 15 rivals (add rivals only at the end: saves count by position)
 - `first.js` the first start: name, clothes, and the free scroll with its odds
+- `grind.js` what has to be earned: which level opens the race form, fusion, the ultimate and the beast, the pieces of souls and elements every knockout gives, what beating somebody of the crowd is worth, and `carry()`, which brings saves from before the grind over without losing anything (test: `tests/grind.cjs`)
 - `train.js` levels: what training is worth and what each level costs; `hall.js` the training dojo and its dummies
 - `skills.js` mastery: every move, power and weapon ranks up from 1 to 5 by being used; the words and costs are there, what a rank does is in `ninja-fight.js`
 - `armory.js` coins, prices, what the player owns and holds; `shop.js` the shop building, `market.js` the shop screen. Coins are saved as everything ever earned, and what is owned is taken off

@@ -1,6 +1,6 @@
 // Fusion: two of the ninja's elements melted into one power, a third once the pair has grown. The fusing is shown on the home screen, around the ninja.
 //   G.fusion.power               the fused power in use, { els, stage, name }, or null; ninja-techs.js throws it (T_fuse)
-//   G.fusion.has('Tide')         an element the player owns: their own, one free one, and one from every rival of the world they have beaten
+//   G.fusion.has('Tide')         an element the player owns: their own, those opened by the grind (grind.js), and those of eaten souls; older saves also have a free one
 //   G.fusion.grant('Tide')       an element known from the start (a race can give one); never saved
 //   G.fusion.used()              it was thrown in a fight; returns the new stage when it grew, or 0
 // A pair grows by being used, in four stages with their own look; the next visit to the screen shows the change. Saved in ninja-game-v1 as fusion.
@@ -9,7 +9,7 @@ import { FORMS } from './ninja-forms.js';
 import { Poser, REST } from './ninja-poses.js';
 import { MARK, hue, orbAt, fusedOrbAt, burst, ease, smooth, V, TAU } from './ninja-techfx.js';
 import { open, shut } from './duel.js';
-export const ELS = FORMS.filter(f => f.rank === 1).map(f => f.element), GROW = [0, 6, 16, 32];
+export const ELS = FORMS.filter(f => f.rank === 1).map(f => f.element), GROW = [0, 30, 90, 200];
 // names[i][j]: element i with element i + 1 + j, in the order of ELS
 const NAMES = `Plasma Fang,Scald Geyser,Frostfire,Wildfire,Magma Fist,Cinder Venom,Burning Petals,Ember Moon,Sunflare,Black Flame,Molten Glass,Boiling Blood,Ghostfire,Dragon Furnace
 Thunder Tide,Hailstorm,Cyclone Bolt,Iron Thunder,Toxic Spark,Thunder Bloom,Midnight Thunder,Skybreaker,Dark Lightning,Prism Bolt,Red Thunder,Phantom Current,Storm Wyrm
@@ -41,7 +41,7 @@ export function makeFusion(G, kept) {
   const $ = id => document.getElementById(id), { hero, sound, motion, fx, stage: scene } = G, gift = new Set(), el = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids); return e; };
   let els = null, mix = {}, seen = {}, free = null, sel = [], on = false, balls = [], one = null, clock = 0, show = 0, banged = false, told = '';
   const read = s => { if (!s) return; if (good(s.els)) els = [...s.els]; if (ELS.includes(s.free)) free = s.free; for (const [from, to] of [[s.mix, mix], [s.seen, seen]]) for (const [k, v] of Object.entries(from || {})) if (/^\d+-\d+$/.test(k) && +v > 0) to[k] = Math.max(to[k] || 0, Math.round(+v)); }; read(kept);
-  const has = e => e === G.power || e === free || gift.has(e) || G.kin.known(e) || G.beaten.has(ELS.indexOf(e)), stage = L => stageOf(mix[keyOf(L)] || 0), made = L => seen[keyOf(L)] > 0, same = L => !!els && L.join() === els.join();
+  const has = e => e === G.power || e === free || gift.has(e) || G.kin.known(e) || G.grind.has(e), stage = L => stageOf(mix[keyOf(L)] || 0), made = L => seen[keyOf(L)] > 0, same = L => !!els && L.join() === els.join();
   hero.learn('Fusing', clip(hero), { loop: false, hold: true });
 
   // ---------- what floats round the ninja: the chosen powers, or the fused one
@@ -61,7 +61,7 @@ export function makeFusion(G, kept) {
   const tile = e => { const b = el('button', { className: 'element' }, el('b', { textContent: MARK[e], ariaHidden: 'true' })), [x, y] = hue(e); b.dataset.el = e; b.style.setProperty('--a', x); b.style.setProperty('--b', y); b.setAttribute('aria-label', e); b.onclick = () => pick(e); return b; };
   $('elements').append(...ELS.map(tile));
   const pick = e => {
-    told = ''; if (!has(e)) { told = rival(e) ? `Beat ${rival(e)}` : `Beat the ${e} master`; sound.play('guard'); paint(); motion.slam($('fusename')); return; }
+    told = ''; if (!has(e)) { told = `${G.beaten.has(ELS.indexOf(e)) ? e : `Beat ${rival(e) || `the ${e} master`}`} ${G.grind.pieces(e)}/20`; sound.play('guard'); paint(); motion.slam($('fusename')); return; }
     const i = sel.indexOf(e); if (i >= 0) sel.splice(i, 1); else { if (sel.length >= 2 && (sel.length > 2 || stage(sel) < 2)) sel.pop(); sel.push(e); burst(fx, e, V(0, 1.3, 0.5), 0.9); }
     if (els && sel.length === els.length && sel.every(x => els.includes(x)) && keyOf(sel) === keyOf(els)) sel = [...els]; sound.play('appear'); float(); paint(); motion.slam($('fusename'));
   };
@@ -71,8 +71,8 @@ export function makeFusion(G, kept) {
     $('fusebar').firstChild.style.width = `${st >= GROW.length ? 100 : two ? 100 * (pts - GROW[st - 1]) / (GROW[st] - GROW[st - 1]) : 0}%`; $('fuseit').style.visibility = two && !mine ? '' : 'hidden';
   };
   $('fuseit').onclick = () => { if (sel.length < 2 || show || same(sel)) return; told = ''; const first = !Object.keys(seen).length; els = [...sel]; seen[keyOf(els)] = stage(els); if (first && !G.techs.list.includes('fuse')) G.techs.equip('fuse', 1); G.save(); begin(); };
-  const enter = () => {
-    if (hero.form) hero.powerDown(); if (!free) { const L = ELS.filter(e => !has(e)); free = L[Math.floor(Math.random() * L.length)] || null; G.save(); }
+  const enter = () => { if (!G.grind.open('fuse')) return;
+    if (hero.form) hero.powerDown();
     on = true; told = ''; clock = 0; sel = els ? [...els] : [G.power]; document.body.classList.add('posing'); G.framing = 0.2; G.dojo.home(); hero.rest = 'Idle'; hero.play('Idle'); $('fusion').classList.remove('hide'); open($('fusion')); paint();
     if (els && stage(els) > (seen[keyOf(els)] || 0)) { balls = sel.map(e => Object.assign(orbAt(scene.scene, e, 0.62), { el: e, t: 0 })); seen[keyOf(els)] = stage(els); G.save(); begin(); } else float();
   };

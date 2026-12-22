@@ -1,6 +1,6 @@
 // The Forms screen: every form of every element, what it does in a fight, and a way to feel one before it is earned.
 //   makeForms(G, choose)       fills in G.pickForm(cb): cb gets the chosen form's number, without it the form is put on at once
-// Open are the ninja's own element and that of every world rival already beaten, up to the level trained to. The tricks are in form-tricks.js.
+// Open are the ninja's own element and those opened by the grind (grind.js) or an eaten soul, up to the level trained to. The tricks are in form-tricks.js.
 import { FORMS } from './ninja-fighter.js';
 import { trickOf } from './form-tricks.js';
 import { open, shut } from './duel.js';
@@ -14,7 +14,7 @@ export function makeForms(G, choose) {
     const f = look(at), k = trickOf(f), D = $('forminfo'), can = openTo(f), i = ELS.indexOf(f.element), name = rival(i);
     const use = el('button', { id: 'fuse1', className: 'go', textContent: cb ? 'Choose' : 'Power up' }), attempt = el('button', { id: 'ftry', textContent: 'Try it' }); use.onclick = () => { const go = cb; shut($('all')); choose(at, go); };
     attempt.onclick = () => { shut($('all')); G.tryForm(at); }; attempt.classList.toggle('later', !G.duel); const home = document.body.classList.contains('dojo') && !$('menu').open && !G.duel?.on;
-    const need = [!T.owns(f.element) && `Beat ${name || `the ${f.element} rival`} in the world`, f.rank > T.level && `Reach level ${f.rank}`].filter(Boolean).join('. ');
+    const need = [!T.owns(f.element) && !G.beaten.has(i) && `Beat ${name || `the ${f.element} rival`} in the world`, !T.owns(f.element) && `${f.element} ${G.grind.pieces(f.element)}/20`, f.rank > T.level && `Reach level ${f.rank}`].filter(Boolean).join('. ');
     D.style.setProperty('--form', f.glow[0]); D.replaceChildren(el('h2', { textContent: f.name }), el('b', { textContent: k.name }), el('p', { textContent: k.how }), el('b', { className: 'twist', textContent: k.twist.name }), el('p', { textContent: k.twist.text }), ...(need ? [el('p', { className: 'lock', textContent: need })] : []), el('div', { className: 'do' }, ...(can ? [use] : []), ...(home ? [attempt] : []))); D.scrollTop = 0;
   };
   const draw = () => {

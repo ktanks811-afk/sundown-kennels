@@ -7,6 +7,8 @@ import { TECHS, IDS, SLOTS } from './techs.js';
 import { open, shut } from './duel.js';
 import { trickOf } from './form-tricks.js';
 const $ = id => document.getElementById(id), LAST = 5, STEP = [1, 2, 3.5, 6];
+// how much longer every rank takes than the numbers below say (part of the grind, see grind.js)
+export const WIDER = 4;
 // need: points from rank 1 to 2; the later ranks cost more by STEP
 export const SKILLS = {
   attack: { name: 'Combo', need: 30, now: r => `${5 * (r - 1)}% more damage`, 3: 'Hits fill your energy faster', 5: 'Every fifth hit explodes', icon: 'M5 9V6.5a1.5 1.5 0 0 1 3 0V5.5a1.5 1.5 0 0 1 3 0V5a1.5 1.5 0 0 1 3 0v1a1.5 1.5 0 0 1 3 0V9l2 1.5V15l-3 3v3H8v-3l-3-4Z' },
@@ -21,13 +23,13 @@ export const SKILLS = {
 };
 const WEAPON = { need: 40, now: r => `${4 * (r - 1)}% more damage`, 3: 'Longer reach', 5: 'Its special hits 25% harder' };
 export const KEYS = [...Object.keys(SKILLS), ...WEAPONS.map(w => `w:${w.id}`), ...Object.keys(TECHS).map(id => `t:${id}`)], infoOf = k => SKILLS[k] || (k.startsWith('t:') ? TECHS[k.slice(2)] : null) || { ...WEAPON, name: WEAPONS.find(w => w.id === k.slice(2)).name };
-const split = (k, points) => { const { need } = infoOf(k); let rank = 1, left = points; while (rank < LAST && left >= need * STEP[rank - 1]) left -= need * STEP[rank++ - 1]; return { rank, part: rank < LAST ? left / (need * STEP[rank - 1]) : 1 }; };
+const needOf = k => infoOf(k).need * WIDER, split = (k, points) => { const need = needOf(k); let rank = 1, left = points; while (rank < LAST && left >= need * STEP[rank - 1]) left -= need * STEP[rank++ - 1]; return { rank, part: rank < LAST ? left / (need * STEP[rank - 1]) : 1 }; };
 export const pack = ranks => KEYS.map(k => ranks[k] || 1), unpack = list => Object.fromEntries(KEYS.map((k, i) => [k, Math.min(LAST, Math.max(1, Math.round(+list?.[i]) || 1))])), flat = rank => Object.fromEntries(KEYS.map(k => [k, Math.min(LAST, Math.max(1, Math.round(rank)))]));
 
 export function makeSkills(G, kept) {
   const have = {}, { sound, motion } = G; let picked = 'attack', live = null, dirty = 0;
   const take = s => { for (const k of KEYS) { const v = +s?.[k]; if (Number.isFinite(v) && v > 0) have[k] = Math.max(have[k] || 0, v); } live = null; }; take(kept);
-  const head = k => { const { need } = infoOf(k); let n = 0; for (let r = 1; r < (G.kin?.gift()[k] || 1); r++) n += need * STEP[r - 1]; return n; }, at = k => split(k, (have[k] || 0) + head(k)),      // what a race knows from birth comes on top
+  const head = k => { const need = needOf(k); let n = 0; for (let r = 1; r < (G.kin?.gift()[k] || 1); r++) n += need * STEP[r - 1]; return n; }, at = k => split(k, (have[k] || 0) + head(k)),      // what a race knows from birth comes on top
     el = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids); return e; }, pips = (n, of = LAST) => el('span', { className: 'pips' }, ...Array.from({ length: of }, (_, i) => el('i', { className: i < n ? 'on' : '' })));
   const shown = () => ['form', ...Object.keys(SKILLS), ...IDS.map(id => `t:${id}`), ...G.armory.weapons.filter(w => w.id !== 'fists').map(w => `w:${w.id}`)];
   const face = k => { if (k.startsWith('w:')) { const c = el('canvas', { width: 148, height: 156 }); G.armory.paint(c, k.slice(2)); return c; } const s = el('span', { className: 'glyph' }); if (k === 'form') { s.classList.add('level'); s.textContent = G.training.level; const f = G.training.forms()[G.training.level - 1]; if (f) s.style.background = `linear-gradient(135deg,${f.hair[0]},${f.glow[0]} 60%,${f.glow[1]})`; return s; } s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${infoOf(k).icon}"/></svg>`; return s; };

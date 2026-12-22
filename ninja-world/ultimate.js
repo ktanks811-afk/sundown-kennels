@@ -43,7 +43,7 @@ export function makeUltimate(G, kept) {
   };
   input.maxLength = LONGEST; input.oninput = () => { const s = cleanName(input.value); if (s !== input.value) input.value = s; named = !!s.trim(); edit(named ? { name: s.trim() } : {}); }; input.onblur = () => { input.value = recipe().name; }; input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') input.blur(); }; input.onkeyup = e => e.stopPropagation();
   $('ultdice').onclick = () => { input.blur(); named = false; const was = recipe().name; for (let i = 0; i < 9 && recipe().name === was; i++) { roll++; edit({}); } sound.play('draw'); paint(); motion.slam(input); };
-  const enter = () => { if (on) return; if (hero.form) hero.powerDown(); on = true; document.body.classList.add('posing'); G.framing = 0.22; G.dojo.home(); hero.arms?.show(false); paint(true); open($('ultimate')); input.blur(); show('el'); };
+  const enter = () => { if (on || !G.grind.open('ult')) return; if (hero.form) hero.powerDown(); on = true; document.body.classList.add('posing'); G.framing = 0.22; G.dojo.home(); hero.arms?.show(false); paint(true); open($('ultimate')); input.blur(); show('el'); };
   const leave = () => { if (!on) return; on = false; act++; fx.clear(); document.body.classList.remove('posing'); G.framing = 0; hero.arms?.show(true); hero.rest = 'Idle'; hero.play('Idle'); G.dojo.home(); };
   $('hult').onclick = enter; $('ultout').onclick = () => { shut($('ultimate')); leave(); }; $('ultimate').addEventListener('close', leave);
   $('ulttry').onclick = () => { if (!own) edit({}); shut($('ultimate')); leave(); G.tryUlt(enter); };

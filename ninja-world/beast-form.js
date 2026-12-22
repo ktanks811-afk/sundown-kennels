@@ -38,7 +38,7 @@ export function makeBeastForm(G, C) {
 
   const api = {
     get on() { return on; }, get power() { return power; }, set power(v) { power = v; }, get stage() { return stage; }, get beast() { return beast; }, get height() { return H; }, get air() { return air; }, get facing() { return facing; }, fx,
-    get able() { return !!hero.form?.race && !hero.transforming; }, get ready() { return !on && api.able && power >= 0.999 && beastReady(hero.form.race); },
+    get able() { return !!hero.form?.race && !hero.transforming && G.grind.open('beast'); }, get ready() { return !on && api.able && power >= 0.999 && beastReady(hero.form.race); },
     toggle() { if (on) return api.end(); if (!C.usable() || !api.able || C.casting() > 0) return; if (power < 0.999) { sound.play('empty'); motion.jolt(button, 0.6); return; } if (!beastReady(hero.form.race)) { loadBeast(hero.form.race).then(() => { if (!on && C.usable() && api.able) api.begin(); }).catch(() => C.banner('The beast did not load', 'Check your connection')); return; } api.begin(); },
     begin() {
       form = hero.form; on = true; stage = 'rise'; t = 0; chain = 0; queued = false; breath = null; pound = false; H = beastHeight(form.rank); const L = beastLook(form); glow = [...form.glow]; name = NAMES[form.race]; beast = new Beast(form.race, L, H / 2); beast.object.visible = false; scene.add(beast.object);
