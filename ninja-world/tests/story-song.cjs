@@ -12,5 +12,6 @@ module.exports=async({p,run})=>{const ok=(n,v)=>console.log(v?'ok':'FAIL',n);awa
  await run(60);await tap(9);ok('Start pauses',await p.evaluate(()=>document.getElementById('menu').open));await p.evaluate(()=>document.getElementById('leave').click());await p.waitForFunction(()=>__g.G.story.where==='saga',null,{timeout:8000});ok('back at the episodes',true);
  await p.evaluate(()=>__g.G.story.state.done.add(0));await p.click('#sagaop');await p.waitForFunction(()=>__g.G.story.scene,null,{timeout:20000});await loop(2500);const b=await at();ok(`the opening again, with the song: ${b.map(v=>v?.toFixed?.(2))}`,b[0]!=null&&Math.abs(b[0]-b[1])<.3);
  await p.evaluate(()=>__g.G.story.skip());await p.waitForTimeout(1500);await p.waitForFunction(()=>__g.G.story.where==='saga');ok('and back',await p.evaluate(()=>__g.mode===__g.dojo));
- const w=await p.evaluate(()=>__g.G.story.where);await run(2);await tap(1);ok('B closes the episodes',await p.evaluate(()=>!__g.G.story.where));
+ await run(2);await tap(13);await tap(1); // after a touch the first press only shows the marker
+ ok('B closes the episodes',await p.evaluate(()=>!__g.G.story.where));
 };
