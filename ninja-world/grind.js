@@ -49,10 +49,12 @@ export function makeGrind(G, kept) {
       total++; if (i === undefined && level) i = Math.floor((level - 1) / 20); if (raceOf(id)) race[id] = tidy((race[id] || 0) + weight); if (ELS[i]) { el[i] = tidy(el[i] + weight); check(i); }
       let up = 0; if (worth) up = G.training.add(api.worth({ level, roam: { tier: 0 } }, worth)); else G.save(); return up;
     },
+    // pieces from a bounty or a chest
+    give({ race: id, el: i, n }) { if (raceOf(id)) race[id] = tidy((race[id] || 0) + n); if (ELS[i]) { el[i] = tidy(el[i] + n); check(i); } G.save(); },
     // who counts how much. A watched fight, a tryout or a story fight gives no pieces
     after(foe, fight, who) {
       if (foe.trial || foe.tale || fight.practice || (fight.byHand ?? 1) < 0.5) return null; const r = foe.roam, i = Math.floor((Math.min(300, Math.max(1, who.level || 1)) - 1) / 20), id = who.kin?.race || r?.race;
-      const weight = r ? (TIER[r.tier] || 1) + Math.floor(((r.size || 1) - 1) / 2) : foe.camp ? 3 : foe.net ? 2 : foe.mind || foe.revenge ? foe.fate ? 5 : 2 : 1; api.ko({ race: id, el: i, weight }); return { race: id, el: i, weight };
+      const weight = r ? (TIER[r.tier] || 1) + Math.floor(((r.size || 1) - 1) / 2) : foe.camp ? 3 : foe.net ? 2 : foe.mind || foe.revenge ? foe.fate ? 5 : 2 : 1; api.ko({ race: id, el: i, weight }); G.hunt?.ko({ race: id, el: i, tier: r?.tier }); return { race: id, el: i, weight };
     },
     worth(foe, points) { if (!foe.roam) return points; const rank = (Math.max(1, foe.level || 1) - 1) % 20 + 1; return points * (RICH[foe.roam.tier] || 1) * Math.min(1.6, Math.max(0.2, 1 + 0.08 * (rank - G.training.level))); },
     // what a new level opened
