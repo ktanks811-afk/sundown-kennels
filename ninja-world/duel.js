@@ -9,14 +9,14 @@ const $ = id => document.getElementById(id);
 export const open = d => { d.show(); $('shade').hidden = false; }, shut = d => { d.close(); $('shade').hidden = !document.querySelector('dialog[open]'); };
 
 export function makeDuel(G) {
-  const { hero, rival, fx, sound, stage, view, touch, calm } = G; let on = false, foe = null, again = false, bannerT = 0, shake = 0, clock = 0;
-  const keys = new Set(), held = new Set(), stick = new THREE.Vector2(), input = { move: new THREE.Vector3(), guard: false, charge: false }, H = ['h0', 'h1'].map(id => ({ name: $(id).querySelector('b'), lag: $(id).querySelector('.lag'), hp: $(id).querySelector('.hp .now'), en: $(id).querySelector('.en .now') }));
+  const { hero, rival, fx, sound, stage, view, touch, calm } = G; let on = false, foe = null, again = false, paused = false, bannerT = 0, shake = 0, clock = 0;
+  const pad = { x: 0, y: 0, guard: false, charge: false }, keys = new Set(), held = new Set(), stick = new THREE.Vector2(), input = { move: new THREE.Vector3(), guard: false, charge: false }, H = ['h0', 'h1'].map(id => ({ name: $(id).querySelector('b'), lag: $(id).querySelector('.lag'), hp: $(id).querySelector('.hp .now'), en: $(id).querySelector('.en .now') }));
   const say = (t, s = 1.2) => { const b = $('banner').firstElementChild; b.textContent = t; b.classList.add('on'); bannerT = s; };
-  const drop = () => { keys.clear(); held.clear(); stick.set(0, 0); $('stick').firstElementChild.style.transform = ''; document.querySelectorAll('#acts .held').forEach(b => b.classList.remove('held')); };
+  const drop = () => { keys.clear(); held.clear(); Object.assign(pad, { x: 0, y: 0, guard: false, charge: false }); stick.set(0, 0); $('stick').firstElementChild.style.transform = ''; document.querySelectorAll('#acts .held').forEach(b => b.classList.remove('held')); };
   const formText = () => { const f = FORMS[G.level - 1]; $('mform').textContent = `Level ${f.rank}. ${f.name}`; };
   const menu = (title, text) => {
-    drop(); $('mt').textContent = title; $('mp').textContent = text; $('mp').hidden = !text; formText(); $('begin').textContent = again ? 'Fight again' : 'Start'; $('leave').textContent = on ? 'Leave the fight' : 'Not now';
-    $('diff').hidden = foe.difficulty !== undefined; $('diff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === G.difficulty)); if (!$('menu').open) open($('menu'));
+    drop(); $('mt').textContent = title; $('mp').textContent = text; $('mp').hidden = !text; formText(); $('mline').hidden = paused; $('begin').textContent = paused ? 'Keep fighting' : again ? 'Fight again' : 'Start'; $('leave').textContent = on ? 'Leave the fight' : 'Not now';
+    $('diff').hidden = paused || foe.difficulty !== undefined; $('diff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === G.difficulty)); if (!$('menu').open) open($('menu'));
   };
   const onEvent = (type, who, d) => {
     const mine = who === fight.hero;
@@ -33,10 +33,10 @@ export function makeDuel(G) {
     fight.start({ level: G.level, stats: G.training.stats(), difficulty: foe.difficulty ?? G.difficulty, rivalLevel: foe.level || Math.min(300, Math.max(1, near)) }); line.set(0, 0, 1); camAt.set(-1.6, 1.9, -6.5); look.set(0, 1, 0); stage.shadowSize(true);
   };
   const leave = () => {
-    if (!on) return; on = false; fight.stop(); drop(); hero.aura.dim = 1; document.body.classList.remove('fighting'); $('banner').firstElementChild.classList.remove('on'); $('combo').classList.remove('on'); stage.shadowSize(false); foe.onLeave?.();
+    paused = false; if (!on) return; on = false; fight.stop(); drop(); hero.aura.dim = 1; document.body.classList.remove('fighting'); $('banner').firstElementChild.classList.remove('on'); $('combo').classList.remove('on'); stage.shadowSize(false); foe.onLeave?.();
   };
   $('diff').onclick = e => { if (e.target.dataset.d) { G.difficulty = +e.target.dataset.d; G.save(); $('diff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === G.difficulty)); } };
-  $('begin').onclick = () => { shut($('menu')); G.fullscreen(); enter(); };
+  $('begin').onclick = () => { shut($('menu')); G.fullscreen(); if (paused) paused = false; else enter(); };
   $('leave').onclick = () => { shut($('menu')); if (on) leave(); else foe.onDecline?.(); };
   $('mpick').onclick = () => G.pickForm(formText);
   $('quit').onclick = () => { if ($('menu').open) shut($('menu')); leave(); };
@@ -47,11 +47,13 @@ export function makeDuel(G) {
   const KEY = { KeyJ: 'attack', KeyK: 'heavy', KeyL: 'shot', KeyU: 'special', KeyI: 'vanish', KeyP: 'power', Space: 'dodge' };
   addEventListener('keydown', e => { if (!on || $('menu').open || e.metaKey || e.ctrlKey) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); keys.add(e.code); if (KEY[e.code] && !e.repeat) fight.press(KEY[e.code]); }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', drop);
   return {
-    fight, input, held, stick, drop, leave, get on() { return on; }, get foe() { return foe; },
-    offer(o) { foe = o; again = false; menu(o.title, o.text); },
+    fight, input, held, stick, pad, drop, leave,
+    pause() { if (!on || $('menu').open) return; paused = true; sound.charge(false); menu('Paused', ''); }, back() { $(paused ? 'begin' : 'leave').click(); }, get on() { return on; }, get foe() { return foe; },
+    offer(o) { foe = o; again = paused = false; menu(o.title, o.text); },
     update(dt, camera) {
-      clock += dt; const K = (...c) => c.some(k => keys.has(k)) ? 1 : 0; let x = stick.x + K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft'), y = stick.y + K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown'); const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; }
-      f1.copy(look).sub(camAt).setY(0).normalize(); f2.set(-f1.z, 0, f1.x); input.move.copy(f1).multiplyScalar(y).addScaledVector(f2, x); input.guard = held.has('guard') || !!K('ShiftLeft', 'ShiftRight'); input.charge = held.has('charge') || !!K('KeyC');
+      if (paused) return;
+      clock += dt; const K = (...c) => c.some(k => keys.has(k)) ? 1 : 0; let x = stick.x + pad.x + K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft'), y = stick.y + pad.y + K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown'); const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; }
+      f1.copy(look).sub(camAt).setY(0).normalize(); f2.set(-f1.z, 0, f1.x); input.move.copy(f1).multiplyScalar(y).addScaledVector(f2, x); input.guard = held.has('guard') || pad.guard || !!K('ShiftLeft', 'ShiftRight'); input.charge = held.has('charge') || pad.charge || !!K('KeyC');
       fight.update(dt, input);
       const A = hero.object.position, B = rival.object.position, tall = view.w < view.h; f3.copy(B).sub(A).setY(0); const gap = f3.length(); if (gap > 0.6 && !fight.hero.away && !fight.rival.away) { const now = Math.atan2(line.x, line.z); let turn = Math.atan2(f3.x, f3.z) - now; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); const w = now + turn * (1 - Math.exp(-dt * (Math.abs(turn) > 1 ? 7 : 3.6))); line.set(Math.sin(w), 0, Math.cos(w)); } f2.set(-line.z, 0, line.x);
       // behind the hero and off to one side, pulling back as the fighters separate
