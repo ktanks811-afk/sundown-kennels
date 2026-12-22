@@ -24,7 +24,7 @@ const start = async saved => { try {
   bar(8); G.hero = await loadNinja('ninja.glb', { onProgress: e => bar(8 + 84 * Math.min(1, e.loaded / 7061832)) }); stage.scene.add(G.hero.object); const dojo = G.dojo = makeDojo(G);
 
   let mode = dojo, explore = null; const setMode = m => { if (m === mode) return; mode.exit(); mode = m; m.enter(); };
-  dojo.enter(); $('load').hidden = true; bar(100); G.maker.restore().catch(e => { console.error(e); G.busy('Your outfit did not load. Check your connection and reload.', 5); });
+  dojo.enter(); $('load').hidden = true; bar(100); try { sessionStorage.removeItem('retries'); } catch {} G.maker.restore().catch(e => { console.error(e); G.busy('Your outfit did not load. Check your connection and reload.', 5); });
 
   // ---------- sound, sleep and touch
   for (const n of ['pointerdown', 'pointerup', 'keydown']) addEventListener(n, () => sound.unlock(), true);
@@ -61,5 +61,5 @@ const start = async saved => { try {
   rivalIn.catch(e => { console.error(e); $('fight').textContent = 'Rival did not load'; });
   try { const x = await makeExplore(G, saved?.world); await rivalIn.catch(() => {}); if (!window.__manual) await renderer.compileAsync(x.scene, x.camera).catch(() => {}); explore = x; $('enter').textContent = 'Enter the world'; $('enter').disabled = false; } catch (e) { console.error(e); $('enter').textContent = 'World did not load'; }
   ready();
-} catch (e) { console.error(e); $('load').hidden = false; $('lmsg').textContent = 'The game could not start here. Try reloading, or open it in another browser.'; } };
+} catch (e) { console.error(e); if (/fetch|import|network/i.test(e?.message)) return self.retryLoad(); $('load').hidden = false; $('lmsg').textContent = 'The game could not start here. Try reloading, or open it in another browser.'; } };
 const hot = self.claude?.hot; hot?.ready ? hot.ready(start) : start(hot?.data);

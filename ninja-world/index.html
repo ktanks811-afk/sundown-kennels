@@ -126,5 +126,14 @@ h1,h2,.big{font-family:Bangers,Impact,sans-serif;font-weight:400;line-height:1;l
 <dialog id="getapp" aria-labelledby="gt"><h2 id="gt">Get the app</h2><p>1. In Safari, tap the Share button.</p><p>2. Tap "Add to Home Screen", then "Add".</p><p>3. Start Ninja world from its new icon. It opens full screen and plays without internet once it has loaded.</p><p>The app keeps its own save. To carry on from here, tap "Bring my save" and "Copy this game's save" first, then paste the code into the app.</p><div class="row"><button class="go" id="gotapp">Got it</button></div></dialog>
 <div id="load"><h1 class="big">Ninja world</h1><div id="bar"><i></i></div><p id="lmsg" class="soft" role="status" style="margin:0">Calling your ninja</p></div>
 </div>
-<script type="module" src="game.js"></script>
+<script>
+// A file that fails to arrive would leave the loading screen up for good, so start over twice and then let the player choose.
+self.retryLoad = () => {
+  let n = 9; try { n = +sessionStorage.getItem('retries') || 0; sessionStorage.setItem('retries', n + 1); } catch {}
+  const say = t => { document.getElementById('load').hidden = false; document.getElementById('lmsg').textContent = t; };
+  if (n < 2) { say('Slow connection. Trying again'); setTimeout(() => location.reload(), 2000 + 3000 * n); }
+  else { say('The game did not finish loading. Check your connection, then tap to try again.'); addEventListener('click', () => { try { sessionStorage.removeItem('retries'); } catch {} location.reload(); }, { once: true }); }
+};
+</script>
+<script type="module" src="game.js" onerror="retryLoad()"></script>
 </body></html>
