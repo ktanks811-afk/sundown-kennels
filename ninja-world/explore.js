@@ -64,7 +64,7 @@ export async function makeExplore(G, saved) {
   const busy = () => hero.transforming || acting && !hero.moves[hero.current].loop, act = n => { if (busy()) return; acting = leaping = false; hero.rest = n; if (hero.current !== n) hero.play(n); };
   const ACT = {
     strike() { if (!usable() || hero.transforming || casting > 0) return; if (leaping) leaping = false; square(4); acting = true; hero.speed = 1; ready(1.7); hero.attack(); A.whoosh(); },
-    cast() { if (!usable() || busy()) return; leaping = false; square(12); acting = true; hero.speed = 1; if (A.armed && !hero.form) { ready(3); hero.play('Art'); banner(A.weapon.art, ''); } else hero.special(); casting = hero.length; sound.play('gather', { level: hero.form?.level || 0 }); },
+    cast() { if (usable() && A.solo.jump()) { leaping = false; acting = true; hero.speed = 1; casting = 0.3; return; } if (!usable() || busy()) return; leaping = false; square(12); acting = true; hero.speed = 1; if (A.armed && !hero.form) { ready(3); hero.play('Art'); banner(A.weapon.art, ''); } else hero.special(); casting = hero.length; sound.play('gather', { level: hero.form?.level || 0 }); },
     form() { if (!usable() || hero.transforming || casting > 0) return; acting = leaping = false; hero.speed = 1; const next = hero.form && !hero.form.race && G.kin.next(); if (next) hero.transform(next); else if (hero.form) hero.powerDown(); else hero.transform(G.level); },
     swap() { if (!usable() || busy() || casting > 0 || A.weapons.length < 2) return; A.nextWeapon(); A.drawn(); acting = A.armed; leaping = false; hero.speed = 1; if (A.armed) hero.play('Flourish'); },
   };

@@ -82,7 +82,7 @@ export function makeDojo(G) {
   G.flash = showHit;
   // the camera leans in while power gathers, kicks back at the burst, and the sky takes on the form's colour
   // the biggest forms need room above the head
-  const lean = f => { pushTo = f?.gear?.giant ? -0.22 - 0.16 * f.gear.giant : f?.race ? -0.06 : 0; };
+  const lean = f => { pushTo = typeof f === 'number' ? f : f?.gear?.giant ? -0.22 - 0.16 * f.gear.giant : f?.race ? -0.06 : 0; };
   const showStage = (s, f) => {
     G.stageSound(s, f);
     if (s === 'gather') { pushTo = 0.16; card.classList.remove('on'); } if (s === 'strain') { pushTo = 0.24; stage.tone.set(f.glow[0]); }
@@ -96,14 +96,14 @@ export function makeDojo(G) {
   $('fight').onclick = () => { if (!G.power) return $('gift').click(); G.duel.offer({ title: 'Fight the rival', text: '', worth: WORTH.practice, purse: PURSE.practice, onStart: () => { card.classList.remove('on'); }, onLeave: () => { reset(); arrive(); show(G.level); } }); place(); };
   show(G.level);
   return {
-    place, home, show, go, lean, jolt(k) { shake = calm ? 0 : k; }, alone, get ninja() { return ninja; }, controls, special,
+    place, home, show, go, lean, jolt(k) { shake = calm ? 0 : k; }, alone, title: (t, s) => title(t, '', s), get ninja() { return ninja; }, controls, special,
     enter() { active = true; document.body.classList.add('dojo'); reset(); arrive(); show(G.level); },
     exit() { if (making()) G.maker.close(); active = false; card.classList.remove('on'); document.body.classList.remove('dojo'); camera.clearViewOffset(); for (const f of flashes) f.visible = false; },
     rivalReady() { if (active) hook(); arrived($('fight')); },
     step(dt) {
       clock += dt; if (cardT > 0 && (cardT -= dt) <= 0) card.classList.remove('on');
       const f = fighting(); if (f) { if (camera.fov === 30) place(); G.duel.update(dt, camera); } else { train(dt); ninja.update(dt); fx.update(dt); }
-      const deep = ninja.transforming ? (ninja.powered && !ninja.current.startsWith('Burst') ? 0.9 : 1) : ninja.powered ? 0.72 : 0;
+      const deep = ninja.transforming ? (ninja.powered && !ninja.current.startsWith('Burst') ? 0.9 : 1) : ninja.powered ? 0.72 : G.fusion.deep;
       this.flash(dt, camera);
       // the camera glides after the fighter; the canyon comes along, the loose rocks do not
       const o = ninja.object.position; if (f) { follow.copy(hero.object.position).lerp(G.rival.object.position, 0.5); follow.y = 0; } else { move.copy(o).sub(follow); const far = move.length(); move.multiplyScalar(Math.max(1 - Math.exp(-dt * 7), far > 0.45 ? 1 - 0.45 / far : 0)); follow.add(move); camera.position.add(move); controls.target.add(move); }
@@ -113,7 +113,7 @@ export function makeDojo(G) {
         const [y, d] = G.maker.focus, k = 1 - Math.exp(-dt * 7), sp = controls.off.setFromVector3(f1.copy(camera.position).sub(controls.target)), want = d === 4.6 ? Math.PI - .45 : .38; focusT -= dt; let turn = want - sp.theta; turn = Math.atan2(Math.sin(turn), Math.cos(turn));
         sp.theta += turn * k; sp.phi += (1.47 - sp.phi) * k; sp.radius += (d * (view.w > view.h ? 1 : 1.5) - sp.radius) * k; controls.target.y += (y - controls.target.y) * k; camera.position.setFromSpherical(sp).add(controls.target);
       }
-      drift(dt); controls.update(); push += (pushTo - push) * (1 - Math.exp(-dt * (pushTo < 0 ? 12 : 2.2))); shake *= Math.exp(-dt * 7);
+      G.fusion.step(dt); drift(dt); controls.update(); push += (pushTo - push) * (1 - Math.exp(-dt * (pushTo < 0 ? 12 : 2.2))); shake *= Math.exp(-dt * 7);
       const zoom = 1 / (1 - push * (calm ? 0.4 : 1)); if (Math.abs(zoom - was) > 1e-4) { camera.zoom = zoom; camera.updateProjectionMatrix(); was = zoom; }
       this.kick = [shake * 0.030 * Math.sin(clock * 61), shake * 0.030 * Math.sin(clock * 73 + 1)];
     },

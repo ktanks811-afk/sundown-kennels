@@ -14,12 +14,13 @@ import { Gang } from './gang.js';
 import { GAIN } from './forge.js';
 import * as THREE from 'three';
 import { FORMS, formOf } from './ninja-forms.js';
-import { isRaceId } from './races.js';
+import { isRaceId, raceOf, awakened } from './races.js';
 import { AWAKEN, blood, nextForm, cheaper, rested, meet, landed, survives, live, burst, cleanKin } from './race-fight.js';
 import { trick } from './race-tricks.js';
 import { ARTS, FAR, throwTool, cutMark, clash } from './ninja-armfx.js';
 import { puff } from './ninja-tricks.js';
 import { winMove, cheer, WIN } from './poses.js';
+import * as T from './ninja-techs.js';
 
 export const HP = 1000, COST = { shot: 7, vanish: 14, special: 45, power: 35, dodge: 0 }, ARENA = 8.5;
 // damage, how the target reacts, reach from chest to chest, and energy gained
@@ -27,19 +28,20 @@ const STRIKES = {
   Jab: { dmg: 20, react: 'HurtA', reach: 1.45, freeze: 0.045 }, Cross: { dmg: 26, react: 'HurtB', reach: 1.5, freeze: 0.05 }, Hook: { dmg: 30, react: 'HurtA', reach: 1.45, freeze: 0.06 }, Uppercut: { dmg: 38, react: 'HurtUp', reach: 1.45, freeze: 0.08 },
   Roundhouse: { dmg: 44, react: 'Stagger', reach: 1.75, freeze: 0.09, heavy: true }, SpinKick: { dmg: 64, react: 'KnockDown', reach: 1.85, freeze: 0.13, heavy: true }, Kick: { dmg: 58, react: 'Stagger', reach: 1.8, freeze: 0.11, heavy: true, breaks: true }, Launcher: { dmg: 54, react: 'Launch', reach: 1.6, freeze: 0.12, heavy: true },
 };
-const TOOL_COST = { kunai: 7, star: 9, bomb: 20, smoke: 14, wind: 16, food: 30 }, casts = n => n.startsWith('Sig') || n === 'Art' || n === 'Blast';
+const TOOL_COST = { kunai: 7, star: 9, bomb: 20, smoke: 14, wind: 16, food: 30 }, casts = n => n.startsWith('Sig') || n === 'Art' || n === 'Blast' || /^T_(palm|breath|freeze|threads|realm|fuse|land)$/.test(n);
 const DOWNED = new Set(['KnockDown', 'Launch', 'GetUp', 'KnockOut']), WALK = { WalkF: 1.07, WalkB: 0.93, StrafeL: 0.86, StrafeR: 0.86, Run: 3.25 }, V = () => new THREE.Vector3(), a = V(), b = V(), c = V();
 const turnTo = (o, yaw, k) => { let d = yaw - o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.rotation.y += d * k; };
 
+const PLAIN = { power: 1, speed: 1, tough: 1, drain: 0 };
 class Fighter {
   constructor(game, ninja, side) { this.game = game; this.n = ninja; this.side = side; this.glow = ninja.color; }
   reset(z, level) {
     const n = this.n; Object.assign(this, { hp: this.full || HP, shown: this.full || HP, energy: 0.45, combo: 0, comboT: 0, net: null, seen: -1, guess: null, hold: 0, busy: 0, pace: 1, safe: 0, freeze: 0, cool: 0, want: null, level, wasDown: false, launcher: false, dead: false, chip: 0, rest: 0, blocks: 0, away: 0, spark: 0, struck: false, casting: null, reel: 0, dazed: 0, into: 0, risen: false, fed: 0, dashed: 0, stone: 0, links: 0, waits: null });
-    this.dirt = 0; n.batter(0, 0, true); n.powerDown(); n.show(true); n.rest = 'Idle'; n.play('Idle'); n.speed = 1; n.travel = true; n.object.position.set(0, 0, z); n.object.rotation.y = z < 0 ? 0 : Math.PI;
+    T.techReset(this); this.dirt = 0; n.batter(0, 0, true); n.powerDown(); n.show(true); n.rest = 'Idle'; n.play('Idle'); n.speed = 1; n.travel = true; n.object.position.set(0, 0, z); n.object.rotation.y = z < 0 ? 0 : Math.PI;
     n.onHit = h => this.strike(h); n.onStage = (s, f) => { this.stage?.(s, f); this.game.stage(this, s, f); };
   }
-  get pos() { return this.n.object.position; } get form() { return this.n.form; } get stats() { return blood(this, this.n.form && (this.own || (this.n.form.race ? formOf(this.level) : this.n.form).stats) || { power: 1, speed: 1, tough: 1, drain: 0 }); }
-  get colors() { return this.form ? this.form.glow : this.side ? ['#ff3355', '#ffb3c0'] : ['#35e0e6', '#d8ffff']; }
+  get pos() { return this.n.object.position; } get form() { return this.n.form; } get stats() { return blood(this, T.techStats(this, this.n.form && (this.own || (this.n.form.race ? formOf(this.level) : this.n.form).stats) || PLAIN)); }
+  get colors() { return this.hue ? this.hue : this.form ? this.form.glow : this.side ? ['#ff3355', '#ffb3c0'] : ['#35e0e6', '#d8ffff']; }
   get down() { return DOWNED.has(this.n.current); } get free() { return this.n.free && !this.dead && !this.away; }
   get weapon() { return this.n.arms?.info; } get armed() { return !!this.n.arms && this.n.arms.id !== 'fists'; }
   get attacking() { return !!STRIKES[this.n.current] && !this.struck; }
@@ -52,8 +54,9 @@ class Fighter {
   gain(e) { this.energy = Math.min(1, this.energy + e); }
 
   press(k) {
-    const n = this.n, G = this.game.gang; if (G && !this.side && (k === 'attack' || k === 'heavy') && !this.attacking) G.aim(G.near(this.pos, this.move)); if (this.grunt && /^(special|power|vanish)$/.test(k)) return; const foe = this.foe, cur = n.current; if (this.dead || this.away) return; if (n.transforming || this.game.net && this.dazed > 0) return;
+    const n = this.n, G = this.game.gang; if (G && !this.side && (k === 'attack' || k === 'heavy') && !this.attacking) G.aim(G.near(this.pos, this.move)); if (this.grunt && /^(special|power|vanish)$/.test(k)) return; const foe = this.foe, cur = n.current; if (this.dead || this.away) return; if (this.game.lock) { if (/attack|heavy/.test(k)) T.lockTap(this); return; } if (T.held(this)) return; if (n.transforming || this.game.net && this.dazed > 0) return;
     if (this.down) { if (k === 'attack' || k === 'dodge') this.want = null; return; }
+    if (k.startsWith('t:')) return void T.techPress(this, k); if (k === 'special' && T.starJump(this)) return;
     const chain = ['Jab', 'Cross', 'Hook', 'Uppercut', 'Roundhouse', 'SpinKick'].includes(cur);
     if (k === 'vanish') { if (cur === 'Vanish' || cur === 'Appear' || cur === 'GuardHit' || casts(cur)) return; if (this.spend('vanish')) this.vanish(); return; }      // also escapes a beating
     if (k === 'attack' && chain && cur !== 'SpinKick') { n.attack(); return; }
@@ -81,7 +84,7 @@ class Fighter {
     g.fx.ring(this.pos.clone().setY(0.06), this.colors[0], { size: 2.2, life: 0.35, width: 0.14 }); g.fx.flash(this.chest(V()), this.colors[1], 0.9); if (this.pos.distanceTo(foe.pos) < 1.8 && !foe.away && !foe.dead && !foe.down && foe.safe <= 0) foe.take(this, { dmg: r >= 5 ? 45 : 25, react: r >= 5 ? 'Stagger' : 'HurtA', freeze: 0.05, skill: 'vanish' });
   }
   windup() {
-    const n = this.n, m = n.moves[n.current], S = () => n.speed || 1, el = this.form?.sig || this.form?.element; this.casting = el || 'None'; this.game.sound?.play('gather', { level: this.form?.level || 0 });
+    const n = this.n, m = n.moves[n.current], S = () => n.speed || 1, el = /^Sig(.+)/.exec(n.current)?.[1]; this.hue = el && (this.copying || el !== (this.form?.sig || this.form?.element)) ? raceOf(el) ? awakened({ race: el, rank: 10, level: 1, path: 0 }).glow : T.hue(el) : null; this.casting = el || 'None'; this.game.sound?.play('gather', { level: this.form?.level || 0 });
     if (el) this.game.fx.windup(out => { n.bone('LeftFingers1', a); n.bone('RightFingers1', b); out.copy(a).add(b).multiplyScalar(0.5); }, this.colors, m.hit / S()); this.safe = Math.max(this.safe, 0); this.game.emit('special', this, this.casting);
   }
 
@@ -89,7 +92,7 @@ class Fighter {
   strike({ move, position }) {
     const g = this.game, n = this.n, G = this.side ? null : g.gang; let foe = this.foe; if (g.state === 'idle') return;
     if (move === 'Eat') { if (!this.puppet) { this.hp = Math.min(HP, this.hp + 180); this.shown = Math.max(this.shown, this.hp); } g.sound?.play('eat'); g.fx.ring(this.pos.clone().setY(0.05), '#7dff8a', { size: 1.4, life: 0.5 }); g.fx.spray(this.chest(V()), ['#7dff8a', '#ffffff'], { n: 14, speed: 1.6, gravity: -3, life: 0.8, shape: 'dot', size: 0.035 }); g.emit('heal', this); return; }
-    if (move === 'Shot' && this.tool) return throwTool(this, foe, g);
+    if (move.startsWith('T_')) return T.techStrike(this, { move, position }); if (move === 'Shot' && this.tool) return throwTool(this, foe, g);
     if (move === 'Art') return ARTS[this.weapon.id](this, foe, g, n.beat, n.beats);
     if (move === 'Shot') { const [c1] = this.colors, r = this.rank('shot'), many = r >= 5 ? 3 : r >= 3 ? 2 : 1, dmg = [0, 34, 21, 17][many]; g.sound?.play('shot'); g.fx.flash(position, c1, 0.3 + 0.1 * many); for (let i = 0; i < many; i++) g.fx.later(i * 0.09, () => { if (g.state !== 'idle') g.fx.shot(n.bone('RightFingers2', V()), () => foe.chest(V()), c1, 0.11, 10.5 * Math.min(1.5, this.stats.speed), (p, d) => { if (g.mind?.swat(this, p, d)) return true; if (d > 0.55 || foe.away || foe.dead) return false; if (foe.safe > 0) return false; g.fx.spray(p.clone(), this.colors, { n: 10, speed: 3.5 }); g.fx.flash(p.clone(), c1, 0.5); foe.take(this, { dmg, react: 'HurtA', freeze: 0.03, skill: 'shot' }); return true; }); }); return; }
     if (n.moves[move].special || move === 'Blast') return this.release();
@@ -102,9 +105,9 @@ class Fighter {
     this.landed = true; const clean = !foe.guarding(this); if (blast) { g.fx.boom(foe.chest(V()), this.colors, 0.8); g.shake(0.8); } if (!foe.guarding(this)) { g.fx.flash(position, '#fff6d0', S.heavy ? 0.5 : 0.3, 0.12); if (W) cutMark(g.fx, position, this, S.heavy); } foe.take(this, W ? { ...S, dmg: S.dmg * W.power, react: W.heavy && S.react.startsWith('Hurt') && move !== 'Uppercut' ? 'Stagger' : S.react, freeze: S.freeze * (W.heavy ? 1.5 : 1), heavy: S.heavy || W.heavy, metal: true, cut: W.edge } : S, position); G?.splash(this, this.pos, S.reach + reach + 0.25, W ? { ...S, dmg: S.dmg * W.power, metal: true, cut: W.edge } : S, foe, true); this.freeze = S.freeze; this.combo++; this.comboT = 1.3; this.gain((S.heavy ? 0.055 : 0.04) + (skill === 'attack' && r >= 3 ? 0.02 : 0)); if (clean) { if (skill === 'heavy') trick(this, 'heavy'); else if (++this.links % 3 === 0) trick(this, 'chain'); }
   }
   release() {
-    const g = this.game, foe = this.foe, n = this.n, el = this.casting || 'None', from = V(); n.bone('LeftFingers1', a); n.bone('RightFingers1', b); from.copy(a).add(b).multiplyScalar(0.5); const to = foe.chest(V()), floor = foe.pos.clone().setY(0), total = 200; if (foe.down) to.y = Math.max(to.y, 0.4);
+    if (T.beamLock(this)) return; const no = this.shots, g = this.game, foe = this.foe, n = this.n, el = this.casting || 'None', from = V(); n.bone('LeftFingers1', a); n.bone('RightFingers1', b); from.copy(a).add(b).multiplyScalar(0.5); const to = foe.chest(V()), floor = foe.pos.clone().setY(0), total = 200; if (foe.down) to.y = Math.max(to.y, 0.4);
     g.sound?.special(el, 'cast'); g.shake(0.5); let caught = null;                 // a clean dodge or teleport at the start escapes the whole attack
-    const hit = (k, last) => { if (g.state !== 'fight' && g.state !== 'over') return; if (caught === null) caught = !foe.away && !(foe.safe > 0) && foe.pos.distanceTo(floor) < 1.5; if (last || k > 0.35) { g.sound?.special(el, 'land'); g.shake(last ? 1.2 : 0.6); } if (!caught) { if (last) g.emit('dodged', foe); return; } if (foe.dead) return; this.combo++; this.comboT = 1.6; foe.take(this, { dmg: total * k, react: last ? 'KnockDown' : 'HurtLow', freeze: last ? 0.12 : 0.02, heavy: last, special: true, skill: 'special' }); if (!this.side) g.gang?.splash(this, foe.pos, 2.4, { dmg: total * k, react: last ? 'KnockDown' : 'HurtLow', heavy: last, special: true, skill: 'special' }, foe); if (last) g.wreck?.blast(foe.pos, 1.6); if (last && this.rank('special') >= 5) g.fx.later(0.45, () => { if (g.state !== 'fight' || foe.dead || foe.away) return; g.fx.boom(foe.chest(V()), this.colors, 1.7); g.sound?.play('burst', { level: 60 }); g.shake(1); foe.take(this, { dmg: 40, react: 'KnockDown', freeze: 0.06, heavy: true, special: true, skill: 'special' }); }); };
+    const hit = (k, last) => { if (this.shots !== no || g.state !== 'fight' && g.state !== 'over') return; if (caught === null) caught = !foe.away && !(foe.safe > 0) && foe.pos.distanceTo(floor) < 1.5; if (last || k > 0.35) { g.sound?.special(el, 'land'); g.shake(last ? 1.2 : 0.6); } if (!caught) { if (last) g.emit('dodged', foe); return; } if (foe.dead) return; this.combo++; this.comboT = 1.6; foe.take(this, { dmg: total * k, react: last ? 'KnockDown' : 'HurtLow', freeze: last ? 0.12 : 0.02, heavy: last, special: true, skill: 'special' }); if (!this.side) g.gang?.splash(this, foe.pos, 2.4, { dmg: total * k, react: last ? 'KnockDown' : 'HurtLow', heavy: last, special: true, skill: 'special' }, foe); if (last) g.wreck?.blast(foe.pos, 1.6); if (last && this.rank('special') >= 5) g.fx.later(0.45, () => { if (g.state !== 'fight' || foe.dead || foe.away) return; g.fx.boom(foe.chest(V()), this.colors, 1.7); g.sound?.play('burst', { level: 60 }); g.shake(1); foe.take(this, { dmg: 40, react: 'KnockDown', freeze: 0.06, heavy: true, special: true, skill: 'special' }); }); };
     if (el === 'None') { n.reach = (Math.max(1, from.distanceTo(to) - 0.2)) / n.object.scale.z; [0.1, 0.24, 0.38, 0.55].forEach((t, i) => g.fx.later(t, () => { hit(i === 3 ? 0.4 : 0.2, i === 3); g.fx.spray(foe.chest(V()), this.colors, { n: 10, speed: 5 }); })); } else g.fx.special(el, { from, to, floor, colors: this.colors, hit });
   }
   // thrown through something: it hurts a little more
@@ -112,8 +115,10 @@ class Fighter {
   guarding(from) { if (!(this.n.current === 'Guard' || this.n.current === 'GuardHit')) return false; a.copy(from.pos).sub(this.pos).setY(0).normalize(); b.set(0, 0, 1).applyQuaternion(this.n.object.quaternion); return a.dot(b) > 0.1; }
   take(from, S, at = null) {
     const g = this.game, n = this.n; if (this.dead) return; at ||= this.chest(V()); const skill = S.skill || (S.special && S.metal ? 'weapon' : 'shot'), art = skill === 'weapon', cut = art || S.metal && /attack|heavy/.test(skill); if (skill !== 'power' && (skill !== 'special' || S.heavy)) from.practise(skill, { heavy: 2, shot: 2, special: 5, vanish: 1 }[skill] || 1); if (cut && !art) from.practise('weapon');
-    let dmg = (1 + 0.05 * (art ? 0 : from.rank(skill) - 1)) * (cut ? 1 + 0.04 * (from.rank('weapon') - 1) + (art && from.rank('weapon') >= 5 ? 0.25 : 0) : 1) * (cut ? GAIN[from.n.arms?.step || 0] : 1) * 0.85 * S.dmg * from.stats.power / this.stats.tough * (from.side ? g.might * (from.grunt ? 0.5 : g.gang ? 0.8 : 1) : 1); dmg *= Math.max(0.45, 1 - from.combo * 0.035); dmg = meet(from, this, dmg, S);
+    let dmg = (1 + 0.05 * (art ? 0 : from.rank(skill) - 1)) * (cut ? 1 + 0.04 * (from.rank('weapon') - 1) + (art && from.rank('weapon') >= 5 ? 0.25 : 0) : 1) * (cut ? GAIN[from.n.arms?.step || 0] : 1) * 0.85 * S.dmg * from.stats.power / this.stats.tough * (from.side ? g.might * (from.grunt ? 0.5 : g.gang ? 0.8 : 1) : 1); dmg *= Math.max(0.45, 1 - from.combo * 0.035); dmg = meet(from, this, dmg, S); if (from.copying) dmg *= 1 + 0.05 * (from.rank('t:copy') - 1);
+    if (this.frozen > 0 && !S.raw) return T.bank(this, from, S, at, dmg + T.proc(this, from, S, at, dmg)); if (S.raw) dmg = S.raw;
     if (from.puppet && !Number.isFinite(dmg)) return; const guard = this.guarding(from), armour = n.transforming || casts(n.current) || this.stone > 0;
+    if (!guard) dmg += T.proc(this, from, S, at, dmg); if (cut && !from.side && from.weapon.id === 'living') g.emit('fed', from, dmg);
     if (guard) { dmg *= S.breaks ? 0.4 : S.special ? 0.35 : 0.14 - 0.02 * (this.rank('guard') - 1); this.practise('guard'); this.gain(0.02); g.sound?.play(S.metal && this.armed ? 'clang' : 'guard'); if (S.metal && this.armed) g.fx.spray(at.clone(), ['#fff3b0', '#ffffff'], { n: 14, speed: 5, size: 0.03 }); n.bone('LeftHand', c); g.fx.shield(c.clone(), from.chest(V()), this.colors[0]); } else { this.gain(0.022); g.sound?.play(S.cut ? 'cut' : S.heavy ? 'heavy' : 'hit'); if (S.cut && S.heavy) g.sound?.play('heavy'); if (!S.special) { a.copy(this.pos).sub(from.pos).setY(0).normalize(); g.fx.spray(at.clone(), ['#fff3b0', from.colors[0]], { n: S.heavy ? 18 : 9, speed: S.heavy ? 5.5 : 3.6, dir: a.multiplyScalar(0.4).clone() }); } if (S.heavy) { g.fx.ring(at.clone(), '#fff3d0', { size: 1.1, life: 0.28, flat: false, dir: from.chest(V()) }); g.shake(0.55); } }
     landed(from, this, dmg, guard);
     if (this.puppet) { this.freeze = armour ? 0 : S.freeze; if (!guard && !armour && !this.down) { turnTo(n.object, this.yawTo(from), 1); this.expect(S.react); } return; }      // their phone has the last word
@@ -121,7 +126,7 @@ class Fighter {
     this.hp = Math.max(0, this.hp - dmg); this.freeze = armour ? 0 : S.freeze; this.chip = 0.5; g.emit('damage', this, dmg);
     if (g.practice && this.side) this.hp = Math.max(1, this.hp);
     if (this.hp <= 0) { this.dead = true; turnTo(n.object, this.yawTo(from), 1); n.speed = 1; n.play('KnockOut'); this.want = null; if (g.gang?.fell(this)) return; g.knockout(this); return; }
-    if (armour && !(S.heavy && !n.transforming)) return;                             // transformations and lighter hits on a signature attack are not interrupted
+    if (armour && !(S.heavy && !n.transforming)) return; this.bound = 0;                             // transformations and lighter hits on a signature attack are not interrupted
     this.want = null; this.casting = null;
     if (guard && !S.breaks) {
       turnTo(n.object, this.yawTo(from), 1); n.play('GuardHit');
@@ -136,28 +141,28 @@ class Fighter {
   get puppet() { return !!this.side && !!this.game.net; }
   // play a reaction before their phone has confirmed it
   expect(name) { this.n.play(name); if (DOWNED.has(name)) this.n.rest = 'GetUp'; this.guess = name; this.hold = 0.35; }
-  // [hp, energy, x, z, yaw, count of moves started, move, pace, form, flags, weapon, item]   flags: 1 out of reach, 2 out of sight, 4 transforming, 8 charging
-  state() { const n = this.n, o = n.object, r = v => Math.round(v * 1000) / 1000; return [Math.round(this.hp * 10) / 10, r(this.energy), r(o.position.x), r(o.position.z), r(Math.atan2(Math.sin(o.rotation.y), Math.cos(o.rotation.y))), n.starts, n.current, r(this.pace), n.transforming ? this.into || this.level : n.form?.level || 0, (this.safe > 0 ? 1 : 0) | (this.away ? 2 : 0) | (n.transforming ? 4 : 0) | (this.charging ? 8 : 0), this.weapon?.id || 'fists', this.tool?.id || '']; }
+  // [hp, energy, x, z, yaw, count of moves started, move, pace, form, flags, weapon, item]   flags: 1 out of reach, 2 out of sight, 4 transforming, 8 charging, the rest in ninja-techs.js
+  state() { const n = this.n, o = n.object, r = v => Math.round(v * 1000) / 1000; return [Math.round(this.hp * 10) / 10, r(this.energy), r(o.position.x), r(o.position.z), r(Math.atan2(Math.sin(o.rotation.y), Math.cos(o.rotation.y))), n.starts, n.current, r(this.pace), n.transforming ? this.into || this.level : n.form?.level || 0, (this.safe > 0 ? 1 : 0) | (this.away ? 2 : 0) | (n.transforming ? 4 : 0) | (this.charging ? 8 : 0) | T.techFlags(this), this.weapon?.id || 'fists', this.tool?.id || '', ...(this.game.lock ? [this.tapped] : [])]; }
   // both players see themselves at the same end of the ring, so everything about the other one is turned half round
   hear(s) {
     const g = this.game, n = this.n; if (!Array.isArray(s) || ![0, 1, 2, 3, 4, 5, 7, 8, 9].every(i => Number.isFinite(s[i]))) return; const hp = Math.min(HP, Math.max(0, s[0])), lost = this.hp - hp; this.hp = hp; if (lost > 0.5) { this.chip = 0.5; g.emit('damage', this, lost); } else if (hp > this.shown) this.shown = hp;
-    this.energy = Math.min(1, Math.max(0, s[1])); (this.goal ||= V()).set(-s[2], 0, -s[3]).clampLength(0, ARENA); this.goalYaw = s[4] + Math.PI; this.pace = Math.min(3, Math.max(0.3, s[7])); if (s[9] & 1) this.safe = Math.max(this.safe, 0.12); this.charging = !!(s[9] & 8);
+    this.energy = Math.min(1, Math.max(0, s[1])); (this.goal ||= V()).set(-s[2], 0, -s[3]).clampLength(0, ARENA); this.goalYaw = s[4] + Math.PI; this.pace = Math.min(3, Math.max(0.3, s[7])); if (s[9] & 1) this.safe = Math.max(this.safe, 0.12); this.charging = !!(s[9] & 8); T.techHear(this, s); if (g.lock) return;
     if (g.state === 'over' || this.dead) return; if (s[10] !== this.weapon?.id) n.arms?.equip(g.net.weapon(s[10]), { quiet: true }); if (s[11] !== (this.tool?.id || '')) this.tool = g.net.tool(s[11]);
     const into = isRaceId(s[8]) ? s[8] : Math.min(300, Math.max(0, Math.round(s[8]))); if (s[9] & 4) { if (into && !n.transforming && n.form?.level !== into) { n.transform(into); if (isRaceId(into)) g.emit('awaken', this, into); } } else if (n.form && !into && !n.transforming) { n.powerDown(); g.sound?.play('down'); } else if (into && !n.transforming && n.form?.level !== into) n.transform(into, { instant: true });
     if (this.away && !(s[9] & 2)) { this.away = 0; this.pos.copy(this.goal); n.show(true); this.arrive(); }
     if (s[5] === this.seen) return; const move = String(s[6]), info = n.moves[move], react = /^(Hurt|Stagger|Guard|Knock|Launch|GetUp)/.test(move);
-    if (this.hold > 0 && !react && !/^(Vanish|Appear|Slip|Hop|Dash)/.test(move)) return; this.seen = s[5]; if (!info || info.phase || n.transforming) return;      // a reaction already shown here is on its way back from them
+    if (this.hold > 0 && !react && !/^(Vanish|Appear|Slip|Hop|Dash)/.test(move)) return; this.seen = s[5]; if (!info || move === 'T_lock' || info.phase || n.transforming) return;      // a reaction already shown here is on its way back from them
     // the next move came before this one's blow was reached here: it still counts
     if (this.attacking && !react && n.time > n.moves[n.current].hit - 0.12) this.strike({ move: n.current, position: this.chest(V()) });
     if (this.guess === move && n.current === move) { this.guess = null; this.hold = 0; return; } this.guess = null; this.hold = 0; if (n.current === move && !info.loop && n.time < 0.2 && react) return;
     if (move === 'Vanish') { this.vanish(); return; } if (STRIKES[move]) { this.struck = this.landed = false; this.launcher = move === 'Uppercut' && n.current === move; this.whoosh(STRIKES[move].heavy); }
     n.rest = move === 'KnockDown' || move === 'Launch' ? 'GetUp' : 'Idle'; n.play(move); this.lastMove = move;
-    if (move === 'Art') { this.artHit = null; g.sound?.play('gather', { level: this.form?.level || 0 }); g.emit('art', this, this.weapon); } else if (info.special || move === 'Blast') this.windup(); if (/^(Slip|Hop|Dash)/.test(move)) g.sound?.play(move === 'Dash' ? 'dash' : 'dodge');
+    if (move === 'Art') { this.artHit = null; g.sound?.play('gather', { level: this.form?.level || 0 }); g.emit('art', this, this.weapon); } else if (info.special || move === 'Blast') this.windup(); else if (info.tech) { T.begin(this, info.tech); if (move !== 'T_land') g.emit('tech', this, info.tech); } if (/^(Slip|Hop|Dash)/.test(move)) g.sound?.play(move === 'Dash' ? 'dash' : 'dodge');
   }
   // clothes tear as health goes, and every fall adds dirt
   tatter() { const lost = 1 - this.shown / (this.full || HP); this.n.batter(Math.min(1, Math.max(0, lost * 1.15 - 0.08)), Math.min(1, lost * 0.45 + this.dirt)); }
   follow(dt) {
-    this.tatter();    const n = this.n, g = this.game, foe = this.foe; for (const k of ['freeze', 'safe', 'cool', 'rest', 'dazed', 'hold']) this[k] = Math.max(0, this[k] - dt); if ((this.comboT -= dt) <= 0) this.combo = 0; live(this, dt); if ((this.chip -= dt) <= 0) this.shown += (this.hp - this.shown) * (1 - Math.exp(-dt * 6));
+    this.tatter(); if (T.techTick(this, dt)) return; const n = this.n, g = this.game, foe = this.foe; for (const k of ['freeze', 'safe', 'cool', 'rest', 'dazed', 'hold']) this[k] = Math.max(0, this[k] - dt); if ((this.comboT -= dt) <= 0) this.combo = 0; live(this, dt); if ((this.chip -= dt) <= 0) this.shown += (this.hp - this.shown) * (1 - Math.exp(-dt * 6));
     if (n.current === 'GetUp') n.rest = 'Idle'; if (this.down && !this.wasDown) this.landing = n.current === 'Launch' ? 0.98 : n.current === 'KnockOut' ? 0.74 : 0.57; if (this.down && this.landing && n.time >= this.landing) { this.landing = 0; this.dirt = Math.min(1, this.dirt + 0.3); g.wreck?.crater(this.pos, n.current === 'KnockOut' ? 1.1 : this.slam || 0.7); this.slam = 0; g.sound?.play('thud'); g.fx.dust(this.pos.clone().setY(0.05), 1.1); } this.wasDown = this.down;
     if (this.away) { this.away += dt; return void n.update(0); }
     if (this.reel > 0) { this.reel -= dt; b.copy(this.pos).sub(foe.pos).setY(0); if (b.length() > 1.2) foe.pos.addScaledVector(b.normalize(), dt * 9); }
@@ -167,7 +172,7 @@ class Fighter {
   }
 
   update(dt, move, guard, charge) {
-    this.tatter();    const n = this.n, g = this.game, foe = this.foe, cur = n.current, st = this.stats; this.move = move; if (g.net && this.dazed > 0) guard = charge = false;
+    this.tatter();    const n = this.n, g = this.game, foe = this.foe, cur = n.current, st = this.stats; this.move = move; if (T.techTick(this, dt)) return; if (g.net && this.dazed > 0) guard = charge = false;
     this.freeze = Math.max(0, this.freeze - dt); this.safe = Math.max(0, this.safe - dt); this.cool = Math.max(0, this.cool - dt); this.rest = Math.max(0, this.rest - dt); if (cur !== 'Guard' && cur !== 'GuardHit') this.blocks = 0; if ((this.comboT -= dt) <= 0) this.combo = 0; if ((this.chip -= dt) <= 0) this.shown += (this.hp - this.shown) * (1 - Math.exp(-dt * 6));
     if (cur === 'GetUp') { n.rest = 'Idle'; this.safe = Math.max(this.safe, 0.05); } else if (!this.down && n.rest === 'GetUp') n.rest = 'Idle';
     if (this.down && !this.wasDown) this.landing = cur === 'Launch' ? 0.98 : cur === 'KnockOut' ? 0.74 : 0.57; if (this.down && this.landing && n.time >= this.landing) { this.landing = 0; this.dirt = Math.min(1, this.dirt + 0.3); g.wreck?.crater(this.pos, n.current === 'KnockOut' ? 1.1 : this.slam || 0.7); this.slam = 0; g.sound?.play('thud'); g.fx.dust(this.pos.clone().setY(0.05), 1.1); } this.wasDown = this.down;
@@ -199,18 +204,18 @@ class Fighter {
 }
 
 export class Fight {
-  constructor({ hero, rival, fx, sound = null, wreck = null, onEvent = null, onShake = null }) { this.wreck = wreck; this.fx = fx; this.sound = sound; this.onEvent = onEvent; this.onShake = onShake; this.hero = new Fighter(this, hero, 0); this.rival = this.first = new Fighter(this, rival, 1); this.gang = null; this.hero.foe = this.rival; this.rival.foe = this.hero; this.state = 'idle'; this.time = 0; }
-  emit(type, who, data) { if (type === 'dodged' && this.state === 'fight') trick(who, 'dodge'); if (type === 'dodged' && this.state === 'fight') { who.practise('dodge', 3); const r = who.rank('dodge'); if (r >= 3 && !who.puppet) { who.gain(r >= 5 ? 0.16 : 0.08); this.fx.ring(who.pos.clone().setY(0.05), who.colors[0], { size: 1.5, life: 0.35 }); } } this.onEvent?.(type, who, data); }
+  constructor({ hero, rival, fx, sound = null, wreck = null, onEvent = null, onShake = null }) { this.wreck = wreck; this.fx = fx; this.sound = sound; this.onEvent = onEvent; this.onShake = onShake; this.hero = new Fighter(this, hero, 0); this.rival = this.first = new Fighter(this, rival, 1); this.gang = null; this.hero.foe = this.rival; this.rival.foe = this.hero; this.state = 'idle'; this.time = 0; T.teachTechs(hero); T.teachTechs(rival); }
+  emit(type, who, data) { if (type === 'dodged' && this.state === 'fight') trick(who, 'dodge'); T.witness(type, who, data); if (type === 'dodged' && this.state === 'fight') { who.practise('dodge', 3); const r = who.rank('dodge'); if (r >= 3 && !who.puppet) { who.gain(r >= 5 ? 0.16 : 0.08); this.fx.ring(who.pos.clone().setY(0.05), who.colors[0], { size: 1.5, life: 0.35 }); } } this.onEvent?.(type, who, data); }
   shake(k) { this.onShake?.(k); }
   slowmo(t) { if (!this.net) this.bullet = Math.max(this.bullet || 0, t); }                       // a moment of slow motion, in real seconds
-  start({ level = 1, difficulty = 1, rivalLevel = null, stats = null, practice = false, net = null, ranks = null, rivalRanks = null, poses = [], gang = null, kins = [] } = {}) { [this.hero.victory, this.rival.victory] = poses; this.practice = practice; this.mind = null; this.net = net; this.sent = -1; this.since = 0; this.scene = null; this.seen = new Set();
+  start({ level = 1, difficulty = 1, rivalLevel = null, stats = null, practice = false, net = null, ranks = null, rivalRanks = null, poses = [], gang = null, kins = [], techs = [], fusion = null, second = null } = {}) { T.techStop(this); [this.hero.victory, this.rival.victory] = poses; this.practice = practice; this.mind = null; this.net = net; this.sent = -1; this.since = 0; this.scene = null; this.seen = new Set();
     this.fx.clear(); this.difficulty = difficulty; this.might = net ? 1 : [0.7, 1.05, 1.35][difficulty]; const other = level + (level > 150 ? -1 : 1) * 20 * (1 + Math.floor(Math.random() * 3)) + Math.floor(Math.random() * 9) - 4;
-    this.drop(); this.hero.own = stats; this.hero.ranks = ranks; this.hero.kin = cleanKin(kins[0]); this.rival.kin = cleanKin(kins[1]); this.rival.ranks = net ? net.ranks : rivalRanks; this.hero.reset(-1.7, level); this.rival.reset(1.7, rivalLevel || Math.min(300, Math.max(1, other))); this.rival.own = net?.stats || null; this.rival.goal = null; this.state = 'ready'; this.clock = 1.5; this.bullet = 0; for (const f of [this.hero, this.rival]) { const T = f.n.arms?.tricks; if (T) { T.clear(); T.act = { f, foe: f.foe, g: this }; } puff(this.fx, f.pos, 1.1); if (f.armed) f.n.play('Flourish'); } this.ai = { t: 0, plan: 'wait', move: V(), guard: false, charge: false, hits: 0, side: 1 }; if (gang) { this.gang = new Gang(this, gang, n => new Fighter(this, n, 1)); this.hero.pos.z = -2.4; for (const f of this.gang.mob.slice(1)) puff(this.fx, f.pos, 1.1); } this.slow = 1; this.emit('ready'); this.sound?.play('gong');
+    this.drop(); Object.assign(this.hero, { techs, fuse: fusion, second }); Object.assign(this.rival, { techs: net ? [] : T.rivalTechs(rivalLevel || level), fuse: net?.fusion || null, second: null, cursedDrain: 1 }); this.hero.own = stats; this.hero.ranks = ranks; this.hero.kin = cleanKin(kins[0]); this.rival.kin = cleanKin(kins[1]); this.rival.ranks = net ? net.ranks : rivalRanks; this.hero.reset(-1.7, level); this.rival.reset(1.7, rivalLevel || Math.min(300, Math.max(1, other))); this.rival.own = net?.stats || null; this.rival.goal = null; this.state = 'ready'; this.clock = 1.5; this.bullet = 0; for (const f of [this.hero, this.rival]) { const T = f.n.arms?.tricks; if (T) { T.clear(); T.act = { f, foe: f.foe, g: this }; } puff(this.fx, f.pos, 1.1); if (f.armed) f.n.play('Flourish'); } this.ai = { t: 0, plan: 'wait', move: V(), guard: false, charge: false, hits: 0, side: 1 }; if (gang) { this.gang = new Gang(this, gang, n => new Fighter(this, n, 1)); this.hero.pos.z = -2.4; for (const f of this.gang.mob.slice(1)) puff(this.fx, f.pos, 1.1); } this.slow = 1; this.emit('ready'); this.sound?.play('gong');
   }
   // back to one rival
   drop() { this.rival = this.first; this.hero.foe = this.rival; this.gang = null; for (const f of [this.hero, this.rival]) { f.full = 0; f.grunt = f.gone = false; f.name = ''; f.kin = null; } }
   get all() { return this.gang ? [this.hero, ...this.gang.mob] : [this.hero, this.rival]; }
-  stop() { const all = this.all; this.state = 'idle'; this.net = null; for (const f of all) f.away = 0; this.sound?.charge(false); this.fx.clear(); this.drop(); for (const f of all) { f.n.arms?.tricks?.clear(); f.n.show(true); f.n.onHit = f.n.onStage = null; f.n.rest = 'Idle'; f.n.batter(0, 0); f.n.powerDown(); f.n.play('Idle'); f.n.speed = 1; f.n.travel = true; f.n.reach = 14; if (f !== this.hero && f !== this.rival) f.n.show(false); } }
+  stop() { const all = this.all; T.techStop(this); this.state = 'idle'; this.net = null; for (const f of all) f.away = 0; this.sound?.charge(false); this.fx.clear(); this.drop(); for (const f of all) { f.n.arms?.tricks?.clear(); f.n.show(true); f.n.onHit = f.n.onStage = null; f.n.rest = 'Idle'; f.n.batter(0, 0); f.n.powerDown(); f.n.play('Idle'); f.n.speed = 1; f.n.travel = true; f.n.reach = 14; if (f !== this.hero && f !== this.rival) f.n.show(false); } }
   press(k) { if (this.scene) { if (this.scene.t > 0.35) this.scene = null; return; } if (this.state === 'fight') this.hero.press(k); }
   // the first awakening of each fighter stops everybody else for a moment, so it can be seen; any press goes on
   stare(who) { if (this.net || this.seen.has(who)) return false; this.seen.add(who); this.scene = { who, t: 0 }; return true; }
@@ -218,6 +223,8 @@ export class Fight {
   // the winner's own pose, which both players watch before the result comes up
   celebrate() { const w = this.winner, n = w.n, id = w.victory; this.posed = true; this.slow = 1; w.want = null; n.speed = 1; w.freeze = 0; n.rest = 'Idle'; n.play(winMove(id)); this.sound?.play(w.side ? 'lose' : 'win'); this.fx.later(id === 'aura' ? 0.9 : 0.6, () => { if (this.state !== 'over') return; cheer(this.fx, n, id, w.colors); this.sound?.play(id === 'aura' ? 'roar' : 'appear', { level: 80, depth: w.side ? 0.9 : 0.25 }); this.shake(id === 'aura' ? 1.2 : 0.4); }); this.emit('pose', w, id); }
   hear(s) { if (this.net && this.state !== 'idle') this.rival.hear(s); }
+  // the two beams have met on the other phone (1), or it lost (2), or neither won (3)
+  clash(what) { if (this.net) T.lockTold(this, what); }
   told(what) { const f = this.hero; if (what === 'stagger' && this.net && this.state === 'fight' && !f.dead && !f.down) { f.want = null; f.face(1); f.n.play('Stagger'); } }
   // the server says who won: the last blow, the clock, or somebody left
   finish(won) { if (!this.net || this.state === 'idle') return; const lost = won ? this.rival : this.hero; if (this.state === 'over') { this.winner = lost.foe; return; } if (this.state === 'ready') this.state = 'fight'; lost.away = 0; lost.n.show(true); lost.dead = true; if (won) lost.hp = 0; lost.n.speed = 1; lost.n.play('KnockOut'); this.knockout(lost); }
@@ -229,7 +236,7 @@ export class Fight {
     if (this.state === 'idle') return; this.time += dt; const { hero } = this; let { rival } = this;
     if (this.state === 'ready' && (this.clock -= dt) <= 0) { this.state = 'fight'; this.emit('fight'); }
     if (this.state === 'over') { this.clock -= dt; this.slow += (1 - this.slow) * (1 - Math.exp(-dt * 0.9)); if (!this.posed && this.clock <= WIN + 0.5 && (this.winner.n.moves[this.winner.n.current].loop || this.clock <= WIN - 0.4)) this.celebrate(); if (this.clock <= 0 && !this.told) { this.told = true; this.emit('result', this.winner); } } else { this.told = false; this.slow = this.bullet > 0 ? 0.32 : 1; } this.bullet -= dt;
-    const t = dt * this.slow; if (this.scene && ((this.scene.t += dt) > 6 || !this.scene.who.n.transforming || this.state !== 'fight')) this.scene = null; const still = this.scene?.who, own = f => still && f !== still ? 0 : t; if (this.net) { rival.follow(t); hero.update(t, input.move, input.guard, input.charge); if (this.state !== 'over') this.report(dt); } else if (this.gang) { const G = this.gang; if (!still) G.step(t); hero.update(own(hero), input.move, input.guard, input.charge); for (const f of G.mob) { if (f.gone) continue; const A = G.turns.includes(f) ? this.think(own(f), f, f.ai) : G.wait(f, own(f)); f.update(own(f), A.move, A.guard, A.charge); } } else { this.mind?.step(t); const ai = this.think(own(rival)); hero.update(own(hero), input.move, input.guard, input.charge); rival.update(own(rival), ai.move, ai.guard, ai.charge); }
+    const t = dt * this.slow; if (this.scene && ((this.scene.t += dt) > 6 || !this.scene.who.n.transforming || this.state !== 'fight')) this.scene = null; const still = this.scene?.who, own = f => still && f !== still ? 0 : t; T.lockTick(this, t); if (this.net) { rival.follow(t); hero.update(t, input.move, input.guard, input.charge); if (this.state !== 'over') this.report(dt); } else if (this.gang) { const G = this.gang; if (!still) G.step(t); hero.update(own(hero), input.move, input.guard, input.charge); for (const f of G.mob) { if (f.gone) continue; const A = G.turns.includes(f) ? this.think(own(f), f, f.ai) : G.wait(f, own(f)); f.update(own(f), A.move, A.guard, A.charge); } } else { this.mind?.step(t); const ai = this.think(own(rival)); hero.update(own(hero), input.move, input.guard, input.charge); rival.update(own(rival), ai.move, ai.guard, ai.charge); }
     this.sound?.charge(this.state === 'fight' && (hero.charging || rival.charging));
     // bodies never overlap
     rival = this.rival; if (this.gang) { const L = this.all.filter(f => !f.gone && !f.away && !f.down); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { a.copy(L[j].pos).sub(L[i].pos).setY(0); const d = a.length(); if (d < 0.82) { if (d < 1e-3) a.set(1, 0, 0); else a.divideScalar(d); L[i].pos.addScaledVector(a, (d - 0.82) / 2); L[j].pos.addScaledVector(a, (0.82 - d) / 2); } } } else if (!hero.away && !rival.away && !hero.down && !rival.down) { a.copy(rival.pos).sub(hero.pos).setY(0); const d = a.length(); if (d < 0.82) { if (d < 1e-3) a.set(0, 0, 1); else a.divideScalar(d); const push = (0.82 - d) / 2; hero.pos.addScaledVector(a, -push); if (!this.net) rival.pos.addScaledVector(a, push); } }
@@ -239,6 +246,7 @@ export class Fight {
   think(dt, me = this.rival, A = this.ai) {
     if (!this.gang && !this.practice && this.mind?.act(dt, A)) return A;              // an answer to a move he remembers, see memory.js
     const foe = this.hero, D = this.difficulty, R = Math.random; A.t -= dt; if (this.practice && this.state === 'fight' && me.hp < HP && me.chip < -1.2 && !me.down) me.hp = me.shown = HP; if (this.practice) me.energy = 0.4; if (this.state !== 'fight' || me.dead || me.dazed > 0 || this.practice) { A.guard = A.charge = false; A.move.set(0, 0, 0); return A; }
+    { const d = me.pos.distanceTo(foe.pos); if (T.techThink(this, me, A, d)) { A.guard = A.charge = false; A.move.set(0, 0, 0); return A; } }
     a.copy(foe.pos).sub(me.pos).setY(0); const d = a.length(), to = a.normalize().clone(), side = V().set(to.z, 0, -to.x).multiplyScalar(A.side), threat = foe.attacking && d < 2.4;
     if (threat && !A.seen) { A.seen = true; const r = R(); if (me.free) { if (r < [0.12, 0.36, 0.56][D]) { A.plan = 'guard'; A.t = 0.35 + R() * 0.4; } else if (r < [0.16, 0.46, 0.70][D]) { A.move.copy(R() < 0.5 ? side : to).multiplyScalar(R() < 0.5 ? 1 : -1); me.move = A.move; me.press('dodge'); A.t = 0.3; } } else if (/^Hurt/.test(me.n.current) && me.energy > 0.2 && r < [0.02, 0.14, 0.28][D]) me.press('vanish'); } if (!foe.attacking) A.seen = false;
     if (me.n.current === 'GuardHit' && me.free && d < 1.9 && R() < dt * [1, 4, 8][D]) { me.press(R() < 0.4 ? 'heavy' : 'attack'); A.plan = 'combo'; A.hits = 2 + D; A.t = 0.9; }                  // strikes back out of a block
