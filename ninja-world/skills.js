@@ -3,6 +3,7 @@
 //   G.skills.ranks()             what the fight reads: { attack: 2, ..., 'w:katana': 3 }. Online the list goes to the other phone (pack, unpack)
 // What a rank does in a fight is in ninja-fight.js, next to the thing it changes; the words for it are here. Saved in ninja-game-v1 as skills.
 import { WEAPONS } from './ninja-weapons.js';
+import { TECHS } from './techs.js';
 import { open, shut } from './duel.js';
 const $ = id => document.getElementById(id), LAST = 5, STEP = [1, 2, 3.5, 6];
 // need: points from rank 1 to 2; the later ranks cost more by STEP
@@ -18,7 +19,7 @@ export const SKILLS = {
   vanish: { name: 'Vanish', need: 16, now: r => `Costs ${14 - (r - 1)} energy`, 3: 'You arrive with a blast', 5: 'The blast staggers them', icon: 'M12 2a5 5 0 0 1 3 9l5 3-4 0 2 4-4-2v6l-3-4-4 4 1-6-5 1 4-4-3-3 4 0a5 5 0 0 1 4-8Z' },
 };
 const WEAPON = { need: 40, now: r => `${4 * (r - 1)}% more damage`, 3: 'Longer reach', 5: 'Its special hits 25% harder' };
-export const KEYS = [...Object.keys(SKILLS), ...WEAPONS.map(w => `w:${w.id}`)], infoOf = k => SKILLS[k] || { ...WEAPON, name: WEAPONS.find(w => w.id === k.slice(2)).name };
+export const KEYS = [...Object.keys(SKILLS), ...WEAPONS.map(w => `w:${w.id}`), ...Object.keys(TECHS).map(id => `t:${id}`)], infoOf = k => SKILLS[k] || (k.startsWith('t:') ? TECHS[k.slice(2)] : null) || { ...WEAPON, name: WEAPONS.find(w => w.id === k.slice(2)).name };
 const split = (k, points) => { const { need } = infoOf(k); let rank = 1, left = points; while (rank < LAST && left >= need * STEP[rank - 1]) left -= need * STEP[rank++ - 1]; return { rank, part: rank < LAST ? left / (need * STEP[rank - 1]) : 1 }; };
 export const pack = ranks => KEYS.map(k => ranks[k] || 1), unpack = list => Object.fromEntries(KEYS.map((k, i) => [k, Math.min(LAST, Math.max(1, Math.round(+list?.[i]) || 1))])), flat = rank => Object.fromEntries(KEYS.map(k => [k, Math.min(LAST, Math.max(1, Math.round(rank)))]));
 

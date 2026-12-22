@@ -23,6 +23,7 @@ export function makeArmory(G, kept, rivals) {
   let weapon = WEAPONS.find(w => w.id === kept.weapon && owned.has(w.id)) || WEAPONS[1], tool = TOOLS.find(t => t.id === kept.tool && owned.has(t.id)) || null;
   // whoever had beaten rivals before there were coins gets paid for them
   let earned = Number.isFinite(kept.earned) ? kept.earned : [...G.beaten].reduce((n, i) => n + (PURSE.rival[rivals[i]] || 0), 0); const settle = () => { earned = Math.max(Math.round(earned), spent(owned, forged)); }; settle();
+  let second = typeof kept.second === 'string' ? kept.second : ''; const other = () => { const L = mine(WEAPONS).filter(w => w !== weapon); return L.find(w => w.id === second) || L.find(w => w.id !== 'fists') || L[0] || null; };
   const cycle = (L, now) => L[(L.indexOf(now) + 1) % L.length], mine = L => L.filter(x => owned.has(x.id));
 
   // ---------- little pictures of everything, each drawn once with the real model
@@ -42,12 +43,14 @@ export function makeArmory(G, kept, rivals) {
   const picture = id => pics[id] ||= id === 'none' || id === 'fists' ? sketch(id) : TOOLS.some(t => t.id === id) ? shoot(buildTool(id), id === 'food' ? 0 : 0.5) : shoot(display(id), id === 'sickle' || id === 'chucks' ? 0.1 : 0.62, { naginata: 1.02, staff: 0.52 }[id]);
 
   // what was just picked up, for a moment at the edge of the picture
-  let popT = 0; const recent = {}; const pop = loot => { const e = document.getElementById('loot'); for (const k of MATS) if (loot[k]) recent[k] = (recent[k] || 0) + loot[k]; e.replaceChildren(...MATS.filter(k => recent[k]).flatMap(k => [Object.assign(document.createElement('i'), { className: k }), `+${recent[k]}`])); e.classList.add('on'); clearTimeout(popT); popT = setTimeout(() => { e.classList.remove('on'); for (const k in recent) delete recent[k]; }, 1800); };
+  let popT = 0, cycling = false; const recent = {}; const pop = loot => { const e = document.getElementById('loot'); for (const k of MATS) if (loot[k]) recent[k] = (recent[k] || 0) + loot[k]; e.replaceChildren(...MATS.filter(k => recent[k]).flatMap(k => [Object.assign(document.createElement('i'), { className: k }), `+${recent[k]}`])); e.classList.add('on'); clearTimeout(popT); popT = setTimeout(() => { e.classList.remove('on'); for (const k in recent) delete recent[k]; }, 1800); };
   const api = {
-    arms, owned, foe: null, get weapon() { return weapon; }, get tool() { return tool; }, get earned() { return earned; }, get coins() { return Math.max(0, earned - spent(owned, forged)); }, get armed() { return arms.id !== 'fists'; },
+    arms, owned, foe: null, get weapon() { return weapon; }, get tool() { return tool; },
+    // the other weapon that is carried: the last one used. swapped(id): the fight has changed to it
+    get second() { return other(); }, swapped(id) { second = weapon.id; weapon = find(id); holding = id; G.save(); api.refresh(); }, titleOf: id => api.nameOf(find(id)), get earned() { return earned; }, get coins() { return Math.max(0, earned - spent(owned, forged)); }, get armed() { return arms.id !== 'fists'; },
     paint(cv, id) { const x = cv.getContext('2d'); x.clearRect(0, 0, cv.width, cv.height); x.drawImage(picture(id), 0, 0, cv.width, cv.height); },
     hold(id, quiet = true) { arms.equip(id, { quiet }); holding = id; }, holdOwn() { api.hold(weapon.id); },
-    use(id) { const x = find(id); if (id !== 'none' && !owned.has(id)) return; if (WEAPONS.includes(x)) { weapon = x; api.hold(id); } else tool = x || null; G.save(); api.refresh(); },
+    use(id) { const x = find(id); if (id !== 'none' && !owned.has(id)) return; if (WEAPONS.includes(x)) { if (x !== weapon && (!cycling || second === id)) second = weapon.id; weapon = x; api.hold(id); } else tool = x || null; G.save(); api.refresh(); },
     buy(id) { if (owned.has(id) || api.coins < PRICE[id]) return false; owned.add(id); api.use(id); return true; },
     // ---------- materials, and forging a weapon one step further
     step: id => forged[id] || 0, nameOf: w => forged[w.id] >= 3 ? LEGEND[w.id][0] : w.name, colorOf: w => forged[w.id] >= 3 ? LEGEND[w.id][1] : w.color,
@@ -59,11 +62,11 @@ export function makeArmory(G, kept, rivals) {
     forge(id) { if (!api.canForge(id)) return 0; forged[id] = (forged[id] || 0) + 1; arms.restep(); G.save(); api.refresh(); return forged[id]; },
     earn(n) { earned += Math.round(n); G.save(); api.refresh(); },
     get weapons() { return mine(WEAPONS); }, get tools() { return [NO_TOOL, ...mine(TOOLS)]; },
-    nextWeapon() { api.use(cycle(mine(WEAPONS), weapon).id); return weapon; }, nextTool() { api.use(cycle([NO_TOOL, ...mine(TOOLS)], tool || NO_TOOL).id); return tool || NO_TOOL; },
+    nextWeapon() { cycling = true; api.use(cycle(mine(WEAPONS), weapon).id); cycling = false; return weapon; }, nextTool() { api.use(cycle([NO_TOOL, ...mine(TOOLS)], tool || NO_TOOL).id); return tool || NO_TOOL; },
     // the sound of a swing with what is in hand
     whoosh(heavy = false) { const w = arms.info; G.sound.play(!api.armed ? heavy ? 'bigswing' : 'swing' : w.energy ? 'kiswing' : w.heavy || heavy ? 'bigswing' : w.edge ? 'slash' : 'swing'); }, drawn(w = arms.info) { G.sound.play(w.energy ? 'kiswing' : w.id === 'sickle' ? 'chain' : 'draw'); },
     rivalReady(rival) { api.foe = foe = new Arms(rival, stage.scene); foe.tricks = new Tricks(rival, stage.scene, fx); },
-    keep: () => ({ weapon: weapon.id, tool: tool?.id || null, owned: [...owned], earned, forged: { ...forged }, mats: { ...found } }),
+    keep: () => ({ weapon: weapon.id, second: other()?.id || null, tool: tool?.id || null, owned: [...owned], earned, forged: { ...forged }, mats: { ...found } }),
     // things from a save code or another phone are added to what is here
     join(s) { for (const id of known(s.owned)) owned.add(id); if (Number.isFinite(s.earned)) earned = Math.max(earned, s.earned); learn(s); settle(); if (owned.has(s.weapon)) weapon = WEAPONS.find(w => w.id === s.weapon) || weapon; if ('tool' in s) tool = TOOLS.find(t => t.id === s.tool && owned.has(t.id)) || null; api.holdOwn(); api.refresh(); },
     // everything on the page that shows coins or what is carried
