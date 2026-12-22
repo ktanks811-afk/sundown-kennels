@@ -16,15 +16,18 @@ import { formOf } from './ninja-forms.js';
 import { nextForm } from './race-fight.js';
 import { makeWild } from './beast-duel.js';
 import { makeFeast } from './feast.js';
+import { makeUlts } from './ult-fight.js';
+import { rivalUlt } from './ult.js';
 import { hybridName, tones, elementAt } from './soul.js';
 import { WEAPONS, TOOLS } from './ninja-weapons.js';
 import { TECHS } from './techs.js';
+import { MARK as ULTMARK, hue as ultHue } from './ninja-techfx.js';
 import { shot as techView, techReady, warm } from './ninja-techs.js';
 const $ = id => document.getElementById(id);
 export const open = d => { d.show(); $('shade').hidden = false; }, shut = d => { d.close(); $('shade').hidden = !document.querySelector('dialog[open]'); };
 
 export function makeDuel(G) {
-  const { hero, rival, fx, sound, stage, view, touch, calm, motion } = G; const A0 = G.armory; let warmed = false, punch = 0, eyes = -99, hits = 0, orbit = null, wide = 0, high = 0; let on = false, foe = null, again = false, paused = false, bannerT = 0, shake = 0, clock = 0, word = '', alone = false, grown = [], judging = false, staged = false;
+  const { hero, rival, fx, sound, stage, view, touch, calm, motion } = G; const A0 = G.armory; let warmed = false, punch = 0, eyes = -99, hits = 0, orbit = null, wide = 0, high = 0; let ultLast = false, on = false, foe = null, again = false, paused = false, bannerT = 0, shake = 0, clock = 0, word = '', alone = false, grown = [], judging = false, staged = false;
   const pad = { x: 0, y: 0, guard: false, charge: false }, keys = new Set(), held = new Set(), stick = new THREE.Vector2(), input = { move: new THREE.Vector3(), guard: false, charge: false }, H = ['h0', 'h1'].map(id => ({ name: $(id).querySelector('b'), lag: $(id).querySelector('.lag'), hp: $(id).querySelector('.hp .now'), en: $(id).querySelector('.en .now') }));
   const say = (t, s = 1.2, small = false) => { const b = $('banner').firstElementChild; b.textContent = t; b.classList.toggle('trick', small); b.classList.add('on'); motion.slam(b); bannerT = s; };
   const drop = () => { keys.clear(); held.clear(); Object.assign(pad, { x: 0, y: 0, guard: false, charge: false }); stick.set(0, 0); $('stick').firstElementChild.style.transform = ''; fight.sky.input.rise = 0; document.querySelectorAll('#acts .held, #air .held').forEach(b => b.classList.remove('held')); };
@@ -42,6 +45,9 @@ export function makeDuel(G) {
     if (type === 'awaken') { say(raceOf(formOf(d).race).mark, 1.1); motion.burst(formOf(d).glow[0], 1); if (!calm) fight.stare(who); }
     if (type === 'racetrick' && mine) { say(d.name, 0.7); motion.burst(who.form.glow[0], 0.45); }
     if (type === 'takeoff') { punch = 1.2; motion.burst(who.colors[0], 0.8); } if (type === 'pierced') { say('Crash!', 0.8); punch = 1.6; motion.burst('#fff', 1); } if (type === 'recovered' && mine) say('Recovered!', 0.7); if (type === 'chase' && mine) motion.burst(who.colors[0], 0.7);
+    if (type === 'ultready') { motion.burst(who.colors[0], 0.5); motion.pop(ultB, 1.6); } if (type === 'perfect') say('Perfect!', 1); if (type === 'braced') say('Braced!', 1);
+    if (type === 'ult') { bannerT = 0; $('banner').firstElementChild.classList.remove('on'); G.cutin.clear(); drop(); }
+    if (type === 'fight' && foe.ult) { fight.hero.ult = 1; fight.press('ult'); }
     if (type === 'risen') { say('Not yet', 1); motion.burst('#4dffc8', 1); punch = 1.2; }
     if (type === 'trick') { say(TRICKS[d].name, 0.9, true); motion.burst(who.colors[1]); punch = Math.max(punch, 0.8); }
     if (type === 'stage' && d.stage === 'burst') { say(d.form.name, d.form.race ? 1.8 : 1.3); motion.burst(d.form.race ? d.form.glow[0] : '#fff', d.form.race ? 1 : 0.75); if (d.form.race) punch = 1.4; stage.tone.set(d.form.glow[0]); }
@@ -59,7 +65,7 @@ export function makeDuel(G) {
   const evolve = () => { const at = new THREE.Vector3(), c = A0.arms.color; say(A0.arms.name, 1.6); motion.burst(c); fight.slowmo(0.7); sound.play('roar', { depth: 1, level: 240 }); sound.play('fuse'); [0, 0.12, 0.26].forEach((t, i) => fx.later(t, () => { if (!on) return; hero.bone('RightHand', at); fx.boom(at.clone(), [c, '#fff0d2'], 0.8 + 0.5 * i); fx.ring(at.clone(), c, { size: 1.6 + i, life: 0.5, flat: false, dir: at.clone().add(line) }); })); shake = calm ? 0 : 1.6; grown = grown.filter(n => n !== 'living').concat('living'); fight.hero.second = A0.second?.id || null; };
   const wreck = makeWreck({ scene: stage.ground, fx, sound });
   const fight = new Fight({ hero, rival, fx, sound, wreck, onEvent, onShake: k => { shake = calm ? 0 : Math.max(shake, k); } }); if (calm) fight.slowmo = () => {};
-  const wild = fight.wild = makeWild(G, fight, say);
+  const wild = fight.wild = makeWild(G, fight, say), ults = fight.ults = makeUlts({ fight, stage, sound, motion, calm, land: () => G.explore?.land });
   const camAt = new THREE.Vector3(), look = new THREE.Vector3(), sky = fight.sky; sky.build(stage.scene, stage.ground, [camAt, look]);
   const still = { busy: false, ready() {} }, f1 = new THREE.Vector3(), f2 = new THREE.Vector3(), f3 = new THREE.Vector3(), f4 = new THREE.Vector3(), f5 = new THREE.Vector3(), line = new THREE.Vector3(0, 0, 1), put = (el, k) => { el.style.transform = `scaleX(${Math.max(0, k).toFixed(3)})`; };
   const enter = () => {
@@ -71,7 +77,7 @@ export function makeDuel(G) {
     const near = Math.round(G.training.might() * 300) - 8 + Math.floor(Math.random() * 20);      // a practice rival is about as strong as the player
     wreck.set(foe.look || 'canyon'); grown = []; judging = false; const mineK = G.kin.fight(), theirs = foe.net ? foe.net.kin : !mineK ? null : foe.camp ? rivalKin(foe.camp.boss, foe.level) : foe.level ? rivalKin(foe.name, foe.level) : { race: any(RACES).id, rank: Math.min(30, Math.max(1, mineK.rank + Math.floor(Math.random() * 5) - 2)), path: 0, tier: 0, born: 0 };
     if (foe.net) rival.evolve(foe.net.body); else if (!foe.level) rival.evolve(bodyLook({ race: theirs?.race, stage: G.kin.stage })); const skill = foe.level ? 1 + Math.floor((FORMS[foe.level - 1].rank - 1) / 7) : G.skills.average;      // a practice rival is as practised as the player
-    fight.hero.cursedDrain = 1; techBtns.forEach(b => { b.id2 = null; }); fight.start({ practice: !!foe.trial, spar: foe.trial ? FORMS[foe.trial - 1].element : null, techs: G.techs?.list || [], fusion: G.fusion?.power || null, second: A0.second?.id || null, net: foe.net || null, ranks: G.skills.ranks(), rivalRanks: flat(skill), level: foe.trial || G.level, gang: foe.gang || null, kins: [G.kin.fight(), theirs], poses: [G.poses.id, foe.net?.pose || foe.pose || G.poses.random()], stats: G.training.stats(), difficulty: foe.difficulty ?? G.difficulty, rivalLevel: foe.level || Math.min(300, Math.max(1, near)) }); { const id = foe.mind || (!foe.net && !foe.gang && !foe.level ? 'dojo' : null), line = id && G.memory.say(id, fight.difficulty); G.memory.begin(fight, id, foe.grudge || 0); G.cutin.clear(); if (line) G.cutin.words(line, 2.1); if (!foe.net && G.charms?.has('gourd')) fight.hero.energy = 0.75; } A0.arms.tricks.ready(); A0.foe.tricks.ready(); if (!warmed) { warmed = true; warm(fx, hero); } line.set(0, 0, 1); camAt.set(-1.6, 1.9, -6.5); look.set(0, 1, 0); stage.shadowSize(true);
+    fight.hero.cursedDrain = 1; fight.hero.always = !!foe.ult; techBtns.forEach(b => { b.id2 = null; }); fight.start({ practice: !!foe.trial, spar: foe.trial && !foe.ult ? FORMS[foe.trial - 1].element : null, techs: G.techs?.list || [], fusion: G.fusion?.power || null, second: A0.second?.id || null, ultimates: foe.net ? [] : [G.ultimate?.recipe || null, foe.trial ? null : rivalUlt(foe.name, FORMS[(foe.level || near) - 1]?.element)], net: foe.net || null, ranks: G.skills.ranks(), rivalRanks: flat(skill), level: foe.trial || G.level, gang: foe.gang || null, kins: [G.kin.fight(), theirs], poses: [G.poses.id, foe.net?.pose || foe.pose || G.poses.random()], stats: G.training.stats(), difficulty: foe.difficulty ?? G.difficulty, rivalLevel: foe.level || Math.min(300, Math.max(1, near)) }); { const id = foe.mind || (!foe.net && !foe.gang && !foe.level ? 'dojo' : null), line = id && G.memory.say(id, fight.difficulty); G.memory.begin(fight, id, foe.grudge || 0); G.cutin.clear(); if (line) G.cutin.words(line, 2.1); if (!foe.net && G.charms?.has('gourd')) fight.hero.energy = 0.75; } A0.arms.tricks.ready(); A0.foe.tricks.ready(); if (!warmed) { warmed = true; warm(fx, hero); } line.set(0, 0, 1); camAt.set(-1.6, 1.9, -6.5); look.set(0, 1, 0); stage.shadowSize(true);
   };
   const leave = () => {
     paused = false; if (!on) return; endFeast(); prey = null; hideSoul(); on = false; G.cutin.clear(); fight.stop(); wreck.clear(); for (const a of [A0.arms, A0.foe]) a.tricks.act = null; drop(); hero.aura.dim = 1; document.body.classList.remove('fighting', 'hurt', 'won'); $('grow').classList.remove('on'); $('banner').firstElementChild.classList.remove('on'); $('combo').classList.remove('on'); stage.shadowSize(false); foe.onLeave?.();
@@ -92,13 +98,13 @@ export function makeDuel(G) {
   const endFeast = () => { fight.feast?.end(); document.body.classList.remove('feasting'); back = null; };
   const feast = (winner, soul, onTake) => { hideSoul(); back = $('menu').open ? [$('mt').textContent, $('mp').textContent] : null; if (back) shut($('menu')); G.cutin.clear(); drop(); punch = 0; orbit = null; fight.posed = true; document.body.classList.remove('won'); document.body.classList.add('feasting'); fight.sky.grounding(); fight.feast = makeFeast({ fight, winner, stage, soul, calm, sound, motion, say, onTake }); };
   const devour = () => {
-    if (!prey || !on || fight.feast || fight.state !== 'over' || fight.winner !== fight.hero || paused) return; const soul = prey, me = fight.hero; prey = null; if (foe.net) foe.net.send('eat');
+    if (fight.ultra?.dealt) fight.ultra.end(); if (!prey || !on || fight.feast || fight.state !== 'over' || fight.winner !== fight.hero || paused) return; const soul = prey, me = fight.hero; prey = null; if (foe.net) foe.net.send('eat');
     // a soul taken is a power taken: it counts for the path, where there was a choice to make
     if (judging || foe.fate && !foe.net && !foe.revenge) { judging = false; foe.fate = false; G.kin.fate(2); }
     feast(me, soul, () => { G.kin.eat(soul); me.kin = G.kin.fight(); G.fusion?.refresh?.(); ate = G.kin.race ? `You are ${/^[AO]/.test(G.kin.name) ? 'an' : 'a'} ${G.kin.name} now.` : `The soul of ${soul.who || 'your rival'} is yours.`; });
   };
   eatBtn.onpointerdown = e => { e.preventDefault(); devour(); }; eatBtn.onclick = eatAgain.onclick = () => devour();
-  $('game').addEventListener('pointerdown', e => { if (fight.feast && !e.target.closest('dialog')) fight.feast.skip(); }, true);
+  $('game').addEventListener('pointerdown', e => { if (e.target.closest('dialog')) return; if (fight.feast) fight.feast.skip(); else if (fight.ultra) fight.ultra.press(); }, true);
   // the picture goes back to the fight: the winner stands in the new form, then the result comes
   const afterFeast = () => { const b = back; endFeast(); if (b) menu(b[0], b[1]); else { fight.clock = 0.6; document.body.classList.add('won'); } };
   $('leave').onclick = () => { shut($('menu')); if (on) leave(); else foe.onDecline?.(); };
@@ -109,7 +115,7 @@ export function makeDuel(G) {
     S.onpointerdown = e => { id = e.pointerId; try { S.setPointerCapture(id); } catch {} at(e); e.preventDefault(); }; S.onpointermove = e => { if (e.pointerId === id) at(e); }; S.onpointerup = S.onpointercancel = S.onlostpointercapture = e => { if (e.pointerId === id) { id = null; stick.set(0, 0); K.style.transform = ''; } }; }
   for (const b of $('acts').children) { const { k, h } = b.dataset; b.onpointerdown = e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch {} if (h) { held.add(h); b.classList.add('held'); } else fight.press(k); }; b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => { if (h) { held.delete(h); b.classList.remove('held'); } }; b.onclick = e => { if (e.detail === 0 && k) fight.press(k); }; }
   const swap = () => { if (!on) return G.explore?.ACT.swap(); if (!fight.hero.free || $('menu').open || A0.weapons.length < 2 || fight.hero.star || fight.hero.copying) return; const w = A0.nextWeapon(); A0.drawn(); fight.hero.second = A0.second?.id || null; fx.flash(hero.bone('RightHand', new THREE.Vector3()), A0.arms.color, 0.5); say(A0.arms.name, 0.8); }, swapTool = () => { if (!on || $('menu').open) return; const t = A0.nextTool(); fight.hero.tool = A0.tool; sound.play('throw'); say(t.name, 0.7); }; $('swap').onclick = swap; $('swapt').onclick = swapTool;
-  const techBtns = [0, 1, 2].map(i => $('acts').querySelector(`[data-k="t:${i}"]`)), turnBtn = $('acts').querySelector('[data-k="t:swap"]'); fight.hero.onSwap = id => { fight.hero.star = null; A0.swapped(id); say(A0.arms.name, 0.7); };
+  const techBtns = [0, 1, 2].map(i => $('acts').querySelector(`[data-k="t:${i}"]`)), turnBtn = $('acts').querySelector('[data-k="t:swap"]'), ultB = $('acts').querySelector('[data-k=ult]'); fight.hero.onSwap = id => { fight.hero.star = null; A0.swapped(id); say(A0.arms.name, 0.7); };
   // flying: take off or land, and up and down beside the thumb stick while in the air. Attack turns into the chase, Dodge into the recovery
   const airBtns = [...$('air').children], [upB, flyB, downB] = airBtns, hitB = $('acts').querySelector('[data-k=attack]'), dodgeB = $('acts').querySelector('[data-k=dodge]');
   for (const b of airBtns) { const { k, h } = b.dataset; b.onpointerdown = e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch {} b.classList.add('held'); if (h) held.add(h); fight.press(k); }; b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => { b.classList.remove('held'); if (h) held.delete(h); }; b.onclick = e => { if (e.detail === 0) fight.press(k); }; }
@@ -117,7 +123,7 @@ export function makeDuel(G) {
     const c = sky.cue, fly = sky.allowed; flyB.hidden = !fly; upB.hidden = downB.hidden = !fly || !sky.on; word1(flyB, c?.k === 'fly' ? c.label : sky.on ? 'Land' : 'Fly'); word1(hitB, c?.k === 'attack' ? c.label : 'Attack'); word1(dodgeB, c?.k === 'dodge' ? c.label : 'Dodge');
     flyB.classList.toggle('cue', c?.k === 'fly'); if (c?.k === 'attack') hitB.classList.add('cue'); if (c?.k === 'dodge') dodgeB.classList.add('cue'); $('air').style.setProperty('--cue', me.colors[0]);
   };
-  const KEY = { Digit1: 't:0', Digit2: 't:1', Digit3: 't:2', KeyR: 't:swap', KeyJ: 'attack', KeyK: 'heavy', KeyL: 'shot', KeyU: 'special', KeyI: 'vanish', KeyP: 'power', Space: 'dodge', KeyF: 'fly' };
+  const KEY = { Digit1: 't:0', Digit2: 't:1', Digit3: 't:2', KeyR: 't:swap', KeyJ: 'attack', KeyK: 'heavy', KeyL: 'shot', KeyU: 'special', KeyI: 'vanish', KeyP: 'power', KeyO: 'ult', Space: 'dodge', KeyF: 'fly' };
   addEventListener('keydown', e => { if (!on || $('menu').open || e.metaKey || e.ctrlKey) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); keys.add(e.code); if (!e.repeat && e.code === 'KeyQ') swap(); if (!e.repeat && e.code === 'KeyE') swapTool(); if (KEY[e.code] && !e.repeat) fight.press(KEY[e.code]); }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', drop);
   return {
     fight, wreck, input, held, stick, pad, drop, leave, swap, swapTool,
@@ -153,12 +159,14 @@ export function makeDuel(G) {
       if (!calm && !fight.scene) techView(fight, camAt, look, dt);
       if (clock > +$('grow').dataset.t) $('grow').classList.remove('on');
       if (fight.feast) { if (fight.feast.over) afterFeast(); else fight.feast.view(camAt, look, dt); }
+      if (fight.ultra) { fight.ultra.view(camAt, look, dt); punch = 0; ultLast = true; } else if (ultLast) { ultLast = false; f1.copy(hero.object.position).addScaledVector(line, -3.4); f1.x += -line.z * 2.2; f1.z += line.x * 2.2; camAt.copy(f1).setY(1.8); look.copy(hero.object.position).lerp(them.object.position, 0.5).setY(1); }
       camera.position.copy(camAt); camera.lookAt(look);
       wild.view(camera, camAt, look, line, dt);
       shake *= Math.exp(-dt * 7); camera.position.x += shake * 0.030 * Math.sin(clock * 61); camera.position.y += shake * 0.030 * Math.sin(clock * 73 + 1);
       if (!calm) camera.rotateZ(shake * 0.012 * Math.sin(clock * 47)); punch *= Math.exp(-dt * 8); const fov = ((tall ? 54 : 40) + sky.fov) * (1 - (calm ? 0 : 0.09 * punch)); if (camera.fov !== fov || camera.zoom !== 1) { camera.fov = fov; camera.zoom = 1; camera.updateProjectionMatrix(); }
       [fight.hero, fight.rival].forEach((f, i) => { const h = H[i], full = f.full || 1000, n = i ? fight.gang ? `${f.name}, ${fight.gang.left} left` : foe.name || 'Rival' : G.maker.name, t = f.form ? `${n}, ${f.form.name}` : n; if (h.name.textContent !== t) h.name.textContent = t; put(h.hp, f.hp / full); put(h.lag, f.shown / full); put(h.en, f.energy); h.hp.parentNode.classList.toggle('low', f.hp < full * 0.3); h.en.parentNode.classList.toggle('ready', f.energy >= f.cost('special')); });
       const me = fight.hero, pw = wild.word(me) || (!me.form ? 'Power up' : nextForm(me) && me.energy >= me.cost('power') ? 'Awaken' : 'Power down'), pb = $('acts').querySelector('[data-k=power]'); if (pb.textContent !== pw) pb.textContent = pw; $('acts').style.setProperty('--cue', me.colors[0]); for (const b of $('acts').children) { const c = COST[b.dataset.k] && me.cost(b.dataset.k); b.classList.toggle('cue', !!me.cue && me.cue.k === b.dataset.k); b.classList.toggle('no', !!c && me.energy < c && !(b.dataset.k === 'power' && me.form)); }
+      ultB.hidden = !ults.has(me); if (!ultB.hidden) { ultB.style.setProperty('--k', me.ult.toFixed(3)); ultB.classList.toggle('full', me.ult >= 1); if (ultB.el2 !== me.ultimate.el) { ultB.el2 = me.ultimate.el; const c = ultHue(ultB.el2); ultB.style.setProperty('--a', c[0]); ultB.style.setProperty('--b', c[1]); ultB.firstElementChild.textContent = ULTMARK[ultB.el2]; } }
       airKeys(me); pb.classList.toggle('wild', !me.wild && pw === 'Beast');
       techBtns.forEach((b, i) => { const id = me.techs[i]; if (b.id2 !== id) { b.id2 = id; b.hidden = !id; if (id) { b.querySelector('path').setAttribute('d', TECHS[id].icon); b.setAttribute('aria-label', TECHS[id].name); b.dataset.t = id; } } if (!id) return; const cd = Math.max(0, me.cd[id] || 0) / TECHS[id].cool; b.style.setProperty('--cd', cd.toFixed(3)); b.classList.toggle('no', !techReady(me, id) && !(id === 'cursed' && me.cursed)); b.classList.toggle('lit', id === 'cursed' && me.cursed || id === 'infuse' && me.infused > 0 || id === 'copy' && !!me.saw && !(cd > 0)); });
       if (turnBtn.id2 !== me.second) { turnBtn.id2 = me.second; turnBtn.hidden = !me.second; if (me.second) { A0.paint(turnBtn.firstElementChild, me.second); turnBtn.setAttribute('aria-label', `Switch to ${A0.titleOf(me.second)}`); } } turnBtn.style.setProperty('--cd', (Math.max(0, me.swapped) / 1.6).toFixed(3)); turnBtn.classList.toggle('lit', me.attackMove && me.swapped <= 0); $('acts').classList.toggle('mash', !!fight.lock); $('acts').querySelector('.sig').classList.toggle('lit', me.star?.phase === 1);
