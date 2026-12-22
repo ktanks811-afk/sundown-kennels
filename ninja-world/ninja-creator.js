@@ -1,0 +1,97 @@
+// The character creator screen. It edits one outfit (see ninja-wardrobe.js), keeps it on this device and dresses the fighter live.
+import * as THREE from 'three';
+import { SLOTS, NEEDED, PATTERNS, SKINS, DYES, SHAPES, HAIRS, buildHair, defaultOutfit, randomOutfit, loadWardrobe } from './ninja-wardrobe.js';
+const KEY = 'ninja-outfit-v1', FOCUS = { body: [1.02, 5.2], hair: [1.72, 2.7], look: [1.70, 1.9], head: [1.74, 2.9], face: [1.70, 2.0], neck: [1.45, 2.8], top: [1.20, 3.7], shoulder: [1.42, 2.7], arms: [1.20, 3.2], belt: [1.0, 3.0], legs: [.62, 3.7], feet: [.30, 2.4], back: [1.15, 4.6] };
+const CSS = `#maker{display:none}body.making #maker{display:grid}body.making header,body.making #dock,body.making #side,body.making #card{display:none}
+#maker{position:fixed;right:calc(-1*var(--r));padding-right:var(--r);top:0;bottom:0;width:calc(58% + var(--r));grid-template-rows:auto 1fr auto;background:#1a1238;z-index:1}
+#maker .tabs{display:flex;gap:4px;overflow-x:auto;padding:8px 8px 6px;scrollbar-width:none;overscroll-behavior:contain}#maker .tabs::-webkit-scrollbar{display:none}#maker .tabs button{min-height:42px;padding:0 12px;background:none;border-color:transparent;font-size:17px}#maker .tabs button[aria-selected=true]{background:#fff;color:#1a1238}
+#maker .body{overflow-y:auto;padding:4px 10px 12px;overscroll-behavior:contain;min-height:0}#maker .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+#maker .item{display:grid;justify-items:center;align-content:start;gap:2px;padding:4px 4px 7px;background:#2a1e58;border-color:transparent;min-height:112px;font-size:14px;line-height:1.1;text-align:center;overflow:hidden;white-space:normal}#maker .item canvas{position:static;width:76px;height:76px;cursor:inherit;pointer-events:none;touch-action:auto}#maker .item i{width:76px;height:76px;display:grid;place-items:center;font-style:normal;font-size:30px;color:#a99bdc}#maker .item[aria-pressed=true]{background:#33246b;color:#fff;border-color:#ffd23f}
+#maker h3{margin:12px 0 7px;font-size:17px;font-weight:600}#maker h3:first-child{margin-top:4px}#maker .sw{display:flex;flex-wrap:wrap;gap:7px}#maker .sw button,#maker .sw label{width:42px;height:42px;min-height:0;padding:0;border-radius:50%;border:2px solid #6a5aa8;flex:none;position:relative;overflow:hidden;display:grid;place-items:center;font-size:22px;cursor:pointer}#maker .sw button[aria-pressed=true]{border:3px solid #fff;box-shadow:0 0 0 2px #ffd23f}#maker .sw input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}#maker .sw label:focus-within{outline:3px solid #ffd23f;outline-offset:2px}
+#maker .foot{border-top:2px solid #33246b;padding:8px 10px 10px;display:grid;gap:8px}#maker .foot:empty{display:none}#maker .line{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;align-items:center;padding:2px}#maker .foot .sw{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:3px}#maker .line button{min-height:42px;padding:0 11px;display:flex;align-items:center;gap:7px;background:#33246b;font-size:16px}#maker .line button[aria-pressed=true]{background:#fff}#maker .line button b{width:20px;height:20px;border-radius:50%;border:2px solid #fff}#maker .line button[aria-pressed=true] b{border-color:#1a1238}
+#maker .row{display:flex;flex-wrap:wrap;gap:7px}#maker .row button{background:#33246b}#maker .row button[aria-pressed=true]{background:#fff}#maker input[type=text]{font:inherit;font-size:18px;height:44px;border-radius:6px;border:2px solid #7d6cc0;background:#0f0a24;color:#fff;padding:0 10px;width:min(260px,100%);box-sizing:border-box}#maker input[type=range]{width:min(320px,100%);height:36px;accent-color:#ffd23f}
+#makebar{display:none;position:fixed;left:10px;bottom:10px;gap:6px;max-width:calc(42% - 16px);z-index:1}body.making #makebar{display:flex}#makebar button{min-height:44px;padding:0 11px}
+#makename{display:none;position:fixed;left:16px;top:12px;max-width:38%;font:400 clamp(24px,4.4cqw,44px)/1 Bangers,Impact,sans-serif;-webkit-text-stroke:5px #1a1238;paint-order:stroke fill;overflow-wrap:anywhere;pointer-events:none}body.making #makename{display:block}
+@container (orientation:portrait){#maker{width:100%;top:46%}#makebar{bottom:calc(54% + 8px);max-width:none}#makename{max-width:80%}}`;
+
+export function creator({ game, renderer, hero, onOpen, onClose, onBusy, onWear, sound }) {
+  const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const k in props) k.startsWith('aria') || k === 'role' ? e.setAttribute(k, props[k]) : k === 'css' ? e.style.cssText = props[k] : e[k] = props[k]; e.append(...kids); return e; };
+  document.head.append(el('style', { textContent: CSS }));
+  const tabs = el('div', { className: 'tabs', role: 'tablist' }), body = el('div', { className: 'body' }), foot = el('div', { className: 'foot' }), root = el('div', { id: 'maker' }, tabs, body, foot), title = el('div', { id: 'makename' }), bar = el('div', { id: 'makebar' }); game.append(root, title, bar);
+  let W = null, loading = null, o = null, tab = 'body', chip = -1, past = [], job = 0;
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1 && s.slots) o = { ...defaultOutfit(), ...s }; } catch {}
+  const save = () => { try { o ? localStorage.setItem(KEY, JSON.stringify(o)) : localStorage.removeItem(KEY); } catch {} };
+  const ready = () => loading ||= loadWardrobe('wardrobe.glb', { onProgress: e => onBusy?.(`Loading the clothes, ${(e.loaded / 1048576).toFixed(1)} MB`) }).then(w => { W = w; onBusy?.(''); return w; }).catch(e => { loading = null; onBusy?.(''); throw e; });
+  const wear = () => { hero.dress(W.build(o)); title.textContent = o.name || 'Ninja'; };
+  // every change goes through here, so it can be undone
+  const change = (fn, redraw = true) => { past.push(JSON.stringify(o)); if (past.length > 60) past.shift(); fn(); wear(); onWear?.(); save(); if (redraw) paint(); bar.children[1].disabled = false; };
+
+  // ---------- little pictures of each piece, drawn a few per frame
+  const S = 152, rt = new THREE.WebGLRenderTarget(S, S, { samples: 4 }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, .05, 20), px = new Uint8Array(S * S * 4), lut = Uint8Array.from({ length: 256 }, (_, i) => { const x = i / 255; return Math.round(255 * (x <= .0031308 ? x * 12.92 : 1.055 * x ** (1 / 2.4) - .055)); }), shots = new Map();
+  const ramp = new THREE.DataTexture(new Uint8Array([120, 120, 195, 255, 255, 255]), 6, 1, THREE.RedFormat); ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
+  const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp }), plain = new THREE.MeshToonMaterial({ gradientMap: ramp }), sun = new THREE.DirectionalLight('#fff', 2.4); sun.position.set(-2, 3, 4); scene.add(sun, new THREE.HemisphereLight('#ffffff', '#8a7ab0', 1.7));
+  function shoot(slot, name, target) {
+    const cs = o.slots[slot]?.n === name && o.slots[slot]?.c || o.colors, key = [slot, name, ...(slot === 'hair' ? [o.hairTip, o.skin] : slot === 'eyes' || slot === 'mark' ? [o.skin, o.iris] : cs)].join(); let img = shots.get(key);
+    if (!img) {
+      const add = [], put = (g, m) => { const q = new THREE.Mesh(g, m); scene.add(q); add.push(q); return g; }; let box;
+      if (slot === 'hair' || slot === 'eyes' || slot === 'mark') { const h = W.preview('base', 'head', o.colors), c = h.attributes.color, k = new THREE.Color(o.skin); for (let i = 0; i < c.count; i++) c.setXYZ(i, k.r, k.g, k.b); put(h, mat); if (slot !== 'hair') { put(W.preview('eyes', slot === 'eyes' ? name : o.eyes, ['#1c1638', '#000', '#000']), mat); if (slot === 'mark' && name) put(W.preview('mark', name, o.colors), mat); } else { put(W.preview('eyes', o.eyes, ['#1c1638', '#000', '#000']), mat); plain.color.set(o.hairTip); put(buildHair(name, 'all', W.get('base', 'scalp'), W.bones), plain); } box = slot === 'hair' ? new THREE.Box3(new THREE.Vector3(-.26, 1.52, -.26), new THREE.Vector3(.26, 2.10, .26)) : new THREE.Box3(new THREE.Vector3(-.12, 1.58, 0), new THREE.Vector3(.12, 1.82, .14)); }
+      else { const g = put(W.preview(slot, name, cs), mat); box = g.boundingBox; }
+      const c = box.getCenter(new THREE.Vector3()), r = box.getSize(new THREE.Vector3()).length() * .5 / Math.sin(12 * Math.PI / 180) * .86, a = slot === 'back' ? Math.PI - .45 : slot === 'eyes' || slot === 'mark' ? 0 : slot === 'hair' ? .75 : .42; cam.position.set(c.x + Math.sin(a) * r, c.y + r * .12, c.z + Math.cos(a) * r); cam.lookAt(c); sun.position.set(cam.position.x - 2, 4, cam.position.z * 2);
+      const cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha(), sh = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(rt); renderer.setClearColor(0, 0); renderer.clear(); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, S, S, px); renderer.setRenderTarget(null); renderer.setClearColor(cc, ca); renderer.shadowMap.autoUpdate = sh;
+      for (const m of add) { scene.remove(m); m.geometry.dispose(); }
+      img = new ImageData(S, S); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = (y * S + x) * 4, j = ((S - 1 - y) * S + x) * 4, A = px[j + 3]; for (let k = 0; k < 3; k++) img.data[i + k] = lut[A ? Math.min(255, px[j + k] * 255 / A) : 0]; img.data[i + 3] = A; }
+      if (shots.size > 700) shots.clear(); shots.set(key, img);
+    }
+    target.getContext('2d').putImageData(img, 0, 0);
+  }
+  let queue = []; const pump = () => { const id = ++job, tick = () => { if (id !== job) return; const t = performance.now(); while (queue.length && performance.now() - t < 9) { const q = queue.shift(); if (q[2].isConnected) shoot(...q); } if (queue.length) requestAnimationFrame(tick); }; tick(); };
+
+  // ---------- controls
+  const swatches = (list, now, set, any = true) => { const d = el('div', { className: 'sw' }); for (const c of list) d.append(el('button', { css: `background:${c}`, 'aria-label': `Colour ${c}`, 'aria-pressed': now?.toLowerCase() === c, onclick: () => set(c) })); if (any) { let t = 0; const i = el('input', { type: 'color', value: now || '#ffffff', 'aria-label': 'Pick any colour', onchange: e => set(e.target.value) }); d.append(el('label', { css: 'background:conic-gradient(#f33,#fd3,#3d6,#3cf,#63f,#f3a,#f33)' }, i)); } return d; };
+  const item = (slot, name, label, on, pick) => { const c = name === null ? el('i', { textContent: '\u2715' }) : el('canvas', { width: S, height: S }); const b = el('button', { className: 'item', 'aria-pressed': on, onclick: pick }, c, label); if (name !== null) queue.push([slot, name, c]); return b; };
+  const grid = (...a) => el('div', { className: 'grid' }, ...a), head = t => el('h3', { textContent: t });
+  function paint(fresh = false) {
+    const y = body.scrollTop, x = tabs.scrollLeft, fx = [...foot.children].map(c => c.scrollLeft); queue = []; body.replaceChildren(); foot.replaceChildren();
+    if (!tabs.children.length) for (const [k, t] of [['body', 'Body'], ['hair', 'Hair'], ['look', 'Face'], ...SLOTS]) tabs.append(el('button', { textContent: t, role: 'tab', onclick: () => { tab = k; chip = -1; paint(true); } }));
+    [...tabs.children].forEach((b, i) => { const k = ['body', 'hair', 'look', ...SLOTS.map(s => s[0])][i]; b.setAttribute('aria-selected', k === tab); if (fresh && k === tab) tabs.scrollTo({ left: b.offsetLeft - tabs.clientWidth / 2 + b.offsetWidth / 2 }); });
+    if (tab === 'body') {
+      const n = el('input', { type: 'text', maxLength: 16, value: o.name, 'aria-label': 'Name', onchange: e => change(() => { o.name = e.target.value.trim() || 'Ninja'; }, false) });
+      body.append(head('Name'), n, head('Build'), el('div', { className: 'row' }, ...Object.keys(SHAPES).map(s => el('button', { textContent: s, 'aria-pressed': o.shape === s, onclick: () => change(() => { o.shape = s; }) }))),
+        head('Height'), el('input', { type: 'range', min: .88, max: 1.12, step: .01, value: o.height, 'aria-label': 'Height', onchange: e => change(() => { o.height = +e.target.value; }, false) }), head('Skin'), swatches(SKINS, o.skin, c => change(() => { o.skin = c; })),
+        ...['Main colour of the outfit', 'Second colour', 'Trim'].flatMap((t, i) => [head(t), swatches(DYES, o.colors[i], c => change(() => { o.colors[i] = c; }))]),
+        head('Start over'), el('div', { className: 'row' }, el('button', { textContent: 'Default outfit', onclick: () => change(() => { o = { ...defaultOutfit(), name: o.name }; }) }), ...(after ? [] : [el('button', { textContent: 'Play as the original ninja', onclick: () => { api.reset(); close(); } })])));
+    } else if (tab === 'hair') body.append(grid(...Object.keys(HAIRS).map(h => item('hair', h, h, o.hair === h, () => change(() => { o.hair = h; })))), head('Hair colour'), swatches(DYES, o.hairTip, c => change(() => { o.hairTip = c; const k = new THREE.Color(c).multiplyScalar(.35); o.hairRoot = '#' + k.getHexString(); })), head('Root colour'), swatches(DYES, o.hairRoot, c => change(() => { o.hairRoot = c; })));
+    else if (tab === 'look') body.append(head('Eyes'), grid(...W.items('eyes').map(i => item('eyes', i.n, i.n, o.eyes === i.n, () => change(() => { o.eyes = i.n; })))), head('Eye colour'), swatches(['#35e0e6', '#2f7fe0', '#3f9a4a', '#a9cc3b', '#f0b440', '#f0633a', '#d22b3c', '#9a5be0', '#8c5a33', '#5a2d1c', '#aeb4c2', '#1b1c26'], o.iris, c => change(() => { o.iris = c; })), head('Scars and face paint'), grid(item('mark', null, 'None', !o.mark, () => change(() => { o.mark = ''; })), ...W.items('mark').map(i => item('mark', i.n, i.n, o.mark === i.n, () => change(() => { o.mark = i.n; })))));
+    else {
+      const now = o.slots[tab], put = n => change(() => { if (n === null) delete o.slots[tab]; else o.slots[tab] = { ...(now || {}), n }; });
+      body.append(grid(...(NEEDED[tab] ? [] : [item(tab, null, 'None', !now, () => put(null))]), ...W.items(tab).map(i => item(tab, i.n, i.n, now?.n === i.n, () => put(i.n)))));
+      if (now) {
+        const cs = now.c || o.colors, line = el('div', { className: 'line' }, ...['Main', 'Second', 'Trim'].map((t, i) => el('button', { 'aria-pressed': chip === i, onclick: () => { chip = chip === i ? -1 : i; paint(); } }, el('b', { css: `background:${cs[i]}` }), t)), el('button', { textContent: 'Pattern', 'aria-pressed': chip === 3, onclick: () => { chip = chip === 3 ? -1 : 3; paint(); } }));
+        if (now.c) line.append(el('button', { textContent: 'Match outfit', onclick: () => change(() => { delete now.c; }) })); foot.append(line);
+        if (chip === 3) foot.append(el('div', { className: 'line' }, ...PATTERNS.map(p => el('button', { textContent: p[0].toUpperCase() + p.slice(1), 'aria-pressed': (now.p || W.get(tab, now.n)?.it.pat || 'plain') === p, onclick: () => change(() => { now.p = p; }) }))));
+        else if (chip >= 0) foot.append(swatches(DYES, cs[chip], c => change(() => { now.c = [...cs]; now.c[chip] = c; })));
+      }
+    }
+    body.scrollTop = fresh ? 0 : y; tabs.scrollLeft = fresh ? tabs.scrollLeft : x; [...foot.children].forEach((c, i) => { c.scrollLeft = fx[i] || 0; }); if (fresh) { const s = body.querySelector('.item[aria-pressed=true]'); if (s) body.scrollTop = Math.max(0, s.offsetTop - body.offsetTop - body.clientHeight / 2 + 60); }
+    pump();
+  }
+  let tries = 0; bar.append(
+    el('button', { textContent: 'Random', onclick: () => change(() => { o = randomOutfit(W, { name: o.name }); }) }),
+    el('button', { textContent: 'Undo', disabled: true, onclick: () => { if (!past.length) return; o = JSON.parse(past.pop()); wear(); save(); paint(); bar.children[1].disabled = !past.length; } }),
+    el('button', { textContent: 'Moves', onclick: () => { const m = ['Combo', 'Kick', 'Backflip', 'Run', 'Special'][tries++ % 5]; hero.rest = 'Idle'; m === 'Combo' ? hero.combo() : m === 'Special' ? hero.special() : hero.play(m); if (m === 'Run') setTimeout(() => { if (hero.current === 'Run') hero.play('Idle'); }, 2500); } }),
+    el('button', { textContent: 'Done', className: 'go', onclick: () => close() }));
+  let isOpen = false, after = null; const close = () => { if (!isOpen) return; isOpen = false; job++; document.body.classList.remove('making'); hero.travel = true; hero.rest = 'Idle'; hero.play('Idle'); save(); onClose?.(); const f = after; after = null; f?.(); };
+  const api = {
+    get open() { return isOpen; }, get outfit() { return o; }, get name() { return o?.name || 'Ninja'; }, get focus() { return FOCUS[tab]; }, close, wardrobe: () => W,
+    load: ready,
+    // name: a new name to start with. done: what the last button says. onDone: called once when the creator closes
+    async show({ name = '', done = 'Done', onDone = null } = {}) { await ready(); if (!o) o = defaultOutfit(); if (name) o.name = name; after = onDone; bar.lastChild.textContent = done; isOpen = true; document.body.classList.add('making'); hero.travel = false; onOpen?.(); wear(); save(); paint(true); },
+    // put the saved character back on when the game starts
+    async restore() { if (!o) return; await ready(); wear(); },
+    // put on an outfit brought over from somewhere else
+    async adopt(s) { if (!s || s.v !== 1 || !s.slots) throw new Error('Not an outfit'); o = { ...defaultOutfit(), ...s }; past = []; await ready(); wear(); save(); },
+    // back to the original ninja
+    reset() { o = null; past = []; save(); hero.dress(null); },
+  };
+  return api;
+}

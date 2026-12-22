@@ -1,0 +1,218 @@
+// The land, sea, sky, clouds and plants. Everything is generated from height.png, ground.jpg and world.json.
+//   const world = await loadWorld();  scene.add(world.group);
+//   world.heightAt(x, z)            ground height in metres (sea level is 0, the ninja is about 2 tall)
+//   world.floorAt(x, z, y)          the surface under a point, counting rooftops, rock towers and floating islands
+//   world.pushOut(pos, radius)      keeps a point out of walls, towers and trunks
+//   world.biomeAt(x, z)             0 sea, 1 plains, 2 forest, 3 badlands, 4 desert, 5 snow, 6 volcano, 7 jade, 8 blossom, 9 crystal, 10 jungle
+//   world.update(dt, camera)        every frame
+import * as THREE from 'three';
+import { Kit, propMaterial, rng, xf } from './kit.js';
+
+const image = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Could not load ' + src)); i.src = src; });
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
+export const BIOMES = ['The Open Sea', 'Windmeadow Plains', 'Whisperwood', 'Rustfang Badlands', 'Sunscar Desert', 'Frostfang Range', 'The Cinderlands', 'Jade Highlands', 'Blossom Vale', 'Violet Hollows', 'Drowned Jungle'];
+// horizon, middle and top of the sky, then sunlight, for each region
+const MOOD = [['#c4e9f4', '#62b9ec', '#2673cf', '#fff1dc'], ['#d3eef5', '#6cc0ef', '#2b78d4', '#fff1dc'], ['#cfeedd', '#6fc3dc', '#2a78c0', '#fff3d0'], ['#ffcb92', '#f0906a', '#7b4c92', '#ffe2bd'], ['#ffe9b8', '#93d0ee', '#3a8bdc', '#fff0c8'], ['#e6f0fc', '#a4c6ee', '#5180ca', '#f4f6ff'],
+  ['#b8604c', '#64364a', '#231a38', '#ffc09a'], ['#dcf8d8', '#7fdcc0', '#2f9ab4', '#fbffd8'], ['#ffe2ea', '#f0b2d8', '#7f88de', '#fff0ea'], ['#cbb6ff', '#7c62d6', '#2a2270', '#eee2ff'], ['#d6f4cc', '#78cdca', '#2b80b4', '#fdf8d0']].map(m => m.map(c => new THREE.Color(c)));
+
+export async function loadWorld(onProgress = () => {}) {
+  const info = await (await fetch('world.json')).json(), S = info.size, HALF = S / 2;
+  const [hi, gi] = await Promise.all([image('height.png'), image('ground.jpg')]); onProgress('Raising the mountains');
+  const N = hi.width, CELL = S / N, H = new Float32Array(N * N), B = new Uint8Array(N * N);
+  { const c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(hi, 0, 0); const d = x.getImageData(0, 0, N, N).data; for (let i = 0; i < N * N; i++) { H[i] = info.lo + (d[i * 4] * 256 + d[i * 4 + 1]) / 65535 * (info.hi - info.lo); B[i] = d[i * 4 + 2]; } }
+  // red and green hold the slope, alpha holds the depth of the water
+  const nd = new Uint8Array(N * N * 4), SL = new Float32Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = j * N + i, gx = (H[j * N + Math.min(N - 1, i + 1)] - H[j * N + Math.max(0, i - 1)]) / (2 * CELL), gz = (H[Math.min(N - 1, j + 1) * N + i] - H[Math.max(0, j - 1) * N + i]) / (2 * CELL), l = 1 / Math.hypot(gx, 1, gz); SL[k] = Math.hypot(gx, gz); nd[k * 4] = (-gx * l * 0.5 + 0.5) * 255; nd[k * 4 + 1] = (-gz * l * 0.5 + 0.5) * 255; nd[k * 4 + 3] = clamp((H[k] + 40) / 50, 0, 1) * 255; }
+  const hTex = new THREE.DataTexture(H, N, N, THREE.RedFormat, THREE.FloatType); hTex.needsUpdate = true;
+  const nTex = new THREE.DataTexture(nd, N, N); Object.assign(nTex, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
+  const gTex = new THREE.Texture(gi); Object.assign(gTex, { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: 8, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true });
+
+  const bumps = (x, z) => Math.sin(x * 0.093 + Math.sin(z * 0.061) * 1.7) * Math.sin(z * 0.087 + Math.sin(x * 0.053) * 1.9);
+  const texel = (i, j) => H[clamp(j, 0, N - 1) * N + clamp(i, 0, N - 1)], cellOf = v => clamp(Math.floor((v + HALF) / CELL), 0, N - 1);
+  const heightAt = (x, z) => {
+    const u = (x + HALF) / CELL - 0.5, v = (z + HALF) / CELL - 0.5, i = Math.round(u), j = Math.round(v), f = u - i, g = v - j;
+    const a = 0.5 * (0.5 - f) ** 2, b = 0.75 - f * f, c = 0.5 * (0.5 + f) ** 2; let h = 0;
+    for (let k = -1; k < 2; k++) h += (k < 0 ? 0.5 * (0.5 - g) ** 2 : k ? 0.5 * (0.5 + g) ** 2 : 0.75 - g * g) * (a * texel(i - 1, j + k) + b * texel(i, j + k) + c * texel(i + 1, j + k));
+    return h + 0.5 * bumps(x, z) * clamp((h - 3) / 12, 0, 1);
+  };
+  const rawBiome = (x, z) => B[cellOf(z) * N + cellOf(x)], biomeAt = (x, z) => Math.abs(x) > HALF || Math.abs(z) > HALF ? 0 : rawBiome(x, z) & 15, slopeAt = (x, z) => SL[cellOf(z) * N + cellOf(x)];
+
+  // ---------- solid things, stored as upright cylinders in a coarse grid
+  const solids = new Map(), G = 128, key = (a, b) => a * 4096 + b;
+  const solid = (x, z, r, y0, y1) => { const s = { x, z, r, y0, y1 }; for (let a = Math.floor((x - r) / G); a <= Math.floor((x + r) / G); a++) for (let b = Math.floor((z - r) / G); b <= Math.floor((z + r) / G); b++) { const k = key(a, b); if (!solids.has(k)) solids.set(k, []); solids.get(k).push(s); } };
+  const near = (x, z) => solids.get(key(Math.floor(x / G), Math.floor(z / G))) || [];
+  const floorAt = (x, z, y = 1e5) => { let f = heightAt(x, z); for (const s of near(x, z)) if (y >= s.y1 - 2.2 && s.y1 > f && (s.x - x) ** 2 + (s.z - z) ** 2 < s.r * s.r) f = s.y1; return f; };
+  const pushOut = (p, r = 0.5) => { let hit = false; for (const s of near(p.x, p.z)) { if (p.y >= s.y1 - 2.2 || p.y + 1.8 < s.y0) continue; const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz), m = s.r + r; if (d < m) { const k = m / (d || 1); p.x = s.x + dx * k; p.z = s.z + dz * k; hit = true; } } return hit; };
+
+  // ---------- shared shading
+  const sunDir = new THREE.Vector3(...info.sun), group = new THREE.Group();
+  const U = { time: { value: 0 }, sunDir: { value: sunDir }, hor: { value: MOOD[1][0].clone() }, mid: { value: MOOD[1][1].clone() }, top: { value: MOOD[1][2].clone() }, sunCol: { value: MOOD[1][3].clone() }, haze: { value: 0.000165 }, hMap: { value: hTex }, nMap: { value: nTex }, gMap: { value: gTex }, eye: { value: 100 }, shade: { value: new THREE.Vector4(0, 0, 1, 0) } };
+  const common = `precision highp float;precision highp sampler2D;uniform float time,haze,eye;uniform vec3 sunDir,hor,mid,top,sunCol;uniform sampler2D nMap,gMap;uniform vec4 shade;const float S=${S.toFixed(1)};
+    float hs(vec2 p){p=fract(p*vec2(.1031,.1137));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*37.);}
+    float ns(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
+    vec3 fogged(vec3 c,float d){float f=d*haze;return mix(c,hor,1.-exp(-f*f));}`;
+
+  // ---------- land: one small grid, drawn many times, finer near the camera, with each size blending into the next
+  const LEAF = 96, LEVELS = 8, Q = 32, range = Array.from({ length: LEVELS }, (_, l) => LEAF * 2 ** l * 2.7);
+  const patch = new THREE.InstancedBufferGeometry(), pv = [], pi = [], MAXP = 700; for (let j = 0; j <= Q; j++) for (let i = 0; i <= Q; i++) pv.push(i, 0, j);
+  for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) { const a = j * (Q + 1) + i, b = a + 1, c = a + Q + 1, d = c + 1; pi.push(a, c, b, b, c, d); }
+  patch.setAttribute('position', new THREE.Float32BufferAttribute(pv, 3)); patch.setIndex(pi); const pa = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 4), 4); pa.setUsage(THREE.DynamicDrawUsage); patch.setAttribute('at', pa);
+  const landMat = new THREE.ShaderMaterial({ uniforms: U,
+    vertexShader: `precision highp float;precision highp sampler2D;uniform sampler2D hMap;uniform float eye;attribute vec4 at;varying vec3 w;
+      float tx(ivec2 p){return texelFetch(hMap,clamp(p,ivec2(0),ivec2(${N - 1})),0).r;}
+      float land(vec2 p){vec2 u=(p+${HALF.toFixed(1)})/${CELL.toFixed(4)}-.5,i=floor(u+.5),f=u-i;ivec2 c=ivec2(i);vec3 a=vec3(.5*(.5-f.x)*(.5-f.x),.75-f.x*f.x,.5*(.5+f.x)*(.5+f.x)),b=vec3(.5*(.5-f.y)*(.5-f.y),.75-f.y*f.y,.5*(.5+f.y)*(.5+f.y));
+        float h=b.x*dot(a,vec3(tx(c+ivec2(-1,-1)),tx(c+ivec2(0,-1)),tx(c+ivec2(1,-1))))+b.y*dot(a,vec3(tx(c+ivec2(-1,0)),tx(c),tx(c+ivec2(1,0))))+b.z*dot(a,vec3(tx(c+ivec2(-1,1)),tx(c+ivec2(0,1)),tx(c+ivec2(1,1))));
+        return h+.5*sin(p.x*.093+sin(p.y*.061)*1.7)*sin(p.y*.087+sin(p.x*.053)*1.9)*clamp((h-3.)/12.,0.,1.);}
+      void main(){vec2 g=position.xz;float s=at.z/${Q.toFixed(1)};vec2 p=at.xy+g*s;float d=length(vec3(p-cameraPosition.xz,eye)),k=clamp((d-at.w*.72)/(at.w*.26),0.,1.);
+        g-=fract(g*.5)*2.*k;p=at.xy+g*s;w=vec3(p.x,land(p),p.y);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+    fragmentShader: common + `varying vec3 w;void main(){vec2 uv=w.xz/S+.5;vec3 c=texture2D(gMap,uv).rgb;vec4 q=texture2D(nMap,uv);vec3 n;n.xz=q.rg*2.-1.;n.y=sqrt(max(.02,1.-dot(n.xz,n.xz)));
+      float d=distance(w,cameraPosition),near=1.-smoothstep(60.,420.,d),close=1.-smoothstep(12.,90.,d),flat_=smoothstep(.72,.86,n.y);
+      float a=ns(w.xz*.11)+.5*ns(w.xz*.31),b=ns(w.xz*1.7+a*3.);c*=1.+near*flat_*(.16*smoothstep(.72,.78,a)-.13*smoothstep(.52,.46,a));c*=1.+close*flat_*(.13*step(.70,b)-.10*step(b,.26));
+      float cliff=1.-smoothstep(.62,.80,n.y),st=ns(vec2(w.y*.34+2.*ns(w.xz*.06),dot(w.xz,vec2(.013))))+.35*ns(vec2(w.y*1.3,dot(w.xz,vec2(.21,.17))));c*=1.+(1.-smoothstep(400.,2200.,d))*cliff*(.20*smoothstep(.66,.72,st)-.24*smoothstep(.42,.36,st));
+      float l=dot(n,sunDir),r=.34*smoothstep(-.02,.06,l)+.36*smoothstep(.30,.38,l)+.24*smoothstep(.62,.72,l);
+      vec3 lit=mix(vec3(.50,.50,.62),mix(vec3(1.),hor,.25),.35)*.62+sunCol*r*.74;c*=lit;
+      float sd=length(w.xz-shade.xy)/shade.z;c*=1.-shade.w*(1.-smoothstep(.75,1.,sd));
+      c=mix(c,vec3(.02,.20,.30),smoothstep(0.,-14.,w.y)*.7);
+      gl_FragColor=vec4(fogged(c,d),1.);
+      #include <colorspace_fragment>
+      }` });
+  const land = new THREE.Mesh(patch, landMat); land.frustumCulled = false; group.add(land);
+  // lowest and highest ground in every square, so hidden squares can be skipped
+  const bounds = []; for (let l = 0; l < LEVELS; l++) { const n = 128 >> l, a = new Float32Array(n * n * 2); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let lo = 1e9, up = -1e9; if (!l) { const k = N / n; for (let b = -1; b <= k; b++) for (let c = -1; c <= k; c++) { const h = texel(i * k + c, j * k + b); lo = Math.min(lo, h); up = Math.max(up, h); } } else for (const o of [0, 1, n * 2, n * 2 + 1]) { const q = ((j * 2) * n * 2 + i * 2 + o) * 2; lo = Math.min(lo, bounds[l - 1][q]); up = Math.max(up, bounds[l - 1][q + 1]); } a[(j * n + i) * 2] = lo; a[(j * n + i) * 2 + 1] = up; } bounds.push(a); }
+  const frustum = new THREE.Frustum(), box = new THREE.Box3(), pm = new THREE.Matrix4(); let count = 0, cx = 0, cz = 0, ey = 0;
+  const pick = (i, j, l) => {
+    const size = LEAF * 2 ** l, x = i * size - HALF, z = j * size - HALF, n = 128 >> l, q = (j * n + i) * 2; box.min.set(x, bounds[l][q] - 1, z); box.max.set(x + size, bounds[l][q + 1] + 1, z + size); if (!frustum.intersectsBox(box)) return;
+    if (bounds[l][q + 1] < -45) return;                       // deep sea floor is never seen
+    const dx = Math.max(x - cx, 0, cx - x - size), dz = Math.max(z - cz, 0, cz - z - size), d = Math.hypot(dx, dz, ey);
+    if (l === 0 || d > range[l - 1]) { if (count < MAXP) { pa.array.set([x, z, size, range[l]], count * 4); count++; } return; }
+    for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) pick(i * 2 + a, j * 2 + b, l - 1);
+  };
+
+  // ---------- sea, rivers and lakes share one sheet at height 0
+  const sea = new THREE.Mesh(new THREE.CircleGeometry(26000, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: U, transparent: true,
+    vertexShader: 'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
+    fragmentShader: common + `varying vec3 w;void main(){vec2 uv=w.xz/S+.5;float out_=max(abs(uv.x-.5),abs(uv.y-.5)),dep=out_>.499?40.:40.-texture2D(nMap,uv).a*50.;float d=distance(w,cameraPosition);
+      vec2 p=w.xz;float t=time,n1=ns(p*.045+t*.12),n2=ns(p*.11-t*.17+n1*2.),n3=ns(p*.45+vec2(t*.5,-t*.4)+n2);
+      float k=smoothstep(0.,30.,dep);vec3 c=mix(vec3(.10,.62,.62),vec3(.012,.17,.40),k);c=mix(c,c*1.35+.02,smoothstep(.50,.56,n1*.6+n2*.4)*.55);
+      vec3 v=normalize(cameraPosition-w);float fr=pow(1.-max(v.y,0.),4.);c=mix(c,mix(mid,hor,.4),fr*.6);
+      float fade=1.-smoothstep(200.,1600.,d);c=mix(c,vec3(1.),fade*.75*smoothstep(.80,.84,n3)*smoothstep(.52,.6,n2));
+      vec3 hv=normalize(v+sunDir);c+=sunCol*.8*smoothstep(.75,.9,hv.y)*smoothstep(.70,.80,n3)*fade*.5;
+      float edge=dep+1.2*sin(t*1.1+n1*8.)+(n2-.5)*3.;float foam=max(1.-smoothstep(1.2,1.8,edge),smoothstep(5.0,5.4,edge)*(1.-smoothstep(6.3,6.8,edge))*.6*smoothstep(.35,.5,n2))*(1.-smoothstep(1500.,4000.,d));c=mix(c,vec3(.93,.98,1.),foam);
+      c*=mix(vec3(1.),sunCol,.4);gl_FragColor=vec4(fogged(c,d),max(foam*.9,mix(.70,1.,max(smoothstep(0.,9.,dep),fr))));
+      #include <colorspace_fragment>
+      }` })); sea.frustumCulled = false; sea.renderOrder = 1; group.add(sea);
+
+  // ---------- sky with a pale ringed world hanging in it
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 24), new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false,
+    vertexShader: 'varying vec3 v;void main(){v=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}',
+    fragmentShader: common + `varying vec3 v;void main(){vec3 d=normalize(v);float h=max(d.y,0.);vec3 c=mix(hor,mid,smoothstep(.0,.26,h));c=mix(c,top,smoothstep(.2,.85,h));
+      vec3 P=normalize(vec3(-.60,.42,-.68)),R=normalize(cross(P,vec3(0,1,0))),Y=cross(R,P);vec2 q=vec2(dot(d,R),dot(d,Y))/max(dot(d,P),.001)/.17;float on=step(0.,dot(d,P)),r=length(q);
+      float lit=smoothstep(-.25,.75,dot(q,normalize(vec2(-.6,.5)))+.35),band=.5+.5*sin(q.y*9.+sin(q.x*2.)*.8);vec3 pc=mix(c,mix(vec3(1.,.95,.90),vec3(.93,.80,.86),step(.5,band)),.52*lit+.05);
+      vec2 e=vec2(q.x*.95+q.y*.32,(q.y*.95-q.x*.32)*4.2);float er=length(e),ring=smoothstep(1.35,1.38,er)*smoothstep(2.05,2.0,er)*(1.-.75*smoothstep(.02,.0,abs(er-1.72)-.02));
+      float front=step(e.y,0.);c=mix(c,vec3(1.,.95,.9),ring*.38*on*(1.-front));c=mix(c,pc,smoothstep(1.,.985,r)*on);c=mix(c,vec3(1.,.96,.92),ring*.42*on*front);
+      vec2 g=d.xz/(d.y+.16);float s1=ns(g*vec2(1.2,3.4)+vec2(time*.004,0.)),s2=ns(g*vec2(3.,8.)+s1*2.);float cl=smoothstep(.62,.66,s1*.7+s2*.35)*smoothstep(.10,.30,d.y);c=mix(c,mix(vec3(1.),hor,.3),cl*.42);
+      float s=dot(d,sunDir);c=mix(c,sunCol,.35*pow(max(s,0.),18.));c=mix(c,vec3(1.,.99,.93),smoothstep(.9982,.9986,s));gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+      }` })); sky.frustumCulled = false; sky.renderOrder = -10; group.add(sky);
+
+  // ---------- puffy clouds you can fly through
+  const R = rng(77), ck = new Kit(); for (const [x, y, z, r] of [[0, 0, 0, 1], [1.05, -0.18, 0.1, 0.74], [-1.0, -0.2, -0.1, 0.70], [0.35, 0.25, 0.55, 0.62], [1.75, -0.38, 0, 0.42]]) ck.ball(r, '#fff', x, y, z, { detail: 2, s: [1, 0.72, 1] });
+  const NC = 110, clouds = new THREE.InstancedMesh(ck.geometry(), new THREE.ShaderMaterial({ uniforms: U, vertexShader: 'varying vec3 n,w;void main(){vec4 p=instanceMatrix*vec4(position,1.);w=p.xyz;n=normalize(mat3(instanceMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*p;}',
+    fragmentShader: common + 'varying vec3 n,w;void main(){float l=dot(normalize(n),normalize(sunDir+vec3(0.,.5,0.)));vec3 c=mix(mix(mid,vec3(.86,.88,.96),.6),vec3(1.),smoothstep(-.12,.0,l)*.6+smoothstep(.45,.52,l)*.4);c*=mix(vec3(1.),sunCol,.7);float d=distance(w,cameraPosition);gl_FragColor=vec4(fogged(c,d*.8),1.);\n#include <colorspace_fragment>\n}' }), NC);
+  const cl = Array.from({ length: NC }, () => ({ x: (R() - 0.5) * 15000, z: (R() - 0.5) * 15000, y: 900 + R() * R() * 700, s: 60 + R() * 130, a: R() * 6.28 })); clouds.frustumCulled = false; group.add(clouds);
+  const placeClouds = t => { cl.forEach((c, i) => { const x = ((c.x + t * 5 + 7500) % 15000 + 15000) % 15000 - 7500; clouds.setMatrixAt(i, xf(x, c.y, c.z, c.a, [c.s * 1.5, c.s * 0.8, c.s])); }); clouds.instanceMatrix.needsUpdate = true; };
+
+  // ---------- plants and small rocks, planted around the camera from fixed seeds so they are always in the same place
+  const K = f => { const k = new Kit(); f(k); return k.geometry(); };
+  const SM = { smooth: true, tint: 1 }, small = {
+    round: K(k => { k.cyl(0.45, 0.75, 6, 6, '#6b4630'); k.ball(3.6, '#c9c9c9', 0, 8.6, 0, { ...SM, top: '#ffffff' }); k.ball(2.7, '#b9b9b9', 2.3, 7, 0.8, { ...SM, top: '#f2f2f2' }); k.ball(2.5, '#b9b9b9', -2.0, 7.2, -1.0, { ...SM, top: '#f2f2f2' }); }),
+    pine: K(k => { k.cyl(0.35, 0.6, 4, 5, '#5a3d30'); for (const [r, y, h] of [[3.5, 2.6, 6.5], [2.8, 6.2, 5.6], [1.9, 9.8, 5.4]]) k.add(new THREE.ConeGeometry(r, h, 7).translate(0, h / 2, 0), '#a8a8a8', xf(0, y, 0, y), { tint: 1, top: '#ffffff' }); }),
+    palm: K(k => { k.tube([[0, 0, 0], [0.5, 3.5, 0], [1.5, 7, 0], [2.8, 10, 0]], 0.5, 0.28, 5, '#8c6a48'); for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283, c = Math.cos(a), s = Math.sin(a), g = new THREE.BufferGeometry(), v = []; const at = (t, w) => [2.8 + c * t * 4.6 - s * w, 10 + 1.3 * Math.sin(t * 2.2) - t * t * 2.6, s * t * 4.6 + c * w]; for (let n = 0; n < 3; n++) { const t0 = n / 3, t1 = (n + 1) / 3, w0 = [0.15, 0.75, 0.6][n], w1 = [0.75, 0.6, 0][n]; const A = at(t0, -w0), B2 = at(t0, w0), C2 = at(t1, -w1), D = at(t1, w1); v.push(...A, ...B2, ...C2, ...C2, ...B2, ...D, ...B2, ...A, ...C2, ...B2, ...C2, ...D); } g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); k.add(g, '#ffffff', null, { tint: 1 }); } }),
+    bamboo: K(k => { for (let i = 0; i < 6; i++) { const a = i * 2.4, r = 0.5 + i * 0.28, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 11 + (i * 7 % 5); k.cyl(0.13, 0.19, h, 5, '#7fae4a', x, 0, z, { top: '#b7d86a' }); k.add(new THREE.IcosahedronGeometry(1.35, 0), '#d8d8d8', xf(x * 1.5, h - 0.8, z * 1.5, a, [1, 1.5, 0.8]), { tint: 1 }); } }),
+    rock: K(k => { k.add(new THREE.DodecahedronGeometry(1.4, 0), '#ffffff', xf(0, 0.5, 0, 0.4, [1.25, 0.85, 1]), { tint: 1 }); k.add(new THREE.DodecahedronGeometry(0.8, 0), '#dddddd', xf(1.5, 0.2, 0.7, 1.1), { tint: 1 }); }),
+    cactus: K(k => { k.cyl(0.6, 0.7, 6, 7, '#4f9a5a', 0, 0, 0, { top: '#79c072' }); k.tube([[0, 2.6, 0], [1.5, 2.8, 0], [1.8, 3.6, 0], [1.8, 5, 0]], 0.42, 0.36, 6, '#5caa62'); k.tube([[0, 3.4, 0], [-1.3, 3.6, 0], [-1.5, 4.4, 0], [-1.5, 5.4, 0]], 0.36, 0.3, 6, '#5caa62'); k.ball(0.35, '#ff6fa0', 0, 6.1, 0, { detail: 0 }); }),
+    dead: K(k => { k.tube([[0, 0, 0], [0.3, 3, 0.1], [-0.2, 6, 0.4], [0.5, 9, 0.2]], 0.6, 0.08, 5, '#3a2a34'); k.tube([[0.2, 3.4, 0.1], [1.6, 5, 0.5], [2.4, 7, 0.3]], 0.28, 0.05, 4, '#3a2a34'); k.tube([[-0.1, 5, 0.3], [-1.6, 6.2, 0], [-2.1, 8, 0.4]], 0.24, 0.05, 4, '#3a2a34'); }),
+    shard: K(k => { for (const [x, z, h, a, b] of [[0, 0, 4.6, 0.1, 0.1], [0.9, 0.3, 3, -0.4, 0.3], [-0.8, 0.5, 2.6, 0.3, -0.5]]) k.add(new THREE.CylinderGeometry(0, 0.55, h, 5).translate(0, h / 2, 0), '#7c5fe6', xf(x, -0.2, z, a, 1, a, b), { top: '#e9dcff', tint: -1 }); }),
+  };
+  const greens = ['#5fae45', '#74c24c', '#4b9a3f'], deep = ['#3f8f45', '#57a848', '#2f7a42'], recipe = {
+    1: [['round', 0.5, 0.7, 1.3, greens], ['rock', 0.25, 0.6, 1.8, ['#a59c8a', '#8d8678']]], 2: [['round', 3.6, 0.9, 1.9, deep], ['pine', 1.1, 0.9, 1.7, ['#3b8450', '#2f7048']], ['rock', 0.3, 0.8, 2.2, ['#7f8a74']]],
+    3: [['rock', 1.3, 0.8, 4.2, ['#c25a33', '#a9472c', '#d4703f']], ['cactus', 0.12, 0.7, 1.2, ['#fff']], ['dead', 0.1, 0.7, 1.2, ['#fff']]], 4: [['cactus', 0.28, 0.7, 1.4, ['#fff']], ['rock', 0.25, 0.6, 2.4, ['#d6a55f', '#c18f4e']]],
+    5: [['pine', 0.9, 0.8, 1.6, ['#dfeefa', '#8fb7b4', '#bcd6e2']], ['rock', 0.35, 0.8, 2.6, ['#8f9cb8']]], 6: [['rock', 1.0, 0.8, 3.4, ['#4a3440', '#5c414a']], ['dead', 0.35, 0.8, 1.5, ['#fff']]],
+    7: [['bamboo', 1.5, 0.9, 1.6, ['#79c860', '#5fb46a', '#9ad86a']], ['round', 0.5, 0.8, 1.3, ['#52b27c', '#66c48c']], ['rock', 0.3, 0.8, 2, ['#8fa39c']]], 8: [['round', 2.0, 0.8, 1.5, ['#f59cbf', '#ffb9d2', '#ec7fae', '#ffd3e0']], ['bamboo', 0.25, 0.8, 1.2, ['#8fcf62']]],
+    9: [['shard', 1.3, 0.8, 2.8, ['#fff']], ['rock', 0.5, 0.8, 2.6, ['#5d5496', '#4c4484']]], 10: [['palm', 1.6, 0.9, 1.7, ['#4fae4a', '#3f9a4c', '#6cc052']], ['round', 2.2, 0.8, 1.7, ['#2f8a48', '#3f9f4c']]] };
+  const D = new THREE.Matrix4(), TC = new THREE.Color(), UP = { time: U.time };
+  class Scatter {   // fills a circle around the camera, one square at a time
+    constructor(types, cell, radius, cap, gen, mat) { Object.assign(this, { cell, radius, gen, cache: new Map(), at: null }); this.names = Object.keys(types); this.mesh = {}; for (const n of this.names) { const m = this.mesh[n] = new THREE.InstancedMesh(types[n], mat, cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.frustumCulled = false; m.count = 0; group.add(m); } this.cap = cap; }
+    square(a, b) {
+      const k = key(a, b); let s = this.cache.get(k); if (s) return s; const tmp = {}; this.gen(a, b, rng(a * 73856093 ^ b * 19349663), (n, x, y, z, r, sc, col) => { const t = tmp[n] ||= { m: [], c: [] }; D.copy(xf(x, y, z, r, sc)); t.m.push(...D.elements); TC.set(col).toArray(t.c, t.c.length); });
+      s = {}; for (const n in tmp) s[n] = { m: new Float32Array(tmp[n].m), c: new Float32Array(tmp[n].c) }; this.cache.set(k, s); return s;
+    }
+    update(x, z, off) {
+      if (off) { if (this.at !== 'off') for (const n of this.names) this.mesh[n].count = 0; this.at = 'off'; return; }
+      const a = Math.floor(x / this.cell), b = Math.floor(z / this.cell), id = a + ',' + b; if (id === this.at) return; this.at = id;
+      const n = Math.ceil(this.radius / this.cell), fill = {}; for (const k of this.names) fill[k] = 0;
+      if (this.cache.size > n * n * 14) this.cache.clear();
+      for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { if (i * i + j * j > (n + 0.5) ** 2) continue; const s = this.square(a + i, b + j); for (const k in s) { const m = this.mesh[k], c = s[k].m.length / 16; if (fill[k] + c > this.cap) continue; m.instanceMatrix.array.set(s[k].m, fill[k] * 16); m.instanceColor.array.set(s[k].c, fill[k] * 3); fill[k] += c; } }
+      for (const k of this.names) { const m = this.mesh[k]; m.count = fill[k]; for (const [t, q] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) { t.clearUpdateRanges(); t.addUpdateRange(0, fill[k] * q); t.needsUpdate = true; } }
+    }
+  }
+  const clearings = [], cleared = (x, z, r) => clearings.some(c => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + r) ** 2);   // spots kept free of plants
+  const pickOne = (r, a) => a[Math.floor(r() * a.length)], NEAR = 720;
+  const plants = new Scatter(small, 48, NEAR, 4200, (a, b, r, put) => {
+    const mx = (a + 0.5) * 48, mz = (b + 0.5) * 48, bio = biomeAt(mx, mz), list = recipe[bio]; if (!list) return; const patchy = 0.45 + 1.1 * (0.5 + 0.5 * Math.sin(mx * 0.004 + Math.sin(mz * 0.006) * 2) * Math.sin(mz * 0.005 + 1));
+    for (const [n, q, s0, s1, cols] of list) { let c = q * patchy * 1.25; c = Math.floor(c) + (r() < c % 1 ? 1 : 0); for (let i = 0; i < c; i++) { const x = (a + r()) * 48, z = (b + r()) * 48, s = lerp(s0, s1, r()), t = r() * 6.28, col = pickOne(r, cols), v = rawBiome(x, z); if (v >= 16 || (v & 15) === 0 || slopeAt(x, z) > (n === 'rock' ? 1 : 0.62) || cleared(x, z, 12)) continue; const y = heightAt(x, z); if (y > 2.6) put(n, x, y - 0.25 * s, z, t, s, col); } }
+  }, propMaterial({ far: NEAR, wind: 0.0016, uniforms: UP }));
+  // far away, a few big tree clumps stand in for the forest
+  const clump = K(k => { for (const [x, y, z, s] of [[0, 9, 0, 9], [10, 7, 4, 7], [-8, 7, -6, 7.5]]) k.add(new THREE.IcosahedronGeometry(s, 1), '#a4a4a4', xf(x, y, z, x), { smooth: true, tint: 1, top: '#ffffff' }); });
+  const far = new Scatter({ clump }, 192, 3300, 3200, (a, b, r, put) => {
+    const bio = biomeAt((a + 0.5) * 192, (b + 0.5) * 192), q = { 2: 4, 10: 4, 8: 3, 7: 2, 1: 0.5 }[bio] || 0, cols = { 2: deep, 10: ['#2f8a48', '#3f9f4c'], 8: ['#f59cbf', '#ffb9d2', '#ec7fae'], 7: ['#5fb46a', '#66c48c'], 1: greens }[bio];
+    for (let i = 0; i < q; i++) { const x = (a + r()) * 192, z = (b + r()) * 192, s = 0.8 + r() * 0.7, t = r() * 6.28, col = pickOne(r, cols || ['#fff']); if (r() > q || rawBiome(x, z) >= 16 || heightAt(x, z) < 3 || slopeAt(x, z) > 0.6 || cleared(x, z, 26)) continue; put('clump', x, heightAt(x, z) - 3, z, t, s, col); }
+  }, propMaterial({ near: NEAR, far: 3200 }));
+  // grass and flowers close to your feet
+  const tuft = K(k => { for (let i = 0; i < 6; i++) { const a = i * 1.05, h = 0.55 + (i % 3) * 0.2, c = Math.cos(a), s = Math.sin(a), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([c * 0.12 - s * 0.09, 0, s * 0.12 + c * 0.09, c * 0.12 + s * 0.09, 0, s * 0.12 - c * 0.09, c * 0.5, h, s * 0.5, c * 0.12 + s * 0.09, 0, s * 0.12 - c * 0.09, c * 0.12 - s * 0.09, 0, s * 0.12 + c * 0.09, c * 0.5, h, s * 0.5], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); k.add(g, '#cfcfcf', null, { smooth: true, tint: 1, top: '#ffffff' }); } });
+  const flower = K(k => { for (let i = 0; i < 3; i++) { const x = Math.cos(i * 2.1) * 0.4, z = Math.sin(i * 2.1) * 0.4; k.cyl(0.02, 0.03, 0.5, 3, '#4f9a3f', x, 0, z); k.add(new THREE.OctahedronGeometry(0.13, 0), '#ffffff', xf(x, 0.55, z, 0, [1, 0.6, 1]), { tint: 1 }); } });
+  const GR = { 1: ['#7ccb4a', '#93d857', '#66b43f'], 2: ['#4fa545', '#63b84c'], 7: ['#5fc68a', '#7fdc9a'], 8: ['#9fd465', '#c5de74'], 10: ['#3fa052', '#5bbd57'], 5: ['#cfe0ef'], 4: ['#d9b765'], 3: ['#d98a4c'] }, GD = { 1: 15, 2: 13, 7: 13, 8: 15, 10: 15, 5: 1.5, 4: 1, 3: 1 };
+  const grass = new Scatter({ tuft, flower }, 12, 74, 3200, (a, b, r, put) => {
+    const bio = biomeAt((a + 0.5) * 12, (b + 0.5) * 12); if (!GR[bio]) return; for (let i = 0; i < GD[bio]; i++) { const x = (a + r()) * 12, z = (b + r()) * 12, s = 0.5 + r() * 0.6, f = r(), t = r() * 6, col = pickOne(r, GR[bio]); if (rawBiome(x, z) >= 16 || slopeAt(x, z) > 0.6 || cleared(x, z, 1)) continue; const y = heightAt(x, z); if (y < 2) continue; if (f < 0.07 && bio !== 5 && bio < 9) put('flower', x, y, z, t, s, pickOne(r, bio === 8 ? ['#ffd3e6', '#fff'] : ['#ffe25a', '#fff', '#ff8fb0', '#b79bff'])); else put('tuft', x, y - 0.03, z, t, s, col); }
+  }, propMaterial({ far: 72, wind: 0.16, uniforms: UP }));
+
+  // ---------- giants: rock towers, jade needles, ancient trees and ice, always visible
+  const tower = (seed, bands, cap) => K(k => {
+    const r = rng(seed), rings = 9, seg = 11, rad = []; for (let i = 0; i <= rings; i++) rad.push((1 - 0.28 * i / rings) * (1 + 0.16 * Math.sin(i * 1.9 + seed) + 0.05 * r())); const side = Array.from({ length: seg }, () => 0.86 + r() * 0.28);
+    const v = (i, j) => { const a = (j % seg) / seg * 6.2832, q = rad[i] * side[j % seg]; return [Math.cos(a) * q, i / rings, Math.sin(a) * q]; };
+    for (let i = 0; i < rings; i++) { const p = []; for (let j = 0; j < seg; j++) p.push(...v(i, j), ...v(i + 1, j), ...v(i, j + 1), ...v(i, j + 1), ...v(i + 1, j), ...v(i + 1, j + 1)); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); k.add(g, bands[i % bands.length]); }
+    const p = []; for (let j = 0; j < seg; j++) p.push(...v(rings, j + 1), ...v(rings, j), 0, 1.015, 0); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); k.add(g, cap);
+    if (cap === '#5cb878') for (let i = 0; i < 7; i++) { const a = i * 0.9, q = 0.62; k.add(new THREE.IcosahedronGeometry(0.3, 1), '#3f9f68', xf(Math.cos(a) * q, 0.99, Math.sin(a) * q, a, [1, 0.12 + r() * 0.08, 1]), { smooth: true, top: '#86d99a' }); }
+  });
+  const red = ['#a9472c', '#c25a33', '#b5502f', '#d67444', '#b5502f', '#9c3f2a'], grey = ['#8c9c90', '#a3b2a2', '#7c8d84', '#93a497'];
+  const big = { mesaA: tower(3, red, '#dd8a55'), mesaB: tower(8, red, '#e09660'), jadeA: tower(5, grey, '#5cb878'), jadeB: tower(12, grey, '#5cb878'),
+    ancient: K(k => { k.tube([[0, -0.03, 0], [0.01, 0.2, 0.01], [-0.02, 0.45, 0.01], [0.01, 0.7, 0]], 0.075, 0.035, 9, '#5f4030', { top: '#7d5a3e' }); for (let i = 0; i < 6; i++) { const a = i * 1.05; k.tube([[Math.cos(a) * 0.16, -0.03, Math.sin(a) * 0.16], [Math.cos(a) * 0.09, 0.03, Math.sin(a) * 0.09], [Math.cos(a) * 0.04, 0.12, Math.sin(a) * 0.04]], 0.028, 0.02, 5, '#5f4030'); } for (const [x, y, z, r] of [[0, 0.82, 0, 0.27], [0.22, 0.7, 0.08, 0.2], [-0.2, 0.72, 0.1, 0.21], [0.03, 0.68, -0.23, 0.2], [0.06, 0.66, 0.24, 0.17]]) k.ball(r, '#9c9c9c', x, y, z, { ...SM, detail: 2, s: [1, 0.72, 1], top: '#ffffff' }); }),
+    ice: K(k => { for (const [x, z, h, r, a, b] of [[0, 0, 1, 0.16, 0.06, 0.05], [0.2, 0.05, 0.66, 0.12, -0.22, -0.2], [-0.17, 0.1, 0.55, 0.11, 0.2, 0.28]]) k.add(new THREE.CylinderGeometry(0, r, h, 6).translate(0, h / 2, 0), '#8fc4e8', xf(x, -0.04, z, a * 9, 1, a, b), { top: '#f4fbff' }); }),
+    gem: K(k => { for (const [x, z, h, r, a, b] of [[0, 0, 1, 0.13, 0.05, 0.08], [0.17, 0.05, 0.7, 0.1, -0.28, -0.26], [-0.15, 0.1, 0.6, 0.09, 0.26, 0.3], [0.02, -0.17, 0.5, 0.08, -0.35, 0.05]]) { k.add(new THREE.CylinderGeometry(r, r * 0.8, h * 0.8, 6).translate(0, h * 0.4, 0), '#5b3fd0', xf(x, -0.03, z, a * 9, 1, a, b), { top: '#b79bff', tint: -1 }); k.add(new THREE.CylinderGeometry(0, r, h * 0.25, 6).translate(0, h * 0.925, 0), '#d9c8ff', xf(x, -0.03, z, a * 9, 1, a, b), { tint: -1 }); } }) };
+  const put = {}; for (const n in big) put[n] = []; const g = rng(2024), GRID = 190;
+  const keep = info.places.map(p => [p.x, p.z, Math.max(p.r * 1.25, { falls: 260, volcano: 800, crater: 520, rustfang: 360 }[p.id] || 120)]);
+  for (let a = -30; a < 30; a++) for (let b = -30; b < 30; b++) {
+    const x = (a + 0.15 + g() * 0.7) * GRID, z = (b + 0.15 + g() * 0.7) * GRID, u = g(), v = g(), t = g() * 6.28, bio = biomeAt(x, z), h = heightAt(x, z); if (h < (bio === 7 ? -4 : 6) || rawBiome(x, z) >= 16 || keep.some(k => Math.hypot(k[0] - x, k[1] - z) < k[2])) continue;
+    const add = (n, r, H2, cr, top, col = '#fff', sink = 6) => { put[n].push([xf(x, h - sink, z, t, [r, H2, r]), col]); solid(x, z, cr, h - sink, h - sink + top); };
+    if (bio === 3 && u < 0.62) { const r = 16 + v * v * 62, H2 = 50 + g() * 130 + r * 0.7; add(u < 0.3 ? 'mesaA' : 'mesaB', r, H2, r * 0.76, H2); }
+    else if (bio === 7 && u < 0.52) { const r = 13 + v * 26, H2 = 90 + g() * 210; add(u < 0.25 ? 'jadeA' : 'jadeB', r, H2, r * 0.76, H2, '#fff', 12); }
+    else if (bio === 2 && u < 0.42) { const s = 55 + v * 70; put.ancient.push([xf(x, h, z, t, s), pickOne(g, deep)]); solid(x, z, s * 0.07, h - 5, h + s * 0.6); }
+    else if (bio === 10 && u < 0.2) { const s = 55 + v * 50; put.ancient.push([xf(x, h, z, t, s), '#3a9448']); solid(x, z, s * 0.07, h - 5, h + s * 0.6); }
+    else if (bio === 5 && u < 0.16 && slopeAt(x, z) < 0.9) { const s = 40 + v * 70; put.ice.push([xf(x, h, z, t, s), '#fff']); solid(x, z, s * 0.12, h - 5, h + s * 0.8); }
+    else if (bio === 9 && u < 0.55) { const s = 28 + v * 62; put.gem.push([xf(x, h, z, t, s), '#fff']); solid(x, z, s * 0.13, h - 5, h + s * 0.8); }
+  }
+  const bigMat = propMaterial(), area = q => Math.round(q.elements[12] / 1700) + ',' + Math.round(q.elements[14] / 1700);
+  for (const n in put) for (const a of new Set(put[n].map(p => area(p[0])))) { const L = put[n].filter(p => area(p[0]) === a), m = new THREE.InstancedMesh(big[n], bigMat, L.length); L.forEach(([q, c], i) => { m.setMatrixAt(i, q); m.setColorAt(i, TC.set(c)); }); m.computeBoundingSphere(); group.add(m); }
+
+  // ---------- lights and mood
+  const hemi = new THREE.HemisphereLight('#f4f1ff', '#7d7a86', 1.7), sun = new THREE.DirectionalLight('#fff1dc', 2.6); sun.position.copy(sunDir); group.add(hemi, sun);
+  const fog = new THREE.FogExp2('#fff', U.haze.value); let mood = null;
+  const update = (dt, camera, { calm = false } = {}) => {
+    U.time.value += dt; const p = camera.position; cx = p.x; cz = p.z; ey = Math.max(0, p.y - Math.max(0, heightAt(p.x, p.z))) * 0.9; U.eye.value = ey;
+    camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); count = 0; pick(0, 0, LEVELS - 1); patch.instanceCount = count; pa.clearUpdateRanges(); pa.addUpdateRange(0, count * 4); pa.needsUpdate = true;
+    sea.position.set(p.x, 0, p.z); placeClouds(U.time.value);
+    const agl = p.y - heightAt(p.x, p.z); plants.update(p.x, p.z, agl > 900); far.update(p.x, p.z); grass.update(p.x, p.z, agl > 45);
+    const m = MOOD[biomeAt(p.x, p.z)], k = mood ? 1 - Math.exp(-dt * 0.9) : 1; mood = m; ['hor', 'mid', 'top', 'sunCol'].forEach((n, i) => U[n].value.lerp(m[i], k)); sun.color.copy(U.sunCol.value); fog.color.copy(U.hor.value); hemi.color.set('#f4f1ff').lerp(U.hor.value, 0.35);
+  };
+  return { group, info, clearings, near, heightAt, floorAt, pushOut, biomeAt, slopeAt, solid, update, uniforms: U, fog, sunDir, hemi, sun, size: S, common, resetMood: () => { mood = null; }, debug: () => ({ patches: count, plants: Object.fromEntries(plants.names.map(n => [n, plants.mesh[n].count])), far: far.mesh.clump.count, grass: grass.mesh.tuft.count, giants: Object.fromEntries(Object.entries(put).map(([k, v]) => [k, v.length])) }) };
+}

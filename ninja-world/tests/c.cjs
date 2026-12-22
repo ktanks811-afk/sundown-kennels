@@ -1,0 +1,3 @@
+module.exports=async({p,run,shot})=>{await p.click('#make');await p.waitForFunction(()=>document.body.classList.contains('making'),null,{timeout:60000});await run(30);await shot('c1');await p.click('#makebar .go');await p.click('#import');await shot('c2');await p.click('#nobring');
+await p.click('#fight');await shot('c3');await p.click('#begin');await run(70);await shot('c4');await p.click('#quit');await run(5);await p.evaluate(()=>__g.setMode(__g.explore));await run(10);
+await p.evaluate(()=>{const e=__g.explore,r=e.rings[14];e.pos.set(r.x,r.y+2,r.z+22);e.setLook(Math.PI,-.1)});await run(6);await shot('c6');};

@@ -1,0 +1,84 @@
+// What the player owns and carries: coins, weapons and items, and the weapons in both fighters' hands.
+//   G.armory.hold('katana')        puts it in the ninja's hands without choosing it (the shop does this to show things)
+//   G.armory.use('katana')         chooses a weapon or item the player owns
+//   G.armory.buy('great')          pays for it and chooses it; false when there are not enough coins
+//   G.armory.earn(150)             coins from a fight
+// Saved in ninja-game-v1 as weapon, tool, owned and earned. Coins are what was ever earned minus what the owned things cost,
+// so two phones can be joined without losing or doubling anything. Changing a price changes what owners have left.
+import * as THREE from 'three';
+import { Arms } from './ninja-arms.js';
+import { Tricks } from './ninja-tricks.js';
+import { WEAPONS, TOOLS, buildWeapon, buildTool, buildChain } from './ninja-weapons.js';
+import { ARTS, throwTool } from './ninja-armfx.js';
+export const PRICE = { fists: 0, katana: 0, chucks: 200, staff: 250, twin: 350, sickle: 450, naginata: 550, great: 800, club: 950, ki: 1500, kunai: 80, star: 120, smoke: 160, food: 220, wind: 260, bomb: 320 };
+// Coins for a win, listed Easy, Normal, Hard. A loss pays a tenth, and a rematch with a beaten rival half.
+export const PURSE = { practice: [40, 70, 110], rival: [150, 250, 400] };
+export const NO_TOOL = { id: 'none', name: 'Energy shot' };
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), find = id => WEAPONS.find(w => w.id === id) || TOOLS.find(t => t.id === id), spent = owned => [...owned].reduce((n, id) => n + PRICE[id], 0);
+
+export function makeArmory(G, kept, rivals) {
+  const { hero, stage, fx, renderer } = G, arms = new Arms(hero, stage.scene); arms.hero = true; arms.tricks = new Tricks(hero, stage.scene, fx);
+  const known = L => (Array.isArray(L) ? L : []).filter(id => id in PRICE), owned = new Set(['fists', 'katana', ...known(kept.owned)]); let foe = null, holding = '';
+  let weapon = WEAPONS.find(w => w.id === kept.weapon && owned.has(w.id)) || WEAPONS[1], tool = TOOLS.find(t => t.id === kept.tool && owned.has(t.id)) || null;
+  // whoever had beaten rivals before there were coins gets paid for them
+  let earned = Number.isFinite(kept.earned) ? kept.earned : [...G.beaten].reduce((n, i) => n + (PURSE.rival[rivals[i]] || 0), 0); const settle = () => { earned = Math.max(Math.round(earned), spent(owned)); }; settle();
+  const cycle = (L, now) => L[(L.indexOf(now) + 1) % L.length], mine = L => L.filter(x => owned.has(x.id));
+
+  // ---------- little pictures of everything, each drawn once with the real model
+  const W = 148, H = 156, pics = {}; let studio = null;
+  const shoot = (o, turn, close) => {
+    if (!studio) { const s = new THREE.Scene(), d = new THREE.DirectionalLight('#ffffff', 2.6); d.position.set(2, 4, 3); s.add(new THREE.HemisphereLight('#ffffff', '#8a6ab0', 1.7), d); studio = { s, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, -5, 5), shot: new THREE.WebGLRenderTarget(W, H, { samples: 4, colorSpace: THREE.SRGBColorSpace }), px: new Uint8Array(W * H * 4), was: new THREE.Color() }; }
+    const { s, cam, shot, px, was } = studio, spin = new THREE.Group(), g = new THREE.Group(); spin.add(o); spin.rotation.y = -Math.PI / 2 + 0.3; g.add(spin); g.rotation.z = -turn; s.add(g); g.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(g), c = b.getCenter(V()), z = b.getSize(V()), k = Math.max(z.x / W, z.y / H) * (close ? 0.30 : 0.56); if (close) c.copy(spin.localToWorld(V(0, close, 0)).setZ(0)); Object.assign(cam, { left: c.x - W * k, right: c.x + W * k, top: c.y + H * k, bottom: c.y - H * k }); cam.updateProjectionMatrix();
+    renderer.getClearColor(was); const alpha = renderer.getClearAlpha(); renderer.setClearColor('#000', 0); renderer.setRenderTarget(shot); renderer.clear(); renderer.render(s, cam); renderer.readRenderTargetPixels(shot, 0, 0, W, H, px); renderer.setRenderTarget(null); renderer.setClearColor(was, alpha); s.remove(g);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'), im = x.createImageData(W, H); for (let y = 0; y < H; y++) im.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4); x.putImageData(im, 0, 0); return cv;
+  };
+  const sketch = id => {
+    const cv = document.createElement('canvas'), x = cv.getContext('2d'); cv.width = W; cv.height = H; x.translate(74, 80); x.lineWidth = 7; x.lineJoin = 'round'; x.strokeStyle = '#1a1238';
+    if (id === 'none') { const g = x.createRadialGradient(0, 0, 4, 0, 0, 44); g.addColorStop(0, '#ffffff'); g.addColorStop(0.45, '#8ff4f8'); g.addColorStop(1, '#35e0e6'); x.beginPath(); x.arc(0, 0, 40, 0, 7); x.fillStyle = g; x.stroke(); x.fill(); return cv; }
+    const r = (a, b, w, h, q, f) => { x.beginPath(); x.roundRect(a, b, w, h, q); x.fillStyle = f; x.stroke(); x.fill(); }; r(-26, 18, 52, 38, 6, '#1f2a63'); r(-26, 14, 52, 12, 4, '#f0b440'); r(-36, -32, 72, 52, 14, '#f0b283'); for (let i = 0; i < 4; i++) r(-37 + i * 19, -38, 18, 34, 8, '#f7c39a'); r(-30, -6, 44, 18, 9, '#f7c39a'); return cv;
+  };
+  const picture = id => pics[id] ||= id === 'none' || id === 'fists' ? sketch(id) : TOOLS.some(t => t.id === id) ? shoot(buildTool(id), id === 'food' ? 0 : 0.5) : shoot(display(id), id === 'sickle' || id === 'chucks' ? 0.1 : 0.62, { naginata: 1.02, staff: 0.52 }[id]);
+
+  const api = {
+    arms, owned, foe: null, get weapon() { return weapon; }, get tool() { return tool; }, get earned() { return earned; }, get coins() { return Math.max(0, earned - spent(owned)); }, get armed() { return arms.id !== 'fists'; },
+    paint(cv, id) { const x = cv.getContext('2d'); x.clearRect(0, 0, cv.width, cv.height); x.drawImage(picture(id), 0, 0, cv.width, cv.height); },
+    hold(id, quiet = true) { arms.equip(id, { quiet }); holding = id; }, holdOwn() { api.hold(weapon.id); },
+    use(id) { const x = find(id); if (id !== 'none' && !owned.has(id)) return; if (WEAPONS.includes(x)) { weapon = x; api.hold(id); } else tool = x || null; G.save(); api.refresh(); },
+    buy(id) { if (owned.has(id) || api.coins < PRICE[id]) return false; owned.add(id); api.use(id); return true; },
+    earn(n) { earned += Math.round(n); G.save(); api.refresh(); },
+    get weapons() { return mine(WEAPONS); }, get tools() { return [NO_TOOL, ...mine(TOOLS)]; },
+    nextWeapon() { api.use(cycle(mine(WEAPONS), weapon).id); return weapon; }, nextTool() { api.use(cycle([NO_TOOL, ...mine(TOOLS)], tool || NO_TOOL).id); return tool || NO_TOOL; },
+    // the sound of a swing with what is in hand
+    whoosh(heavy = false) { const w = arms.info; G.sound.play(!api.armed ? heavy ? 'bigswing' : 'swing' : w.energy ? 'kiswing' : w.heavy || heavy ? 'bigswing' : w.edge ? 'slash' : 'swing'); }, drawn(w = arms.info) { G.sound.play(w.energy ? 'kiswing' : w.id === 'sickle' ? 'chain' : 'draw'); },
+    rivalReady(rival) { api.foe = foe = new Arms(rival, stage.scene); foe.tricks = new Tricks(rival, stage.scene, fx); },
+    keep: () => ({ weapon: weapon.id, tool: tool?.id || null, owned: [...owned], earned }),
+    // things from a save code or another phone are added to what is here
+    join(s) { for (const id of known(s.owned)) owned.add(id); if (Number.isFinite(s.earned)) earned = Math.max(earned, s.earned); settle(); if (owned.has(s.weapon)) weapon = WEAPONS.find(w => w.id === s.weapon) || weapon; if ('tool' in s) tool = TOOLS.find(t => t.id === s.tool && owned.has(t.id)) || null; api.holdOwn(); api.refresh(); },
+    // everything on the page that shows coins or what is carried
+    refresh() { document.querySelectorAll('.coins').forEach(e => { e.lastChild.textContent = api.coins; }); for (const [b, id, name] of [['swap', weapon.id, weapon.name], ['swapt', tool?.id || 'none', (tool || NO_TOOL).name]]) { const e = document.getElementById(b); e.setAttribute('aria-label', `Change ${b === 'swap' ? 'weapon' : 'item'}: ${name}`); if (e.dataset.id !== id) { e.dataset.id = id; api.paint(e.firstElementChild, id); } } document.getElementById('swap').hidden = mine(WEAPONS).length < 2; document.getElementById('swapt').hidden = !mine(TOOLS).length; document.querySelector('#acts [data-k=shot]').textContent = !tool ? 'Shot' : tool.id === 'food' ? 'Eat' : 'Throw'; },
+  };
+
+  // ---------- weapon moves with no opponent: in the shop and in the open world they aim at a point, or at a training dummy
+  const F = { show: true, n: hero, combo: 0, get pos() { return hero.object.position; }, get form() { return hero.form; }, get weapon() { return arms.info; }, tool: null, chest: o => hero.bone('Chest', o) };
+  const mark = { pos: V(0, 0, 3), chest: o => o.set(0, 1.2, 0).add(mark.pos), away: false, dead: true, safe: 9, down: false, n: { current: 'Idle', play() {} }, take() { api.onMark?.(); } };
+  api.solo = {
+    mark, g: { fx, sound: G.sound, slowmo() {}, shake() {}, emit() {}, bound() {} },
+    // solid: something stands there that can be hit
+    aim(at, solid = false) { mark.pos.copy(at).setY(0); mark.dead = !solid; mark.safe = solid ? 0 : 9; arms.tricks.act = { f: F, foe: mark, g: api.solo.g }; },
+    hit(h, thrown = null) {
+      const g = api.solo.g; if (h.move === 'Art') ARTS[arms.id](F, mark, g, hero.beat, hero.beats); else if (thrown && h.move === 'Shot') { F.tool = thrown; throwTool(F, mark, g); }
+      else if (h.move === 'Eat') { G.sound.play('eat'); fx.ring(F.pos.clone().setY(0.05), '#7dff8a', { size: 1.4, life: 0.5 }); fx.spray(F.chest(V()), ['#7dff8a', '#ffffff'], { n: 14, speed: 1.6, gravity: -3, life: 0.8, shape: 'dot', size: 0.035 }); }
+    },
+    end() { arms.tricks.clear(); arms.tricks.act = null; },
+  };
+  api.holdOwn(); api.refresh(); return api;
+}
+
+// A weapon laid out to be looked at: both blades of a pair, and the chain of a chain weapon.
+export function display(id) {
+  const m = buildWeapon(id), g = new THREE.Group(); g.add(m.right); if (m.left) { m.left.position.z = 0.30; g.add(m.left); } if (!m.chain) return g;
+  const C = buildChain(m.chain), M = new THREE.Object3D(), n = C.links, at = i => { const u = i / n; return m.chain.stick ? V(0, 0.17 + 0.05 * Math.sin(u * 3.1), u * 0.14) : V(0, -0.16 + 0.34 * u + 0.05 * Math.sin(u * 14), -0.10 - 0.16 * Math.sin(u * 3)); };
+  for (let i = 0; i < n; i++) { const a = at(i), b = at(i + 1); M.position.copy(a).lerp(b, 0.5); M.quaternion.setFromUnitVectors(V(0, 1, 0), b.sub(a).normalize()); M.scale.setScalar(m.chain.stick ? 1 : 0.9); M.updateMatrix(); C.mesh.setMatrixAt(i, M.matrix); }
+  C.mesh.instanceMatrix.needsUpdate = true; C.end.position.copy(at(n)); g.add(C.root); return g;
+}
