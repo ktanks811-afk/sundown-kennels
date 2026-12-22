@@ -6,7 +6,7 @@ const LOUD = { swing: 5, bigswing: 4, hit: 2.8, heavy: 1.6, guard: 3.2, dodge: 4
 export class Sound {
   constructor(ctx = null) { this.ctx = ctx; this.muted = false; this.last = {}; this.boost = 1; if (ctx) this.build(); }
   unlock() { if (!this.ctx) { const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) return; this.ctx = new C(); this.build(); } if (this.ctx.state !== 'running') this.ctx.resume?.()?.catch?.(() => {}); }
-  sleep() { this.charge(false); if (this.ctx?.state === 'running') this.ctx.suspend().catch(() => {}); }
+  sleep() { this.charge(false); this.rain(0); if (this.ctx?.state === 'running') this.ctx.suspend().catch(() => {}); }
   build() {
     const c = this.ctx, comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 6; comp.attack.value = 0.002; comp.release.value = 0.16;
     this.out = c.createGain(); this.out.gain.value = 0.75; this.out.connect(comp); comp.connect(c.destination);
@@ -61,6 +61,8 @@ export class Sound {
       case 'gong': for (const [f, v] of [[98, 0.5], [147, 0.28], [233, 0.22], [311, 0.16], [466, 0.10]]) this.tone(t, 1.7, v, f, f * 0.985, { attack: 0.006, big: true }); this.noise(t, 0.10, 0.3, 2400, 600); break;
       case 'win': [392, 523, 659, 784].forEach((f, i) => { this.tone(t + i * 0.12, 0.5, 0.26, f, f, { type: 'triangle', big: true }); this.tone(t + i * 0.12, 0.4, 0.10, f * 2, f * 2, { big: true }); }); break;
       case 'lose': [330, 294, 247, 196].forEach((f, i) => this.tone(t + i * 0.17, 0.6, 0.26, f, f * 0.98, { type: 'triangle', big: true })); break;
+      case 'thunder': this.noise(t, 0.05, 0.9 * m, 7000, 2200, { type: 'highpass', big: true }); this.noise(t + 0.02, 1.6 + m, 0.35 + 0.6 * m, 900 + 900 * m, 60, { type: 'lowpass', attack: 0.03 + 0.2 * (1 - m), big: true }); this.noise(t + 0.5, 1.8, 0.3, 260, 50, { type: 'lowpass', attack: 0.3, big: true }); this.tone(t, 0.9, 0.25 + 0.5 * m, 70, 26, { attack: 0.02, big: true }); break;
+      case 'crash': this.tone(t, 0.3, 0.7, 120 * r, 38, { big: true }); this.noise(t, 0.35, 0.8, 1500 * r, 220, { q: 0.6, big: true }); for (let i = 0; i < 5; i++) this.noise(t + 0.05 + i * 0.05 * r, 0.06, 0.4, 900 + 500 * i, 400, { q: 1.4 }); break;
       case 'empty': this.tone(t, 0.09, 0.2, 190, 140, { type: 'square' }); break;
     }
     this.boost = 1;
@@ -86,6 +88,12 @@ export class Sound {
       case 'Dragon': if (cast) { this.roar(t, 1.1, 1, 0.6); N(0, 1.0, 0.45, 260, 1300, { q: 0.6, attack: 0.06, big: true }); } else { thump(1.6); T(0, 0.8, 0.3, 65, 60, { type: 'sawtooth', wobble: 9, rate: 27, big: true }); } break;
       default: if (cast) this.play('beam'); else thump(1);
     }
+  }
+  // steady rain; k 0 to 1
+  rain(k) {
+    if (!this.ctx || this.muted || k < 0.02) { if (this.wet) { const { g, n } = this.wet, t = this.ctx.currentTime; g.gain.setTargetAtTime(0.0001, t, 0.4); n.stop(t + 2); this.wet = null; } return; }
+    if (!this.wet) { if (this.ctx.state !== 'running') return; const c = this.ctx, n = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); n.buffer = this.white; n.loop = true; f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = 0.35; g.gain.value = 0.0001; n.connect(f); f.connect(g); g.connect(this.out); n.start(); this.wet = { g, n }; }
+    this.wet.g.gain.setTargetAtTime(0.10 * k, this.ctx.currentTime, 0.4);
   }
   charge(on) {
     if (on && !this.hum && this.ready('charge', 0)) { const c = this.ctx, t = c.currentTime, g = c.createGain(), f = c.createBiquadFilter(), n = c.createBufferSource(), ng = c.createGain(), os = [55, 82.5, 110.7].map(q => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(q, t); o.frequency.exponentialRampToValueAtTime(q * 2.2, t + 3); o.connect(f); o.start(t); return o; }); f.type = 'lowpass'; f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(1500, t + 3); n.buffer = this.white; n.loop = true; ng.gain.value = 0.35; n.connect(ng); ng.connect(f); n.start(t); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.10, t + 0.25); f.connect(g); g.connect(this.out); this.hum = { g, nodes: [...os, n] }; }

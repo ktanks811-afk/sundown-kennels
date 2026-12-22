@@ -7,6 +7,7 @@ import { FORMS, RIVAL } from './ninja-fighter.js';
 import { SIGNATURES } from './ninja-specials.js';
 import { Fight, COST } from './ninja-fight.js';
 import { flat } from './skills.js';
+import { makeWreck } from './wreck.js';
 import { WEAPONS, TOOLS } from './ninja-weapons.js';
 const $ = id => document.getElementById(id);
 export const open = d => { d.show(); $('shade').hidden = false; }, shut = d => { d.close(); $('shade').hidden = !document.querySelector('dialog[open]'); };
@@ -25,13 +26,14 @@ export function makeDuel(G) {
     const mine = who === fight.hero;
     if (type === 'ready') say('Ready', 1.3); if (type === 'fight') { say('Fight!', 0.8); motion.burst(); } if (type === 'ko') { say('K.O.', 2.2); motion.burst(); punch = 1.6; }
     if (type === 'damage' && d > 4) { motion.jolt(H[who.side].hp.parentNode, Math.min(1.6, 0.4 + d / 60)); punch = Math.max(punch, Math.min(1, d / 70)); }
-    if (type === 'special') { say(SIGNATURES[d], 1.1); motion.burst(); } if (type === 'art') { say(d.art, 0.8); motion.burst(d.color); } if (type === 'clash') { say('Clash!', 0.6); punch = 0.8; } if (type === 'dodged' && mine) say('Dodged', 0.5); if (type === 'repel' && mine) say('Repelled!', 0.7);
+    if (type === 'special') { say(SIGNATURES[d], 1.1); motion.burst(); } if (type === 'art') { say(d.art, 0.8); motion.burst(d.color); } if (type === 'crash') { say('Smash!', 0.6); punch = 0.9; } if (type === 'clash') { say('Clash!', 0.6); punch = 0.8; } if (type === 'dodged' && mine) say('Dodged', 0.5); if (type === 'repel' && mine) say('Repelled!', 0.7);
     if (type === 'stage' && d.stage === 'burst') { say(d.form.name, 1.3); motion.burst(); stage.tone.set(d.form.glow[0]); }
     if (type === 'skill') { if (G.skills.use(d.k, d.n)) { if (!foe.net) fight.hero.ranks = G.skills.ranks(); grown = grown.filter(k => k !== d.k).concat(d.k); $('grow').replaceChildren(Object.assign(document.createElement('b'), { textContent: G.skills.name(d.k) }), Object.assign(document.createElement('span'), { textContent: G.skills.change(d.k) })); $('grow').classList.add('on'); motion.slam($('grow').firstChild); motion.burst(); sound.play('appear'); $('grow').dataset.t = clock + 2.4; } }
     if (type === 'pose') document.body.classList.add('won');
     if (type === 'result') { again = true; paused = false; const D = foe.difficulty ?? G.difficulty, all = foe.worth[D], points = mine ? all : all * 0.25 * (1 - Math.max(0, fight.rival.hp) / 1000), extra = foe.onEnd?.(mine), up = G.training.add(points), coins = Math.round((foe.purse?.[D] || 0) * (mine ? 1 : 0.1)); if (coins) A0.earn(coins); if (up) { sound.play('appear'); motion.burst(); formText(); } menu(mine ? 'You win!' : 'You lose', [extra, up ? `Level ${up} unlocked: ${FORMS[G.level - 1].name}!` : points >= 0.5 && `+${Math.round(points)} training.`, coins && `+${coins} coins.`, grown.length && `Ranked up: ${grown.map(G.skills.name).join(', ')}.`].filter(Boolean).join(' ')); }
   };
-  const fight = new Fight({ hero, rival, fx, sound, onEvent, onShake: k => { shake = calm ? 0 : Math.max(shake, k); } }); if (calm) fight.slowmo = () => {};
+  const wreck = makeWreck({ scene: stage.scene, fx, sound });
+  const fight = new Fight({ hero, rival, fx, sound, wreck, onEvent, onShake: k => { shake = calm ? 0 : Math.max(shake, k); } }); if (calm) fight.slowmo = () => {};
   const camAt = new THREE.Vector3(), look = new THREE.Vector3(), f1 = new THREE.Vector3(), f2 = new THREE.Vector3(), f3 = new THREE.Vector3(), f4 = new THREE.Vector3(), f5 = new THREE.Vector3(), line = new THREE.Vector3(0, 0, 1), put = (el, k) => { el.style.transform = `scaleX(${Math.max(0, k).toFixed(3)})`; };
   const enter = () => {
     sound.unlock(); document.body.classList.remove('won'); if (!on) foe.onStart?.(); on = true; punch = hits = 0; orbit = null; rival.repaint(foe.palette || { ...RIVAL.palette }); rival.show(true); hero.aura.dim = 0.45; document.body.classList.add('fighting');
@@ -39,11 +41,11 @@ export function makeDuel(G) {
     // a practice rival brings a weapon when the player does
     A0.foe.equip(foe.purse && foe.weapon || (armed ? any(WEAPONS.slice(1)).id : 'fists'), { quiet: true }); if (A0.foe.chain) A0.foe.chain.root.position.set(0, 0, 0); fight.hero.tool = A0.tool; fight.rival.tool = foe.weapon ? TOOLS.find(t => t.id === foe.tool) || null : armed ? any([null, TOOLS[0], TOOLS[1]]) : null; A0.refresh();
     const near = Math.round(G.training.might() * 300) - 8 + Math.floor(Math.random() * 20);      // a practice rival is about as strong as the player
-    grown = []; const skill = foe.level ? 1 + Math.floor((FORMS[foe.level - 1].rank - 1) / 7) : G.skills.average;      // a practice rival is as practised as the player
+    wreck.set(foe.look || 'canyon'); grown = []; const skill = foe.level ? 1 + Math.floor((FORMS[foe.level - 1].rank - 1) / 7) : G.skills.average;      // a practice rival is as practised as the player
     fight.start({ net: foe.net || null, ranks: G.skills.ranks(), rivalRanks: flat(skill), level: G.level, poses: [G.poses.id, foe.net?.pose || foe.pose || G.poses.random()], stats: G.training.stats(), difficulty: foe.difficulty ?? G.difficulty, rivalLevel: foe.level || Math.min(300, Math.max(1, near)) }); A0.arms.tricks.ready(); A0.foe.tricks.ready(); line.set(0, 0, 1); camAt.set(-1.6, 1.9, -6.5); look.set(0, 1, 0); stage.shadowSize(true);
   };
   const leave = () => {
-    paused = false; if (!on) return; on = false; fight.stop(); for (const a of [A0.arms, A0.foe]) a.tricks.act = null; drop(); hero.aura.dim = 1; document.body.classList.remove('fighting', 'hurt', 'won'); $('grow').classList.remove('on'); $('banner').firstElementChild.classList.remove('on'); $('combo').classList.remove('on'); stage.shadowSize(false); foe.onLeave?.();
+    paused = false; if (!on) return; on = false; fight.stop(); wreck.clear(); for (const a of [A0.arms, A0.foe]) a.tricks.act = null; drop(); hero.aura.dim = 1; document.body.classList.remove('fighting', 'hurt', 'won'); $('grow').classList.remove('on'); $('banner').firstElementChild.classList.remove('on'); $('combo').classList.remove('on'); stage.shadowSize(false); foe.onLeave?.();
   };
   $('diff').onclick = e => { if (e.target.dataset.d) { G.difficulty = +e.target.dataset.d; G.save(); $('diff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === G.difficulty)); } };
   $('begin').onclick = () => { if (foe.net && !paused) { $('begin').disabled = true; $('mp').hidden = false; $('mp').textContent = `Waiting for ${foe.name}`; return foe.onAgain(); } shut($('menu')); G.fullscreen(); if (paused) paused = false; else enter(); };
@@ -58,7 +60,7 @@ export function makeDuel(G) {
   const KEY = { KeyJ: 'attack', KeyK: 'heavy', KeyL: 'shot', KeyU: 'special', KeyI: 'vanish', KeyP: 'power', Space: 'dodge' };
   addEventListener('keydown', e => { if (!on || $('menu').open || e.metaKey || e.ctrlKey) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); keys.add(e.code); if (!e.repeat && e.code === 'KeyQ') swap(); if (!e.repeat && e.code === 'KeyE') swapTool(); if (KEY[e.code] && !e.repeat) fight.press(KEY[e.code]); }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', drop);
   return {
-    fight, input, held, stick, pad, drop, leave, swap, swapTool,
+    fight, wreck, input, held, stick, pad, drop, leave, swap, swapTool,
     pause() { if (!on || $('menu').open) return; paused = true; drop(); sound.charge(false); menu(foe.net ? 'Leave the duel?' : 'Paused', ''); }, back() { $(paused ? 'begin' : 'leave').click(); }, get on() { return on; }, get foe() { return foe; },
     offer(o) { foe = o; again = paused = alone = false; word = ''; menu(o.title, o.text); },
     versus(o) { if ($('menu').open) shut($('menu')); foe = o; again = paused = alone = false; word = ''; enter(); },
@@ -68,7 +70,7 @@ export function makeDuel(G) {
       if (paused && !foe.net) return;
       clock += dt; const K = (...c) => c.some(k => keys.has(k)) ? 1 : 0; let x = stick.x + pad.x + K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft'), y = stick.y + pad.y + K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown'); const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; }
       f1.copy(look).sub(camAt).setY(0).normalize(); f2.set(-f1.z, 0, f1.x); input.move.copy(f1).multiplyScalar(y).addScaledVector(f2, x); input.guard = held.has('guard') || pad.guard || !!K('ShiftLeft', 'ShiftRight'); input.charge = held.has('charge') || pad.charge || !!K('KeyC');
-      fight.update(dt, input);
+      fight.update(dt, input); wreck.step(dt, camAt, hero.object.position);
       const T1 = A0.arms.tricks, T2 = A0.foe.tricks, A = f4.copy(T1.busy ? T1.anchor : hero.object.position), B = f5.copy(T2.busy ? T2.anchor : rival.object.position), tall = view.w < view.h; f3.copy(B).sub(A).setY(0); const gap = f3.length(); if (gap > 0.6 && !fight.hero.away && !fight.rival.away) { const now = Math.atan2(line.x, line.z); let turn = Math.atan2(f3.x, f3.z) - now; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); const w = now + turn * (1 - Math.exp(-dt * (Math.abs(turn) > 1 ? 7 : 3.6))); line.set(Math.sin(w), 0, Math.cos(w)); } f2.set(-line.z, 0, line.x);
       // behind the hero and off to one side, pulling back as the fighters separate
       wide += ((T1.busy || T2.busy ? 1 : 0) - wide) * (1 - Math.exp(-dt * 6));

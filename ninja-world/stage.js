@@ -51,7 +51,7 @@ export function makeStage() {
     },
     // light for the open world, matched to the region
     outdoors(world, at, duel) {
-      canyon.visible = false; catcher.visible = duel; scene.fog.near = 1e6; scene.fog.far = 2e6; hemi.color.copy(world.hemi.color); hemi.groundColor.copy(world.hemi.groundColor); hemi.intensity = 1.7; sun.color.copy(world.sun.color); sun.intensity = 2.6;
+      canyon.visible = false; catcher.visible = duel; scene.fog.near = 1e6; scene.fog.far = 2e6; hemi.color.copy(world.hemi.color); hemi.groundColor.copy(world.hemi.groundColor); hemi.intensity = Math.max(0.85, world.hemi.intensity); sun.color.copy(world.sun.color); sun.intensity = Math.max(0.55, world.sun.intensity);
       sun.position.copy(at).addScaledVector(world.sunDir, 7); sun.target.position.copy(at);
     },
   };

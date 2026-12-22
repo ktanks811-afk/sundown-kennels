@@ -89,7 +89,7 @@ class Fighter {
     if (n.moves[move].special || move === 'Blast') return this.release();
     let S = move === 'Uppercut' && this.launcher ? STRIKES.Launcher : STRIKES[move]; if (!S) return; this.struck = true; const skill = S === STRIKES.Launcher || move === 'Kick' ? 'heavy' : 'attack', r = this.rank(skill), blast = skill === 'attack' && r >= 5 && (this.combo + 1) % 5 === 0; S = { ...S, skill }; if (skill === 'heavy' && r >= 3) S.reach *= 1.25; if (move === 'Kick' && r >= 5) S.react = 'KnockDown'; if (blast) S.dmg *= 1.6;
     const W = this.armed ? this.weapon : null, reach = W ? W.reach * (this.rank('weapon') >= 3 ? 1.12 : 1) * (/^c$/.test(n.moves[move].edge?.[0]?.[2]) ? 2.4 : 1) : 0; a.copy(foe.pos).sub(this.pos); a.y = 0; const d = a.length(); a.normalize(); b.set(0, 0, 1).applyQuaternion(n.object.quaternion);
-    if (d > (S.reach + reach) * 1.06 || a.dot(b) < 0.35 || foe.away || (foe.down && !(foe.n.current === 'Launch' && foe.n.time < 0.7))) return;
+    if (d > (S.reach + reach) * 1.06 || a.dot(b) < 0.35 || foe.away || (foe.down && !(foe.n.current === 'Launch' && foe.n.time < 0.7))) { a.copy(this.pos).addScaledVector(b, 1.0 + reach * 0.6); g.wreck?.swipe(a, b.clone()); return; }
     if (foe.safe > 0) { g.emit('dodged', foe); return; }
     if (W && !g.net && foe.armed && foe.attacking && foe.n.time > foe.n.moves[foe.n.current].hit - 0.13 && !(W.heavy && !foe.weapon.heavy)) return clash(this, foe, g);      // both blades meet
     if (W) { b.copy(position); position = foe.chest(V()).lerp(b.clone().setY(THREE.MathUtils.clamp(b.y, 0.6, 1.7)), 0.25); }
@@ -98,9 +98,11 @@ class Fighter {
   release() {
     const g = this.game, foe = this.foe, n = this.n, el = this.casting || 'None', from = V(); n.bone('LeftFingers1', a); n.bone('RightFingers1', b); from.copy(a).add(b).multiplyScalar(0.5); const to = foe.chest(V()), floor = foe.pos.clone().setY(0), total = 200; if (foe.down) to.y = Math.max(to.y, 0.4);
     g.sound?.special(el, 'cast'); g.shake(0.5); let caught = null;                 // a clean dodge or teleport at the start escapes the whole attack
-    const hit = (k, last) => { if (g.state !== 'fight' && g.state !== 'over') return; if (caught === null) caught = !foe.away && !(foe.safe > 0) && foe.pos.distanceTo(floor) < 1.5; if (last || k > 0.35) { g.sound?.special(el, 'land'); g.shake(last ? 1.2 : 0.6); } if (!caught) { if (last) g.emit('dodged', foe); return; } if (foe.dead) return; this.combo++; this.comboT = 1.6; foe.take(this, { dmg: total * k, react: last ? 'KnockDown' : 'HurtLow', freeze: last ? 0.12 : 0.02, heavy: last, special: true, skill: 'special' }); if (last && this.rank('special') >= 5) g.fx.later(0.45, () => { if (g.state !== 'fight' || foe.dead || foe.away) return; g.fx.boom(foe.chest(V()), this.colors, 1.7); g.sound?.play('burst', { level: 60 }); g.shake(1); foe.take(this, { dmg: 40, react: 'KnockDown', freeze: 0.06, heavy: true, special: true, skill: 'special' }); }); };
+    const hit = (k, last) => { if (g.state !== 'fight' && g.state !== 'over') return; if (caught === null) caught = !foe.away && !(foe.safe > 0) && foe.pos.distanceTo(floor) < 1.5; if (last || k > 0.35) { g.sound?.special(el, 'land'); g.shake(last ? 1.2 : 0.6); } if (!caught) { if (last) g.emit('dodged', foe); return; } if (foe.dead) return; this.combo++; this.comboT = 1.6; foe.take(this, { dmg: total * k, react: last ? 'KnockDown' : 'HurtLow', freeze: last ? 0.12 : 0.02, heavy: last, special: true, skill: 'special' }); if (last) g.wreck?.blast(foe.pos, 1.6); if (last && this.rank('special') >= 5) g.fx.later(0.45, () => { if (g.state !== 'fight' || foe.dead || foe.away) return; g.fx.boom(foe.chest(V()), this.colors, 1.7); g.sound?.play('burst', { level: 60 }); g.shake(1); foe.take(this, { dmg: 40, react: 'KnockDown', freeze: 0.06, heavy: true, special: true, skill: 'special' }); }); };
     if (el === 'None') { n.reach = (Math.max(1, from.distanceTo(to) - 0.2)) / n.object.scale.z; [0.1, 0.24, 0.38, 0.55].forEach((t, i) => g.fx.later(t, () => { hit(i === 3 ? 0.4 : 0.2, i === 3); g.fx.spray(foe.chest(V()), this.colors, { n: 10, speed: 5 }); })); } else g.fx.special(el, { from, to, floor, colors: this.colors, hit });
   }
+  // thrown through something: it hurts a little more
+  crash(p) { const g = this.game; this.dirt = Math.min(1, this.dirt + 0.25); g.shake(1.1); g.slowmo(0.12); g.emit('crash', this, p); if (this.puppet || this.dead) return; const dmg = Math.min(this.hp - 1, 35); if (dmg > 0 && !(g.practice && this.side)) { this.hp -= dmg; this.chip = 0.5; g.emit('damage', this, dmg); } }
   guarding(from) { if (!(this.n.current === 'Guard' || this.n.current === 'GuardHit')) return false; a.copy(from.pos).sub(this.pos).setY(0).normalize(); b.set(0, 0, 1).applyQuaternion(this.n.object.quaternion); return a.dot(b) > 0.1; }
   take(from, S, at = null) {
     const g = this.game, n = this.n; if (this.dead) return; at ||= this.chest(V()); const skill = S.skill || (S.special && S.metal ? 'weapon' : 'shot'), art = skill === 'weapon', cut = art || S.metal && /attack|heavy/.test(skill); if (skill !== 'power' && (skill !== 'special' || S.heavy)) from.practise(skill, { heavy: 2, shot: 2, special: 5, vanish: 1 }[skill] || 1); if (cut && !art) from.practise('weapon');
@@ -119,7 +121,7 @@ class Fighter {
       return;
     }
     if (this.down) { if (S.special && S.heavy) this.safe = 0.1; if (n.current !== 'Launch') return; }
-    turnTo(n.object, this.yawTo(from), 1); n.play(S.react); if (DOWNED.has(S.react)) n.rest = 'GetUp';
+    turnTo(n.object, this.yawTo(from), 1); n.play(S.react); if (DOWNED.has(S.react)) { n.rest = 'GetUp'; this.wasDown = false; this.slam = S.special ? 1.25 : S.react === 'Launch' ? 1 : 0.7; }
   }
 
   // ---------- another player's ninja: shows what their phone says, and its strikes are played out here against this player
@@ -148,7 +150,7 @@ class Fighter {
   tatter() { const lost = 1 - this.shown / (this.full || HP); this.n.batter(Math.min(1, Math.max(0, lost * 1.15 - 0.08)), Math.min(1, lost * 0.45 + this.dirt)); }
   follow(dt) {
     this.tatter();    const n = this.n, g = this.game, foe = this.foe; for (const k of ['freeze', 'safe', 'cool', 'rest', 'dazed', 'hold']) this[k] = Math.max(0, this[k] - dt); if ((this.comboT -= dt) <= 0) this.combo = 0; if ((this.chip -= dt) <= 0) this.shown += (this.hp - this.shown) * (1 - Math.exp(-dt * 6));
-    if (n.current === 'GetUp') n.rest = 'Idle'; if (this.down && !this.wasDown) this.landing = n.current === 'Launch' ? 0.98 : n.current === 'KnockOut' ? 0.74 : 0.57; if (this.down && this.landing && n.time >= this.landing) { this.landing = 0; this.dirt = Math.min(1, this.dirt + 0.3); g.sound?.play('thud'); g.fx.dust(this.pos.clone().setY(0.05), 1.1); } this.wasDown = this.down;
+    if (n.current === 'GetUp') n.rest = 'Idle'; if (this.down && !this.wasDown) this.landing = n.current === 'Launch' ? 0.98 : n.current === 'KnockOut' ? 0.74 : 0.57; if (this.down && this.landing && n.time >= this.landing) { this.landing = 0; this.dirt = Math.min(1, this.dirt + 0.3); g.wreck?.crater(this.pos, n.current === 'KnockOut' ? 1.1 : this.slam || 0.7); this.slam = 0; g.sound?.play('thud'); g.fx.dust(this.pos.clone().setY(0.05), 1.1); } this.wasDown = this.down;
     if (this.away) { this.away += dt; return void n.update(0); }
     if (this.reel > 0) { this.reel -= dt; b.copy(this.pos).sub(foe.pos).setY(0); if (b.length() > 1.2) foe.pos.addScaledVector(b.normalize(), dt * 9); }
     if (this.charging && (this.spark -= dt) < 0) { this.spark = 0.09; g.fx.charge(this.pos.clone(), this.colors[0]); }
@@ -160,7 +162,7 @@ class Fighter {
     this.tatter();    const n = this.n, g = this.game, foe = this.foe, cur = n.current, st = this.stats; this.move = move; if (g.net && this.dazed > 0) guard = charge = false;
     this.freeze = Math.max(0, this.freeze - dt); this.safe = Math.max(0, this.safe - dt); this.cool = Math.max(0, this.cool - dt); this.rest = Math.max(0, this.rest - dt); if (cur !== 'Guard' && cur !== 'GuardHit') this.blocks = 0; if ((this.comboT -= dt) <= 0) this.combo = 0; if ((this.chip -= dt) <= 0) this.shown += (this.hp - this.shown) * (1 - Math.exp(-dt * 6));
     if (cur === 'GetUp') { n.rest = 'Idle'; this.safe = Math.max(this.safe, 0.05); } else if (!this.down && n.rest === 'GetUp') n.rest = 'Idle';
-    if (this.down && !this.wasDown) this.landing = cur === 'Launch' ? 0.98 : cur === 'KnockOut' ? 0.74 : 0.57; if (this.down && this.landing && n.time >= this.landing) { this.landing = 0; this.dirt = Math.min(1, this.dirt + 0.3); g.sound?.play('thud'); g.fx.dust(this.pos.clone().setY(0.05), 1.1); } this.wasDown = this.down;
+    if (this.down && !this.wasDown) this.landing = cur === 'Launch' ? 0.98 : cur === 'KnockOut' ? 0.74 : 0.57; if (this.down && this.landing && n.time >= this.landing) { this.landing = 0; this.dirt = Math.min(1, this.dirt + 0.3); g.wreck?.crater(this.pos, n.current === 'KnockOut' ? 1.1 : this.slam || 0.7); this.slam = 0; g.sound?.play('thud'); g.fx.dust(this.pos.clone().setY(0.05), 1.1); } this.wasDown = this.down;
     if (this.away) {                                                                   // out of sight: reappear behind the other fighter
       if ((this.away += dt) > 0.24) { this.away = 0; a.set(0, 0, 1).applyQuaternion(foe.n.object.quaternion); if (this.pos.distanceTo(foe.pos) < 7) this.pos.copy(foe.pos).addScaledVector(a, -1.15); else this.pos.addScaledVector(b.copy(foe.pos).sub(this.pos).normalize(), 4); this.pos.y = 0; g.bound(this); this.face(1); n.show(true); n.play('Appear'); this.safe = 0.18; this.arrive(); } return void n.update(0); }
     if (this.want && (this.want.t -= dt) <= 0) this.want = null; if (this.want && this.free && !(this.rest > 0 && /attack|heavy/.test(this.want.k))) { const k = this.want.k; this.want = null; this.press(k); }
@@ -189,7 +191,7 @@ class Fighter {
 }
 
 export class Fight {
-  constructor({ hero, rival, fx, sound = null, onEvent = null, onShake = null }) { this.fx = fx; this.sound = sound; this.onEvent = onEvent; this.onShake = onShake; this.hero = new Fighter(this, hero, 0); this.rival = new Fighter(this, rival, 1); this.hero.foe = this.rival; this.rival.foe = this.hero; this.state = 'idle'; this.time = 0; }
+  constructor({ hero, rival, fx, sound = null, wreck = null, onEvent = null, onShake = null }) { this.wreck = wreck; this.fx = fx; this.sound = sound; this.onEvent = onEvent; this.onShake = onShake; this.hero = new Fighter(this, hero, 0); this.rival = new Fighter(this, rival, 1); this.hero.foe = this.rival; this.rival.foe = this.hero; this.state = 'idle'; this.time = 0; }
   emit(type, who, data) { if (type === 'dodged' && this.state === 'fight') { who.practise('dodge', 3); const r = who.rank('dodge'); if (r >= 3 && !who.puppet) { who.gain(r >= 5 ? 0.16 : 0.08); this.fx.ring(who.pos.clone().setY(0.05), who.colors[0], { size: 1.5, life: 0.35 }); } } this.onEvent?.(type, who, data); }
   shake(k) { this.onShake?.(k); }
   slowmo(t) { if (!this.net) this.bullet = Math.max(this.bullet || 0, t); }                       // a moment of slow motion, in real seconds
@@ -218,7 +220,7 @@ export class Fight {
     this.sound?.charge(this.state === 'fight' && (hero.charging || rival.charging));
     // bodies never overlap
     if (!hero.away && !rival.away && !hero.down && !rival.down) { a.copy(rival.pos).sub(hero.pos).setY(0); const d = a.length(); if (d < 0.82) { if (d < 1e-3) a.set(0, 0, 1); else a.divideScalar(d); const push = (0.82 - d) / 2; hero.pos.addScaledVector(a, -push); if (!this.net) rival.pos.addScaledVector(a, push); } }
-    this.bound(hero); this.bound(rival); this.fx.update(t);
+    for (const f of [hero, rival]) { const p = !f.away && this.wreck?.mind(f); if (p) f.crash(p); } this.bound(hero); this.bound(rival); this.fx.update(t);
   }
   // ---------- the computer opponent: every fraction of a second it looks at the situation and picks a plan
   think(dt) {
