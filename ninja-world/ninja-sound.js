@@ -2,7 +2,7 @@
 //   const sound = new Sound();  sound.unlock();            // call unlock() from a tap or key press; browsers require it
 //   sound.play('hit');  sound.special('Frost', 'cast');  sound.special('Frost', 'land');
 //   sound.charge(true); sound.charge(false);  sound.muted = true;
-const LOUD = { swing: 5, bigswing: 4, hit: 2.8, heavy: 1.6, guard: 3.2, dodge: 4, dash: 2.6, vanish: 3.4, appear: 3.6, shot: 2.6, thud: 1.8, down: 2, empty: 3, slash: 4, cut: 2.6, clang: 2.2, kiswing: 3, chain: 3, throw: 4, eat: 3, draw: 2.6, read: 3, catch: 2.4, shatter: 1.8, bell: 2.4 };
+const LOUD = { swing: 5, bigswing: 4, hit: 2.8, heavy: 1.6, guard: 3.2, dodge: 4, dash: 2.6, vanish: 3.4, appear: 3.6, shot: 2.6, thud: 1.8, down: 2, empty: 3, slash: 4, cut: 2.6, clang: 2.2, kiswing: 3, chain: 3, throw: 4, eat: 3, draw: 2.6, ready: 2.6, read: 3, catch: 2.4, shatter: 1.8, bell: 2.4 };
 export class Sound {
   constructor(ctx = null) { this.ctx = ctx; this.muted = false; this.last = {}; this.boost = 1; if (ctx) this.build(); }
   unlock() { if (!this.ctx) { const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) return; this.ctx = new C(); this.build(); } if (this.ctx.state !== 'running') this.ctx.resume?.()?.catch?.(() => {}); }
@@ -63,6 +63,7 @@ export class Sound {
       case 'lose': [330, 294, 247, 196].forEach((f, i) => this.tone(t + i * 0.17, 0.6, 0.26, f, f * 0.98, { type: 'triangle', big: true })); break;
       case 'thunder': this.noise(t, 0.05, 0.9 * m, 7000, 2200, { type: 'highpass', big: true }); this.noise(t + 0.02, 1.6 + m, 0.35 + 0.6 * m, 900 + 900 * m, 60, { type: 'lowpass', attack: 0.03 + 0.2 * (1 - m), big: true }); this.noise(t + 0.5, 1.8, 0.3, 260, 50, { type: 'lowpass', attack: 0.3, big: true }); this.tone(t, 0.9, 0.25 + 0.5 * m, 70, 26, { attack: 0.02, big: true }); break;
       case 'crash': this.tone(t, 0.3, 0.7, 120 * r, 38, { big: true }); this.noise(t, 0.35, 0.8, 1500 * r, 220, { q: 0.6, big: true }); for (let i = 0; i < 5; i++) this.noise(t + 0.05 + i * 0.05 * r, 0.06, 0.4, 900 + 500 * i, 400, { q: 1.4 }); break;
+      case 'ready': this.tone(t, 0.16, 0.22, 1320, 1330, { type: 'triangle' }); this.tone(t + 0.06, 0.34, 0.24, 1980, 1990, { type: 'triangle', big: true }); break;
       case 'freeze': this.tone(t, 1.2, 0.5, 1400, 46, { type: 'triangle', attack: 0.004, big: true }); this.noise(t, 0.9, 0.4, 5200, 120, { q: 2, big: true }); for (let i = 0; i < 6; i++) this.tone(t + 0.25 + i * (0.12 + i * 0.03), 0.05, 0.22, i % 2 ? 1500 : 2100, 1400, { type: 'square' }); break;
       case 'timebreak': this.tone(t, 0.9, 1.0, 120, 28, { big: true }); this.noise(t, 0.35, 0.9, 7600, 1400, { q: 0.6, big: true }); for (let i = 0; i < 12; i++) this.tone(t + 0.02 + i * 0.035 * r, 0.25, 0.12 * m + 0.05, 2400 + Math.random() * 3600, 2000 + Math.random() * 2600, { type: 'triangle', big: true }); break;
       case 'curse': for (const [f, v] of [[55, 0.6], [58.5, 0.5], [82, 0.3], [117, 0.18]]) this.tone(t, 1.6, v, f, f * 0.8, { type: 'sawtooth', attack: 0.05, wobble: 5, rate: 9, big: true }); this.noise(t, 1.2, 0.4, 300, 2400, { q: 1.4, attack: 0.5, big: true }); break;

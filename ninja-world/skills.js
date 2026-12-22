@@ -5,6 +5,7 @@
 import { WEAPONS } from './ninja-weapons.js';
 import { TECHS, IDS, SLOTS } from './techs.js';
 import { open, shut } from './duel.js';
+import { trickOf } from './form-tricks.js';
 const $ = id => document.getElementById(id), LAST = 5, STEP = [1, 2, 3.5, 6];
 // need: points from rank 1 to 2; the later ranks cost more by STEP
 export const SKILLS = {
@@ -33,7 +34,7 @@ export function makeSkills(G, kept) {
   const slots = id => el('div', { id: 'slots' }, ...Array.from({ length: SLOTS }, (_, i) => { const on = G.techs.list[i], b = el('button', { className: 'skill' }, ...(on ? [face(`t:${on}`)] : [])); b.setAttribute('aria-label', `Button ${i + 1}${on ? `, ${TECHS[on].name}` : ''}`); b.setAttribute('aria-pressed', on === id); b.onclick = () => { if (!G.techs.equip(id, i)) return; sound.play('appear'); paint(); motion.pop($('slots').children[i]); }; return b; }));
   const detail = () => {
     const D = $('skillinfo'), box = (...k) => D.replaceChildren(...k); if (picked === 'form') {
-      const L = G.training.forms(), n = G.training.level, f = L[n - 1], next = L[n]; box(el('h2', { textContent: `${G.power} ${n}` }), pips(n, 20), el('b', { textContent: f?.name || '' }), ...(next ? [el('p', { className: 'next', textContent: `Level ${n + 1}: ${next.name}` })] : [])); const b = el('button', { id: 'skforms', textContent: 'Forms' }); b.onclick = () => { shut($('skills')); G.pickForm(G.formPicked); }; D.append(b); return; }
+      const L = G.training.forms(), n = G.training.level, f = L[n - 1], next = L[n]; box(el('h2', { textContent: `${G.training.element} ${n}` }), pips(n, 20), el('b', { textContent: f?.name || '' }), ...(f ? [el('p', { className: 'got' }, trickOf(f).name), el('p', { className: 'got' }, trickOf(f).twist.text)] : []), ...(next ? [el('p', { className: 'next' }, `Level ${n + 1}: ${trickOf(next).twist.text}`)] : [])); const b = el('button', { id: 'skforms', textContent: 'Forms' }); b.onclick = () => { shut($('skills')); G.pickForm(G.formPicked); }; D.append(b); return; }
     const tech = picked.startsWith('t:') ? picked.slice(2) : '', shut_ = tech && !G.techs.open(tech);
     const i = infoOf(picked), { rank, part } = at(picked), bar = el('i', { className: 'fill' }, el('u')); bar.firstChild.style.width = `${part * 100}%`;
     box(el('h2', { textContent: `${i.name} ${rank}` }), bar, el('b', { textContent: shut_ && tech !== 'fuse' ? `Level ${G.techs.at(tech)}` : rank > 1 ? i.now(rank) : '' }), ...(tech && !shut_ ? [slots(tech)] : []), ...[3, 5].map(r => el('p', { className: rank >= r ? 'got' : 'next' }, el('em', { textContent: r }), i[r])));

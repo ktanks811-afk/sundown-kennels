@@ -10,18 +10,21 @@ export const cost = n => 80 + 40 * (n - 1);
 export const WORTH = { hit: 1, heavy: 2, special: 8, practice: [120, 200, 320], rival: [300, 500, 800] };
 
 export function makeTraining(G) {
-  const base = () => FORMS.findIndex(f => f.element === G.power), split = () => { let n = 1, left = G.xp; while (n < TOP && left >= cost(n)) left -= cost(n++); return { n, left, need: n < TOP ? cost(n) : 0 }; };
+  // the element in use: the ninja's own, or one won from a rival
+  const start = el => FORMS.findIndex(f => f.element === el), owns = el => !!G.power && (el === G.power || (G.fusion?.has(el) ?? G.beaten.has(start(el) / TOP))), inUse = () => { const el = FORMS[G.level - 1]?.element; return owns(el) ? el : G.power; }, base = () => start(inUse());
+  const split = () => { let n = 1, left = G.xp; while (n < TOP && left >= cost(n)) left -= cost(n++); return { n, left, need: n < TOP ? cost(n) : 0 }; };
   const api = {
     get level() { return split().n; },
-    // the closest form the player may use: their own element, and nothing above their level
-    allow: n => G.power ? Math.min(base() + api.level, Math.max(base() + 1, n)) : 1,
+    owns, get element() { return inUse(); },
+    // the closest form the player may use: an element they have, and nothing above their level
+    allow: n => { if (!G.power) return 1; const el = FORMS[Math.min(300, Math.max(1, Math.round(n) || 1)) - 1].element, b = start(owns(el) ? el : inUse()); return Math.min(b + api.level, Math.max(b + 1, n)); },
     forms: () => G.power ? FORMS.slice(base(), base() + TOP) : [],
     // A level counts the same for every element, with a small edge for the rarer ones. Without this, level 1 Dragon would beat level 20 Ember.
-    might: (rank = FORMS[G.level - 1].rank, element = G.power) => 0.9 * (rank - 1) / (TOP - 1) + [0, 0.03, 0.07, 0.1][Math.max(0, ODDS.findIndex(o => o.elements.includes(element)))],
-    stats: () => statsFor(G.power || 'Ember', api.might()),
+    might: (rank = FORMS[G.level - 1].rank, element = inUse()) => 0.9 * (rank - 1) / (TOP - 1) + [0, 0.03, 0.07, 0.1][Math.max(0, ODDS.findIndex(o => o.elements.includes(element)))],
+    stats: () => statsFor(inUse() || 'Ember', api.might()),
     add(points) { const was = api.level; G.xp += Math.round(points); const now = api.level; if (now > was) G.level = base() + now; G.save(); api.paint(); return now > was ? now : 0; },
     // every training bar on the page shows the same thing
-    paint() { const { n, left, need } = split(); document.querySelectorAll('.train').forEach(e => { e.hidden = !G.power; e.firstElementChild.textContent = G.power ? `${G.power} level ${n}` : ''; e.querySelector('u').style.width = `${need ? left / need * 100 : 100}%`; }); },
+    paint() { const { n, left, need } = split(); document.querySelectorAll('.train').forEach(e => { e.hidden = !G.power; e.firstElementChild.textContent = G.power ? `${inUse()} level ${n}` : ''; e.querySelector('u').style.width = `${need ? left / need * 100 : 100}%`; }); },
   };
   return api;
 }
