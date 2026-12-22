@@ -19,10 +19,10 @@ export function makeForms(G, choose) {
   };
   const draw = () => {
     const f = look(at), i = ELS.indexOf(f.element); $('alltitle').textContent = `${f.element} forms`;
-    $('elements').replaceChildren(...ELS.map((e, j) => { const own = T.owns(e), g = FORMS[j * 20 + 9], b = el('button', { textContent: e }); b.style.background = own ? paint(g, 100) : ''; b.style.setProperty('--el', g.glow[0]); b.classList.toggle('locked', !own); b.setAttribute('aria-pressed', j === i); b.setAttribute('aria-label', own ? e : `${e}, locked`); b.onclick = () => { at = j * 20 + f.rank; sound.play('dodge'); draw(); motion.slam($('forminfo').firstChild); }; return b; }));
+    $('kinds').replaceChildren(...ELS.map((e, j) => { const own = T.owns(e), g = FORMS[j * 20 + 9], b = el('button', { textContent: e }); b.style.background = own ? paint(g, 100) : ''; b.style.setProperty('--el', g.glow[0]); b.classList.toggle('locked', !own); b.setAttribute('aria-pressed', j === i); b.setAttribute('aria-label', own ? e : `${e}, locked`); b.onclick = () => { at = j * 20 + f.rank; sound.play('dodge'); draw(); motion.slam($('forminfo').firstChild); }; return b; }));
     $('list').replaceChildren(...FORMS.slice(i * 20, i * 20 + 20).map(g => { const b = el('button', { textContent: g.rank }), can = openTo(g); b.classList.toggle('locked', !can); b.setAttribute('aria-label', `Level ${g.rank}, ${g.name}${can ? '' : ', locked'}`); b.setAttribute('aria-current', g.level === at); b.style.background = paint(g); b.onclick = () => { at = g.level; sound.play('dodge'); for (const o of $('list').children) o.setAttribute('aria-current', o === b); detail(); motion.slam($('forminfo').firstChild); }; return b; }));
     detail();
   };
-  G.pickForm = (then = null, n = G.level) => { cb = then; at = n; T.paint(); if (!$('all').open) open($('all')); draw(); const E = $('elements'), b = E.querySelector('[aria-pressed=true]'); E.scrollTop = b.offsetTop - E.clientHeight / 2; };
+  G.pickForm = (then = null, n = G.level) => { cb = then; at = n; T.paint(); if (!$('all').open) open($('all')); draw(); const E = $('kinds'), b = E.querySelector('[aria-pressed=true]'); E.scrollTop = b.offsetTop - E.clientHeight / 2; };
   $('close').onclick = () => shut($('all'));
 }

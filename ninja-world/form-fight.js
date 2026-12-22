@@ -84,7 +84,7 @@ export function note(f, what, n = 1) {
 const open = (f, foe) => !foe.away && !foe.dead && !foe.gone && !(foe.safe > 0), flat = (p, q) => Math.hypot(p.x - q.x, p.z - q.z), ahead = f => V(0, 0, 1).applyQuaternion(f.n.object.quaternion).setY(0).normalize();
 export function trickPress(f, key) {
   const c = f.cue, n = f.n, el = elOf(f); if (!c || c.k !== key || c.el !== el || f.freeze > 0.3 || f.down || f.away || n.transforming || !n.moves[`K_${el}`] || /^(Sig|Blast|Art|K_|T_)/.test(n.current) && !n.free) return false;
-  if (el !== 'Blossom' && (/^(Hurt|Stagger)/.test(n.current) || n.current === 'GuardHit' && !/Tide|Stone/.test(el)) && !n.free || f.game.lock) return false; const again = f.crowned; f.cue = null; f.want = null; f.trickCool = REST_TIME[el] || 3; f.crowned = !again && rankOf(f) === 17 ? 1 : 0; f.launcher = false;
+  if (el !== 'Blossom' && (/^(Hurt|Stagger)/.test(n.current) || n.current === 'GuardHit' && !/Tide|Stone/.test(el)) && !n.free || /^T_/.test(n.current) && !n.free || f.game.lock || f.frozen > 0 || f.bound > 0) return false; const again = f.crowned; f.cue = null; f.want = null; f.trickCool = REST_TIME[el] || 3; f.crowned = !again && rankOf(f) === 17 ? 1 : 0; f.launcher = false;
   f.heat = f.chill = f.stored = 0; f.freeze = 0; f.face(1); n.rest = 'Idle'; n.play(`K_${el}`); trickStart(f); f.game.emit('trick', f, el); return true;
 }
 // what is seen from the first moment of the move, on both phones

@@ -3,6 +3,7 @@
 //   G.skills.ranks()             what the fight reads: { attack: 2, ..., 'w:katana': 3 }. Online the list goes to the other phone (pack, unpack)
 // What a rank does in a fight is in ninja-fight.js, next to the thing it changes; the words for it are here. Saved in ninja-game-v1 as skills.
 import { WEAPONS } from './ninja-weapons.js';
+import { TECHS, IDS, SLOTS } from './techs.js';
 import { open, shut } from './duel.js';
 import { trickOf } from './form-tricks.js';
 const $ = id => document.getElementById(id), LAST = 5, STEP = [1, 2, 3.5, 6];
@@ -19,7 +20,7 @@ export const SKILLS = {
   vanish: { name: 'Vanish', need: 16, now: r => `Costs ${14 - (r - 1)} energy`, 3: 'You arrive with a blast', 5: 'The blast staggers them', icon: 'M12 2a5 5 0 0 1 3 9l5 3-4 0 2 4-4-2v6l-3-4-4 4 1-6-5 1 4-4-3-3 4 0a5 5 0 0 1 4-8Z' },
 };
 const WEAPON = { need: 40, now: r => `${4 * (r - 1)}% more damage`, 3: 'Longer reach', 5: 'Its special hits 25% harder' };
-export const KEYS = [...Object.keys(SKILLS), ...WEAPONS.map(w => `w:${w.id}`)], infoOf = k => SKILLS[k] || { ...WEAPON, name: WEAPONS.find(w => w.id === k.slice(2)).name };
+export const KEYS = [...Object.keys(SKILLS), ...WEAPONS.map(w => `w:${w.id}`), ...Object.keys(TECHS).map(id => `t:${id}`)], infoOf = k => SKILLS[k] || (k.startsWith('t:') ? TECHS[k.slice(2)] : null) || { ...WEAPON, name: WEAPONS.find(w => w.id === k.slice(2)).name };
 const split = (k, points) => { const { need } = infoOf(k); let rank = 1, left = points; while (rank < LAST && left >= need * STEP[rank - 1]) left -= need * STEP[rank++ - 1]; return { rank, part: rank < LAST ? left / (need * STEP[rank - 1]) : 1 }; };
 export const pack = ranks => KEYS.map(k => ranks[k] || 1), unpack = list => Object.fromEntries(KEYS.map((k, i) => [k, Math.min(LAST, Math.max(1, Math.round(+list?.[i]) || 1))])), flat = rank => Object.fromEntries(KEYS.map(k => [k, Math.min(LAST, Math.max(1, Math.round(rank)))]));
 
@@ -27,16 +28,20 @@ export function makeSkills(G, kept) {
   const have = {}, { sound, motion } = G; let picked = 'attack', live = null, dirty = 0;
   const take = s => { for (const k of KEYS) { const v = +s?.[k]; if (Number.isFinite(v) && v > 0) have[k] = Math.max(have[k] || 0, v); } live = null; }; take(kept);
   const at = k => split(k, have[k] || 0), el = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids); return e; }, pips = (n, of = LAST) => el('span', { className: 'pips' }, ...Array.from({ length: of }, (_, i) => el('i', { className: i < n ? 'on' : '' })));
-  const shown = () => ['form', ...Object.keys(SKILLS), ...G.armory.weapons.filter(w => w.id !== 'fists').map(w => `w:${w.id}`)];
-  const face = k => { if (k.startsWith('w:')) { const c = el('canvas', { width: 148, height: 156 }); G.armory.paint(c, k.slice(2)); return c; } const s = el('span', { className: 'glyph' }); if (k === 'form') { s.classList.add('level'); s.textContent = G.training.level; const f = G.training.forms()[G.training.level - 1]; if (f) s.style.background = `linear-gradient(135deg,${f.hair[0]},${f.glow[0]} 60%,${f.glow[1]})`; return s; } s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${SKILLS[k].icon}"/></svg>`; return s; };
+  const shown = () => ['form', ...Object.keys(SKILLS), ...IDS.map(id => `t:${id}`), ...G.armory.weapons.filter(w => w.id !== 'fists').map(w => `w:${w.id}`)];
+  const face = k => { if (k.startsWith('w:')) { const c = el('canvas', { width: 148, height: 156 }); G.armory.paint(c, k.slice(2)); return c; } const s = el('span', { className: 'glyph' }); if (k === 'form') { s.classList.add('level'); s.textContent = G.training.level; const f = G.training.forms()[G.training.level - 1]; if (f) s.style.background = `linear-gradient(135deg,${f.hair[0]},${f.glow[0]} 60%,${f.glow[1]})`; return s; } s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${infoOf(k).icon}"/></svg>`; return s; };
+  // the three power buttons of a fight: a press puts the chosen power on that one
+  const slots = id => el('div', { id: 'slots' }, ...Array.from({ length: SLOTS }, (_, i) => { const on = G.techs.list[i], b = el('button', { className: 'skill' }, ...(on ? [face(`t:${on}`)] : [])); b.setAttribute('aria-label', `Button ${i + 1}${on ? `, ${TECHS[on].name}` : ''}`); b.setAttribute('aria-pressed', on === id); b.onclick = () => { if (!G.techs.equip(id, i)) return; sound.play('appear'); paint(); motion.pop($('slots').children[i]); }; return b; }));
   const detail = () => {
     const D = $('skillinfo'), box = (...k) => D.replaceChildren(...k); if (picked === 'form') {
       const L = G.training.forms(), n = G.training.level, f = L[n - 1], next = L[n]; box(el('h2', { textContent: `${G.training.element} ${n}` }), pips(n, 20), el('b', { textContent: f?.name || '' }), ...(f ? [el('p', { className: 'got' }, trickOf(f).name), el('p', { className: 'got' }, trickOf(f).twist.text)] : []), ...(next ? [el('p', { className: 'next' }, `Level ${n + 1}: ${trickOf(next).twist.text}`)] : [])); const b = el('button', { id: 'skforms', textContent: 'Forms' }); b.onclick = () => { shut($('skills')); G.pickForm(G.formPicked); }; D.append(b); return; }
+    const tech = picked.startsWith('t:') ? picked.slice(2) : '', shut_ = tech && !G.techs.open(tech);
     const i = infoOf(picked), { rank, part } = at(picked), bar = el('i', { className: 'fill' }, el('u')); bar.firstChild.style.width = `${part * 100}%`;
-    box(el('h2', { textContent: `${i.name} ${rank}` }), bar, el('b', { textContent: rank > 1 ? i.now(rank) : '' }), ...[3, 5].map(r => el('p', { className: rank >= r ? 'got' : 'next' }, el('em', { textContent: r }), i[r])));
+    box(el('h2', { textContent: `${i.name} ${rank}` }), bar, el('b', { textContent: shut_ && tech !== 'fuse' ? `Level ${G.techs.at(tech)}` : rank > 1 ? i.now(rank) : '' }), ...(tech && !shut_ ? [slots(tech)] : []), ...[3, 5].map(r => el('p', { className: rank >= r ? 'got' : 'next' }, el('em', { textContent: r }), i[r])));
+    if (tech === 'fuse' && document.body.classList.contains('dojo')) { const b = el('button', { className: 'go', textContent: 'Fuse powers' }); b.onclick = () => { shut($('skills')); $('hfuse').click(); }; D.append(b); }
   };
   const paint = () => {
-    const now = document.activeElement?.dataset?.skill; $('skillgrid').replaceChildren(...shown().map((k, n) => { const form = k === 'form', { rank, part } = form ? { rank: Math.ceil(G.training.level / 4), part: 0 } : at(k), b = el('button', { className: 'skill' + (rank >= LAST ? ' max' : '') }, face(k), pips(rank)); b.dataset.skill = k; b.setAttribute('aria-label', form ? 'Forms' : `${infoOf(k).name}, rank ${rank}`); b.setAttribute('aria-pressed', k === picked); b.style.setProperty('--part', part); b.style.animationDelay = `${n * 18}ms`; b.onclick = () => { picked = k; sound.play('dodge'); for (const o of $('skillgrid').children) o.setAttribute('aria-pressed', o === b); detail(); motion.slam($('skillinfo').firstChild); }; return b; }));
+    const now = document.activeElement?.dataset?.skill; $('skillgrid').replaceChildren(...shown().map((k, n) => { const form = k === 'form', { rank, part } = form ? { rank: Math.ceil(G.training.level / 4), part: 0 } : at(k), b = el('button', { className: 'skill' + (rank >= LAST ? ' max' : '') + (k.startsWith('t:') && !G.techs.open(k.slice(2)) ? ' locked' : '') }, face(k), pips(rank)); b.dataset.skill = k; b.setAttribute('aria-label', form ? 'Forms' : `${infoOf(k).name}, rank ${rank}`); b.setAttribute('aria-pressed', k === picked); b.style.setProperty('--part', part); b.style.animationDelay = `${n * 18}ms`; b.onclick = () => { picked = k; sound.play('dodge'); for (const o of $('skillgrid').children) o.setAttribute('aria-pressed', o === b); detail(); motion.slam($('skillinfo').firstChild); }; return b; }));
     if (now) $('skillgrid').querySelector(`[data-skill="${now}"]`)?.focus(); detail();
   };
   const show = () => { if (!shown().includes(picked)) picked = 'attack'; paint(); open($('skills')); $('skillgrid').scrollTop = 0; }; $('wskills').onclick = $('hskills').onclick = show; $('skillout').onclick = () => shut($('skills'));

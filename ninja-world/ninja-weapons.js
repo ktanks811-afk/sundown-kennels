@@ -13,7 +13,14 @@ export const WEAPONS = [
   { id: 'sickle', name: 'Chain sickle', power: 1.05, speed: 0.98, reach: 0.4, art: 'Dragon chain', color: '#ff6ed0', edge: true },
   { id: 'chucks', name: 'Nunchaku', power: 0.95, speed: 1.22, reach: 0.4, art: 'Hurricane', color: '#ffe11f' },
   { id: 'ki', name: 'Energy blade', power: 1.3, speed: 1.12, reach: 0.5, art: 'Final cross', color: '#6fd8ff', edge: true, energy: true },
+  { id: 'living', name: 'Living sword', power: 1.08, speed: 1.04, reach: 0.40, art: 'Devour', color: '#ff2f6a', edge: true },
+  { id: 'shuriken', name: 'Giant shuriken', power: 1.22, speed: 0.96, reach: 0.50, art: 'Star step', color: '#ffb52e', edge: true },
 ];
+// The living sword grows by fighting: 20 levels, and a new body every fourth. LIFE[stage - 1]
+export const LIFE = [
+  { name: 'Living sword', power: 1.08, reach: 0.40, speed: 1.04 }, { name: 'Waking fang', power: 1.20, reach: 0.47, speed: 1.05, color: '#ff4d3d' }, { name: 'Hungry fang', power: 1.32, reach: 0.55, speed: 1.05, color: '#ff7a1a' }, { name: 'Beast blade', power: 1.44, reach: 0.64, speed: 1.02, color: '#c44dff' }, { name: 'Soul devourer', power: 1.60, reach: 0.75, speed: 1.0, color: '#35f0ff' },
+];
+export const lifeOf = (() => { const kept = {}; return stage => kept[stage] ||= { ...WEAPONS.find(w => w.id === 'living'), ...LIFE[Math.min(5, Math.max(1, stage)) - 1] }; })();
 export const TOOLS = [
   { id: 'kunai', name: 'Kunai', count: 1, dmg: 40 }, { id: 'star', name: 'Throwing stars', count: 3, dmg: 18 }, { id: 'bomb', name: 'Paper bomb', count: 1, dmg: 85 },
   { id: 'smoke', name: 'Smoke bomb', count: 1, dmg: 0 }, { id: 'wind', name: 'Windmill star', count: 1, dmg: 48 }, { id: 'food', name: 'Rice ball', count: 1, dmg: 0 },
@@ -118,13 +125,47 @@ const MAKE = {
     const stick = (y0, y1) => { const F = new Forge(); F.turn([[y0, 0.013], [y0 + 0.02, 0.018], [y1 - 0.05, 0.0165], [y1 - 0.01, 0.0165], [y1, 0.010]], (i, j) => i === 1 ? (j % 2 ? '#20242f' : '#2d3344') : GOLD, { n: 10 }); for (const k of [0.25, 0.45, 0.65]) { const y = lerp(y0, y1, k); F.turn([[y, 0.0195], [y + 0.014, 0.0195]], '#ffe11f', { n: 10 }); } return F; };
     const a = stick(-0.12, 0.17).mesh(), b = stick(-0.29, 0.0).mesh(); return { right: a, from: V(0, 0.2, 0), to: V(0, 0.55, 0), chain: { from: V(0, 0.17, 0), length: 0.10, links: 4, stick: b, stickLength: 0.29 } };
   },
+  // Flesh and dark steel. 1 sleeps, 2 opens its eye, 3 grows teeth and thorns, 4 has jaws, 5 is a beast with a burning mane
+  living(s = 1) {
+    const F = new Forge(), hot = ['#ff2f6a', '#ff4d3d', '#ff9a2a', '#d67bff', '#7ff6ff'][s - 1], skin = ['#4a1f3f', '#5a1c30', '#6b2418', '#3a1c5e', '#10304f'][s - 1], deep = '#1c0d22', bone = '#fff0d2', L = 0.84 + 0.115 * s, W = 0.024 + 0.013 * s, base = 0.12 + 0.012 * s;
+    F.wrap(-0.18, 0.06, 0.0155, deep, hot); F.tube([V(0, -0.17, 0), V(0.012, -0.215, 0.012), V(0, -0.25, 0.035), V(-0.008, -0.26 - 0.02 * s, 0.075)], u => 0.019 * (1 - u * 0.9), skin, 7); for (const y of [-0.10, -0.02, 0.055]) F.turn([[y - 0.006, 0.015], [y, 0.021], [y + 0.006, 0.015]], skin, { n: 9, sz: 1.2 });
+    F.turn([[0.05, 0.016], [0.075, 0.034 + 0.004 * s], [base, 0.040 + 0.006 * s], [base + 0.05, 0.026]], (i, j) => (i + j) % 3 ? skin : deep, { n: 10, sx: 0.62, sz: 1.35 });
+    // claws that hold the blade
+    for (const [z, k] of [[1, 1], [-1, 0.8]]) for (let i = 0; i < Math.min(3, 1 + (s >> 1)); i++) { const y = base - 0.01 + i * 0.03, l = (0.055 + 0.012 * s) * k; F.tube([V(0, y, z * 0.045), V(0, y + 0.012, z * (0.045 + l * 0.7)), V(0, y + 0.05 + 0.01 * s, z * (0.05 + l))], u => 0.013 * (1 - u * 0.95), i % 2 ? skin : bone, 6); }
+    const wob = u => 0.012 * s * Math.sin(u * 9) * (1 - u), tooth = (u, n, d) => u > 0.10 && u < 0.90 ? d * (1 - ((u * n) % 1)) : 0, thorn = s >= 3 ? tooth : () => 0;
+    F.blade(base + 0.03, base + L, u => -W * (1 + 0.5 * u) + wob(u) - thorn(u, 5 + s, 0.020 + 0.006 * s) - 0.05 * u * u + (W + 0.03) * sm(u, 0.86, 1), u => W * (1.1 + 0.9 * Math.sin(u * 2.6)) + wob(u) - 0.05 * u * u + (s >= 2 ? tooth(u, 13, 0.010 + 0.003 * s) : 0) - 0.03 * sm(u, 0.9, 1), 0.009 + 0.0016 * s, { ridge: 0.36, body: '#5a4478', back: '#2c1838', hot: s >= 5 ? '#c8fbff' : '#cbb6d8', line: 0.74, n: 78 });
+    // glowing veins on both sides
+    for (const x of [-1, 1]) for (let i = 0; i < 4 + s * 2; i++) { const u = 0.05 + i / (4 + s * 2) * 0.78, y = base + 0.03 + L * u, z = wob(u) - 0.05 * u * u + 0.007 * Math.sin(i * 2.1), h = 0.045, w = 0.0035 + 0.0012 * s, X = x * (0.0105 + 0.0016 * s) * (1 - u * 0.3), P = [V(X, y - h, z), V(X, y, z - w - 0.004 * (i % 2)), V(X, y + h, z + 0.006), V(X, y, z + w + 0.005 * ((i + 1) % 2))]; x > 0 ? F.quad(P[0], P[1], P[2], P[3], hot, 2) : F.quad(P[3], P[2], P[1], P[0], hot, 2); }
+    if (s >= 3) for (let i = 0; i < 2 + s; i++) { const u = 0.06 + i * 0.09, y = base + 0.05 + L * u, z = -W * (1 + 0.5 * u) + wob(u); F.tube([V(0, y, z), V(0, y + 0.03, z - 0.035 - 0.008 * s), V(0, y + 0.085, z - 0.045 - 0.016 * s)], v => (0.013 + 0.001 * s) * (1 - v * 0.95), i % 2 ? bone : skin, 6); }
+    const right = F.mesh(), parts = [], add = (build, at) => { const f = new Forge(); build(f); const m = f.mesh(); m.position.copy(at); right.add(m); parts.push(m); return m; };
+    // eyes: a ball, a slit that looks about, and a lid
+    const eyes = (s >= 4 ? [[0.062, 0.017], [0.115, 0.012]] : s >= 2 ? [[0.03, 0.016 + 0.001 * s]] : [[0.03, 0.013]]).flatMap(([dy, r]) => [-1, 1].map(x => { const at = V(x * (0.024 + 0.004 * s) * (dy > 0.1 ? 0.45 : 1), base - 0.03 + dy, 0.002), ball = add(f => { f.turn([[-r, 0.001], [-r * 0.7, r * 0.72], [0, r], [r * 0.7, r * 0.72], [r, 0.001]], '#fff6da', { n: 12, sx: 0.7, lit: 2 }); }, at), iris = add(f => { f.plate([[-r * 0.5, 0], [0, r * 0.8], [r * 0.5, 0], [0, -r * 0.8]], 0.003, hot, { bevel: 0.0008, lit: 2 }); f.plate([[-r * 0.16, 0], [0, r * 0.72], [r * 0.16, 0], [0, -r * 0.72]], 0.005, '#0a0410', { bevel: 0.0008, lit: 2 }); }, at.clone().add(V(x * r * 0.72, 0, 0))), lid = add(f => f.turn([[-r * 1.12, 0.002], [-r * 0.8, r * 0.85], [0, r * 1.14], [r * 0.8, r * 0.85], [r * 1.12, 0.002]], skin, { n: 12, sx: 0.75 }), at); return { ball, iris, lid, z: iris.position.z, y: iris.position.y, r, x }; }));
+    // jaws at the root of the blade, opening towards the edge
+    const jaws = s >= 4 ? [1, -1].map(k => { const m = add(f => { const l = 0.13 + 0.035 * (s - 3); f.tube([V(0, 0, 0), V(0, k * 0.022, l * 0.45), V(0, k * 0.004, l)], u => (0.026 + 0.004 * (s - 3)) * (1 - u * 0.75), skin, 8); for (let i = 0; i < 5; i++) for (const x of [-1, 1]) { const z = l * (0.30 + i * 0.15), y = k * 0.012; f.tube([V(x * 0.012, y, z), V(x * 0.013, y - k * 0.016, z + 0.004), V(x * 0.009, y - k * (0.034 + 0.008 * (i === 3)), z + 0.008)], u => 0.0062 * (1 - u * 0.95), bone, 5); } }, V(0, base + 0.052 + k * 0.012, 0.035)); return { m, k }; }) : [];
+    // the mane: tongues of flame along the back
+    const mane = s >= 5 ? Array.from({ length: 13 }, (_, i) => { const m = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.24, 5, 3).translate(0, 0.12, 0), new THREE.MeshBasicMaterial({ color: i % 3 ? '#35f0ff' : '#d9ffff', transparent: true, opacity: 0.85, depthWrite: false, fog: false })); m.position.set((i % 2 - 0.5) * 0.012, base + 0.04 + i * 0.075, -0.05 - 0.02 * Math.sin(i)); m.renderOrder = 5; m.frustumCulled = false; right.add(m); return m; }) : [];
+    const heat = right.userData.heat; for (const m of parts) m.userData.heat.value = heat.value;
+    return { right, from: V(0, base + 0.10, 0.01), to: V(0, base + L, -0.03),
+      // breath: 0 calm, 1 while it bites
+      live(t, bite = 0) { const blink = s === 1 ? 0.12 : t % 3.7 < 0.13 || t % 9.1 < 0.12 ? 0 : 1, turn = Math.sin(Math.floor(t * 0.9) * 2.3) * 0.5; for (const e of eyes) { const o = e.now = (e.now ?? 1) + (blink - (e.now ?? 1)) * 0.35; e.lid.position.y = e.y + e.r * (0.25 + 1.5 * o); e.lid.scale.setScalar(1 - 0.35 * o); e.lid.rotation.z = -e.x * 0.5 * o; e.iris.position.z = e.z + (e.look = (e.look || 0) + (turn - (e.look || 0)) * 0.2) * e.r * 0.6; e.iris.scale.set(1, 1, 1 - 0.4 * bite); }
+        const open = 0.18 + 0.10 * Math.sin(t * 2.2) + bite * (0.45 + 0.35 * Math.sin(t * 34)); for (const j of jaws) j.m.rotation.x = -j.k * open; mane.forEach((m, i) => { m.rotation.x = -0.75 + 0.28 * Math.sin(t * 9 + i * 1.1); m.rotation.z = 0.2 * Math.sin(t * 7 + i * 2); m.scale.y = 0.7 + 0.4 * Math.sin(t * 13 + i * 1.9) + 0.4 * bite; }); } };
+  },
+  // Held by the bar across the ring in its middle; the four blades lie in the plane of the edge
+  shuriken() {
+    const F = new Forge(), ring = (r, w, x, c, c2) => F.loft([[r - w, -x], [r, -x], [r, x], [r - w, x], [r - w, -x]].map(([q, X]) => Array.from({ length: 28 }, (_, i) => { const a = i / 28 * TAU; return V(X, Math.cos(a) * q, Math.sin(a) * q); })), (i, j) => i === 1 ? (j % 7 ? c : c2) : i % 2 ? c2 : c, 0, false);
+    ring(0.150, 0.030, 0.021, '#b8322e', GOLD); ring(0.158, 0.012, 0.012, GOLD, DGOLD); F.wrap(-0.125, 0.125, 0.0155, NAVY, CREAM);
+    for (let k = 0; k < 4; k++) F.move(new THREE.Matrix4().makeRotationX(k * Math.PI / 2 + Math.PI / 4), G => {
+      G.plate([[-0.055, 0.14], [0.075, 0.13], [0.150, 0.26], [0.158, 0.40], [0.075, 0.60], [-0.045, 0.74], [-0.008, 0.52], [-0.058, 0.36], [-0.030, 0.25]], 0.026, '#aebddb', { rim: BRIGHT, bevel: 0.017, lit: 1 }); G.plate([[-0.012, 0.20], [0.058, 0.20], [0.092, 0.33], [0.050, 0.46], [0.010, 0.36]], 0.030, '#33406e', { rim: GOLD, bevel: 0.004 }); G.plate([[0.022, 0.265], [0.044, 0.30], [0.022, 0.335], [0.0, 0.30]], 0.036, '#ffb52e', { bevel: 0.002, lit: 2 }); });
+    return { right: F.mesh(), from: V(0, 0.20, 0.05), to: V(0, 0.60, 0.42) };
+  },
   ki() {
     const F = new Forge(); F.wrap(-0.13, 0.07, 0.016, '#e8ecff', '#35c8ff', { sz: 1 }); F.turn([[-0.165, 0.008], [-0.15, 0.021], [-0.13, 0.021]], GOLD, { n: 10 }); F.plate([[-0.085, 0.13], [-0.06, 0.085], [0, 0.070], [0.06, 0.085], [0.085, 0.13], [0.03, 0.105], [0, 0.125], [-0.03, 0.105]], 0.034, GOLD, { rim: DGOLD });
     const right = F.mesh(), glow = (r, c, o, add) => { const g = new THREE.Mesh(new THREE.CylinderGeometry(0.0, r, 0.92, 10, 12), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending, side: add ? THREE.FrontSide : THREE.DoubleSide })); const p = g.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 0.92 + 0.5, k = 1 - y ** 5, rr = r * k * (0.8 + 0.25 * Math.sin(Math.min(1, y * 1.4) * Math.PI)), l = Math.hypot(p.getX(i), p.getZ(i)) || 1; p.setXYZ(i, p.getX(i) / l * rr * 0.55, 0.11 + y * 0.92, p.getZ(i) / l * rr * 1.5); } g.frustumCulled = false; g.renderOrder = add ? 6 : 4; return g; };
     const core = glow(0.017, '#ffffff', 1, false), mid = glow(0.034, '#6fd8ff', 0.85, false), far = glow(0.062, '#3aa0ff', 0.40, false); far.renderOrder = 3; mid.renderOrder = 4; core.renderOrder = 5; right.add(core, mid, far); return { right, from: V(0, 0.15, 0.01), to: V(0, 1.03, 0), flame: [mid, far, core] };
   },
 };
-export const buildWeapon = id => MAKE[id] ? MAKE[id]() : null;
+// stage: how far the living sword has grown, 1 to 5
+export const buildWeapon = (id, stage = 1) => MAKE[id] ? MAKE[id](stage) : null;
 
 // ---------- a chain that swings, with something heavy on its end
 export function buildChain({ length, links, weight, stick }) {

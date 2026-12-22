@@ -16,6 +16,8 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `skills.js` mastery: every move, power and weapon ranks up from 1 to 5 by being used; the words and costs are there, what a rank does is in `ninja-fight.js`
 - `armory.js` coins, prices, what the player owns and holds; `shop.js` the shop building, `market.js` the shop screen. Coins are saved as everything ever earned, and what is owned is taken off
 - `poses.js` victory poses; `weather.js` day, night and storms (by the clock, so the same for everyone); `wreck.js` things that break and craters
+- `techs.js` the learned powers: names, prices, the level that opens each and which three are on the buttons; `ninja-techs.js` what they do in a fight, also changing weapons, the great shuriken and beam clashes; `ninja-techfx.js` how they look
+- `fusion.js` two or three elements fused into one power: the names, the screen, the scene and how it grows
 - `memory.js` rivals remember the player's favourite moves and answer them; `cutin.js` the strip with their eyes and what they say
 - `events.js` meteors, village raids, a trader and revenge, one at a time near the player; `trader.js` the tortoise shop and its charms
 - `camps.js` bandit camps: where they are, how strong, what they pay (add camps only at the end); `gang.js` fighting several at once
@@ -34,6 +36,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
     TOUCH=1 node tests/run.cjs tests/b.cjs 740 360   # controls and layout on a phone (needs Playwright)
     TOUCH=1 node tests/run.cjs tests/shop.cjs 844 390   # weapons, shop, map signs and GPS
     TOUCH=1 node tests/run.cjs tests/skills.cjs 844 390   # mastery ranks
+    TOUCH=1 node tests/run.cjs tests/powers.cjs 844 390  # powers, living sword, shuriken, changing weapons, beam clash, fusion
     TOUCH=1 node tests/run.cjs tests/memory.cjs 844 390  # rivals that remember
     TOUCH=1 node tests/run.cjs tests/events.cjs 844 390  # meteor, raid, trader, revenge (PART=1, 2 or 3 for a third of it)
     TOUCH=1 node tests/run.cjs tests/camps.cjs 844 390   # bandit camps (raid.cjs: how hard they are)
