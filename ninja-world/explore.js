@@ -138,7 +138,7 @@ export async function makeExplore(G, saved) {
     letGo(); vel.set(0, 0, 0); const old = G.beaten.has(r.i); sound.play('gong');
     G.duel.offer({ mind: `r${r.i}`, title: `${old ? 'Rematch: ' : ''}${r.name}`, text: `\u201c${G.memory.say(`r${r.i}`, r.difficulty) || r.line}\u201d ${r.sub}, ${r.form.name}.`, name: r.name, look: lookOf(world.biomeAt(r.x, r.z)), palette: r.palette, level: r.level, difficulty: r.difficulty, worth: old ? WORTH.rival.map(w => w / 2) : WORTH.rival, purse: old ? PURSE.rival.map(w => w / 2) : PURSE.rival, weapon: r.weapon, tool: r.tool, loot: old ? { iron: 2 } : { iron: 4, crystal: r.difficulty, spark: 1 },
       onStart: () => mount(r),
-      fate: !old, onEnd(won) { if (!won) return ''; const first = !G.beaten.has(r.i); G.beaten.add(r.i); G.save(); count(); return G.beaten.size === rings.length ? 'That was the last one. You have beaten every rival in the world!' : first ? `${r.name} is beaten. ${G.beaten.size} of ${rings.length} rivals down.` : `${r.name} loses again.`; },
+      fate: !old, onEnd(won) { if (!won) return ''; const first = !G.beaten.has(r.i); G.beaten.add(r.i); G.save(); count(); return G.beaten.size === rings.length ? 'That was the last one. You have beaten every rival in the world!' : first ? `${r.name} is beaten. ${FORMS[r.i * 20].element} forms unlocked! ${G.beaten.size} of ${rings.length} rivals down.` : `${r.name} loses again.`; },
       onLeave: () => dismount(r),
       onDecline() { declined = r; } });
   };

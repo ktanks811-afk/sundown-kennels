@@ -121,5 +121,5 @@ export const tricksOf = (race, rank) => TRICKS[race].map((q, i) => ({ ...q, open
 export function trick(f, on) {
   const form = f.n.form; if (!form?.race || f.game.state !== 'fight' || f.dead || f.grunt || f.game.practice && f.side) return; const i = TRICKS[form.race].findIndex(q => q.on === on); if (i < 0 || !open(i, form.step)) return;
   f.waits ||= {}; const now = f.game.time; if (now < (f.waits[on] || 0)) return; f.waits[on] = now + (on === 'chain' ? 1.1 : 1.6);
-  const q = TRICKS[form.race][i], C = { t: form.step, m: form.mood, k: (form.rank - 1) / 29, col: form.glow, dmg: [1, 1.22, 1.08][form.mood] }; if (form.mood === 2) f.gain(0.05); f.game.emit('trick', f, q); q.act(f, C);
+  const q = TRICKS[form.race][i], C = { t: form.step, m: form.mood, k: (form.rank - 1) / 29, col: form.glow, dmg: [1, 1.22, 1.08][form.mood] }; if (form.mood === 2) f.gain(0.05); f.game.emit('racetrick', f, q); q.act(f, C);
 }

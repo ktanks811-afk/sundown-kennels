@@ -5,13 +5,14 @@ import { SIGNATURES } from './ninja-specials.js';
 import { creator } from './ninja-creator.js';
 import { open, shut } from './duel.js';
 import { arrived } from './press.js';
+import { makeForms } from './forms-screen.js';
 import { WORTH } from './train.js';
 import { erupt } from './race-arts.js';
 import { PURSE } from './armory.js';
 const $ = id => document.getElementById(id);
 
 export function makeDojo(G) {
-  const { hero, sound, fx, stage, view, camera, renderer, calm, motion } = G, canvas = renderer.domElement; const ninja = hero; let active = false, focusT = 0, focusAt = null, picked = null, hands = 0, sway = 0, swing = 0, intro = 1, rest = 0, turnNo = 0, power = 0, spark = 0, auto = false, was0 = 0;
+  const { hero, sound, fx, stage, view, camera, renderer, calm, motion } = G, canvas = renderer.domElement; const ninja = hero; let active = false, focusT = 0, focusAt = null, hands = 0, sway = 0, swing = 0, intro = 1, rest = 0, turnNo = 0, power = 0, spark = 0, auto = false, was0 = 0;
   const fighting = () => active && !!G.duel?.on, making = () => !!G.maker?.open, card = $('card');
 
   // ---------- drag to turn, pinch or scroll to zoom; also works while the screen is turned sideways
@@ -50,19 +51,17 @@ export function makeDojo(G) {
   addEventListener('keydown', e => { if (active && !fighting() && !making() && !document.querySelector('dialog[open]') && e.code === 'Space' && !e.repeat && e.target.tagName !== 'BUTTON') { e.preventDefault(); ninja.rest = 'Idle'; ninja.attack(); } });
 
   // ---------- the forms of the player's own element, up to the level they have trained to
-  const list = $('list'), T = G.training, show = n => {
+  const T = G.training, show = n => {
     G.level = T.allow(n); const f = FORMS[G.level - 1]; const label = $('pick').querySelector('span'), text = `Level ${f.rank}. ${f.name}`; if (label.textContent !== text) { label.textContent = text; motion.slide(label, 26); } G.glow = G.power ? f.glow : ['#35e0e6', '#d8ffff']; G.game.style.setProperty('--glow', G.glow[0]); $('pick').querySelector('i').style.background = `linear-gradient(135deg,${f.hair[0]},${f.glow[0]})`; $('power').textContent = ninja.transforming ? 'Power up' : G.kin?.label(ninja.form?.race || ninja.form?.level === G.level ? ninja.form : null) || 'Power up';
     document.body.classList.toggle('nopower', !G.power); $('prev').disabled = T.allow(G.level - 1) === G.level; $('next').disabled = T.allow(G.level + 1) === G.level;
   };
-  const go = n => { show(n); ninja.transform(G.level); $('power').textContent = 'Power up'; }, chose = n => { shut($('all')); if (picked) { show(n); picked(G.level); } else go(n); G.save(); };
+  const go = n => { show(n); ninja.transform(G.level); $('power').textContent = 'Power up'; };
   $('prev').onclick = () => { go(G.level - 1); G.save(); }; $('next').onclick = () => { go(G.level + 1); G.save(); };
   $('power').onclick = () => { const f = ninja.form, next = f && !f.race && f.level === G.level && !ninja.transforming && G.kin.next(); if (next) ninja.transform(next); else if (f && (f.race || f.level === G.level) && !ninja.transforming) ninja.powerDown(); else go(G.level); };
   // cb: choose a form without playing its transformation here
-  G.pickForm = (cb = null) => {
-    picked = cb; $('alltitle').textContent = `${G.power} forms`; T.paint();
-    list.replaceChildren(...T.forms().map(f => { const b = document.createElement('button'), locked = f.rank > T.level; b.textContent = f.rank; b.disabled = locked; b.classList.toggle('locked', locked); b.setAttribute('aria-label', `Level ${f.rank}, ${f.name}${locked ? ', locked' : ''}`); b.setAttribute('aria-current', f.level === G.level); b.style.background = `linear-gradient(135deg,${f.hair[0]},${f.glow[0]} 60%,${f.glow[1]})`; b.onclick = () => chose(f.level); return b; })); open($('all'));
-  };
-  $('pick').onclick = () => G.pickForm(); $('close').onclick = () => shut($('all'));
+  makeForms(G, (n, cb) => { if (cb) { show(n); cb(G.level); } else go(n); G.save(); }); $('pick').onclick = () => G.pickForm();
+  // a round against a rival who cannot win, already in the form, whether it is earned yet or not
+  G.tryForm = n => { card.classList.remove('on'); motion.wipe(() => { G.duel.versus({ name: 'Rival', trial: n, difficulty: 0, worth: [0, 0, 0], purse: [0, 0, 0], onLeave: () => { reset(); arrive(); show(G.level); G.pickForm(null, n); } }); place(); }); };
 
   // ---------- creator
   G.maker = creator({ game: G.game, renderer, hero, sound, onBusy: G.busy, onWear: () => { const p = hero.object.position; fx.ring(p.clone().setY(0.05), G.glow[0], { size: 1.7, life: 0.4 }); fx.spray(p.clone().setY(1.1), G.glow, { n: 14, speed: 3.4, shape: 'dot' }); shake = calm ? 0 : 0.35; }, onOpen: () => { G.armory.hold('fists'); if (hero.form) hero.powerDown(); show(G.level); place(); focusT = 1; }, onClose: () => { G.armory.holdOwn(); home(); } });
@@ -99,7 +98,7 @@ export function makeDojo(G) {
     place, home, show, go, lean, jolt(k) { shake = calm ? 0 : k; }, alone, title: (t, s) => title(t, '', s), get ninja() { return ninja; }, controls, special,
     enter() { active = true; document.body.classList.add('dojo'); reset(); arrive(); show(G.level); },
     exit() { if (making()) G.maker.close(); active = false; card.classList.remove('on'); document.body.classList.remove('dojo'); camera.clearViewOffset(); for (const f of flashes) f.visible = false; },
-    rivalReady() { if (active) hook(); arrived($('fight')); },
+    rivalReady() { if (active) hook(); arrived($('fight'), ...document.querySelectorAll('#ftry')); },
     step(dt) {
       clock += dt; if (cardT > 0 && (cardT -= dt) <= 0) card.classList.remove('on');
       const f = fighting(); if (f) { if (camera.fov === 30) place(); G.duel.update(dt, camera); } else { train(dt); ninja.update(dt); fx.update(dt); }
