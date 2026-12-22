@@ -151,7 +151,7 @@ export function makeEvents(G, W) {
   chip.onclick = () => { if (!ev) return; const g = gps(); sound.play('dash'); g.goal === goal ? g.stop() : g.to(goal); };
   const point = () => Object.assign(goal, { name: ev.name, sub: ev.sub, x: ev.x, y: ev.y, z: ev.z, color: COLOR[ev.type] });
   const api = {
-    goal, count, get now() { return ev; }, get foes() { return ev?.foe && ev.up >= 1 && !ev.won && !(ev.fall > 0) ? [ev.foe] : []; }, icon: () => ev && ICON[ev.type], trader, chance: () => wait,
+    fx: { smoke, flash, shock, pillar, decal, comet, drop, pay }, goal, count, get now() { return ev; }, get foes() { return ev?.foe && ev.up >= 1 && !ev.won && !(ev.fall > 0) ? [ev.foe] : []; }, icon: () => ev && ICON[ev.type], trader, chance: () => wait,
     start(type, at = null) { if (ev) api.stop(); ev = { type, left: KIND[type].time, x: pos.x, y: pos.y, z: pos.z }; if (!KIND[type].begin(at)) { ev = null; return false; } last = type; point(); draw(); return true; },
     stop(silent = true) { if (!ev) return; if (!silent) KIND[ev.type].late?.(); if (gps().goal === goal) gps().stop(); KIND[ev.type].end(); ev = null; draw(); wait = (70 + R() * 70) * (G.charms.has('bell') ? 0.5 : 1); },
     leave() { api.stop(); wait = 25; for (const e of fx.splice(0)) drop(e.o); for (const q of orbs.splice(0)) { q.end(); q.o.removeFromParent(); } for (const c of CP) c.t = 99; clouds(0); },

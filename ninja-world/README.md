@@ -24,6 +24,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `race-gear.js` tails, horns, wings and marks; `race-moves.js`, `race-arts.js` each race's awakening and special; `race-fight.js`, `race-tricks.js` what a race and its forms do in a fight
 - `memory.js` rivals remember the player's favourite moves and answer them; `cutin.js` the strip with their eyes and what they say
 - `events.js` meteors, village raids, a trader and revenge, one at a time near the player; `trader.js` the tortoise shop and its charms
+- `titans.js` the four titans: asleep in the world, the battle, climbing, parts that break, the mad phase, rewards; `titan-body.js` their bodies and movement; `titans.bin` their shapes, made by `python3 tools/titans/sculpt.py` (needs numpy, scikit-image, fast-simplification)
 - `camps.js` bandit camps: where they are, how strong, what they pay (add camps only at the end); `gang.js` fighting several at once
 - `forge.js` weapon upgrades: costs, damage, legendary names and looks. Materials are saved like coins
 - `gps.js` the guide to a place picked on the map: straight there in the air, over land on foot
@@ -48,6 +49,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
     TOUCH=1 node tests/run.cjs tests/camps.cjs 844 390   # bandit camps (raid.cjs: how hard they are)
     TOUCH=1 node tests/run.cjs tests/forge.cjs 844 390   # materials and weapon upgrades
     TOUCH=1 node tests/run.cjs tests/wreck.cjs 844 390   # things that break; also poses.cjs, wear.cjs, sky.cjs, lobby.cjs
+    TOUCH=1 node tests/run.cjs tests/titans.cjs 844 390   # titans (titan-bot.cjs: how hard they are)
     TOUCH=1 node tests/run.cjs tests/account.cjs 844 390   # accounts
     node tests/online.cjs                       # two players: servers, challenges, duels, a dropped line (npm install first; SITE_URL=... tests a live site)
     node tests/app.cjs <a copy of this folder>       # offline play and updating
