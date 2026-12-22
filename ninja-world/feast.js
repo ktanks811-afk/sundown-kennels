@@ -55,7 +55,7 @@ function makeSoul(n, colors) {
 // ---------- the place: the world goes dark, with the two colours fighting over the sky
 const SKY = 'float w=24.,x=u.x*w;float r=fb(vec2(x*1.5+24.,u.y*2.4-t*.9),36.);float half_=step(0.,sin(u.x*6.28318+turn+.35*sin(u.y*9.+t*2.)));vec3 c=mix(a,b,half_);float ray=smoothstep(.55,.72,r+.22*(.6-u.y));vec3 dark=mix(vec3(.035,.02,.075),c*.16,.55);float hot=mix(.16,.85,heat);gl_FragColor=vec4(mix(dark,c,ray*hot),k);';
 const FLOOR = 'vec2 q=u*2.-1.;float r=length(q),g=atan(q.y,q.x);float arm=sin(g*2.+r*13.-t*4.);vec3 c=mix(a,b,step(0.,arm));float line=smoothstep(.18,.05,abs(arm))+smoothstep(.02,.0,abs(fract(r*5.-t*.7)-.5)-.02)*.6;vec3 dark=vec3(.03,.018,.06);gl_FragColor=vec4(mix(dark,c,clamp(line,0.,1.)*mix(.25,.8,heat)*smoothstep(1.,.25,r)),k*smoothstep(1.,.86,r));';
-function makePlace(at, [a, b]) {
+export function makePlace(at, [a, b]) {
   const g = new THREE.Group(), more = { a, b, heat: 0, turn: 0 }, sky = new THREE.Mesh(new THREE.SphereGeometry(8, 40, 24), shade(SKY, more, { add: false, side: THREE.BackSide })), floor = new THREE.Mesh(new THREE.CircleGeometry(7.9, 56).rotateX(-Math.PI / 2), shade(FLOOR, more, { add: false }));
   g.position.copy(at).setY(0); floor.position.y = 0.03; sky.renderOrder = -6; floor.renderOrder = -5; for (const m of [sky, floor]) m.frustumCulled = false; g.add(sky, floor);
   return { g, set(t, k, heat, turn) { for (const m of [sky, floor]) { const u = m.material.uniforms; u.t.value = t; u.k.value = k; u.heat.value = heat; u.turn.value = turn; m.visible = k > 0.01; } } };
