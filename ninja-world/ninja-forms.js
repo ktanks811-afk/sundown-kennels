@@ -31,6 +31,9 @@ const RANKS = ['Spark', 'Fang', 'Claw', 'Fist', 'Edge', 'Howl', 'Veil', 'Talon',
 const HAIR = ['PowerUp', 'Wild', 'Swept', 'Mane', 'Flame', 'Crown'];
 const shiftHue = (hex, h, s, l) => '#' + new THREE.Color(hex).offsetHSL(h, s, l).getHexString();
 
+// What a form does in a fight. might runs from 0 to 1.
+export const statsFor = (element, might) => ({ power: +((1.12 + 1.15 * might) * LEAN[element][0]).toFixed(2), speed: +((1.04 + 0.30 * might) * LEAN[element][1]).toFixed(2), tough: +((1.08 + 0.75 * might) * LEAN[element][2]).toFixed(2), drain: +(1.0 + 3.2 * might).toFixed(2) });
+
 function makeForm(level) {
   const i = level - 1, e = Math.floor(i / 20), t = i % 20, E = ELEMENTS[e], r = random(level * 7919 + 13);
   // Move recipe: a code in which any two forms differ in at least two of the four parts, and neighbours in all four.
@@ -42,7 +45,7 @@ function makeForm(level) {
     level, name: `${E.name} ${RANKS[t]}`, element: E.name, rank: t + 1,
     phases: [`Gather${a}`, `Strain${b}`, `Burst${c}`, `Finish${d}`], pace: +(0.9 + ((i * 7) % 13) / 13 * 0.35).toFixed(3),
     // Multipliers a game can use. Higher forms are stronger, faster and tougher, and drain more energy per second.
-    stats: { power: +((1.12 + 1.15 * might) * LEAN[E.name][0]).toFixed(2), speed: +((1.04 + 0.30 * might) * LEAN[E.name][1]).toFixed(2), tough: +((1.08 + 0.75 * might) * LEAN[E.name][2]).toFixed(2), drain: +(1.0 + 3.2 * might).toFixed(2) },
+    stats: statsFor(E.name, might),
     hair: E.hair.map(x => shiftHue(x, h, 0, l)), hairShape, glow: E.glow.map(x => shiftHue(x, h, 0, 0)), cloth: E.cloth.map((x, k) => shiftHue(x, h * (k ? 1 : 2), 0, k ? l : l * 1.4)),
     aura: { kind: t % 5 === 4 ? (E.aura + 3 + e) % 6 : E.aura, width: 0.78 + 0.35 * r() + 0.2 * might, height: 0.85 + 0.3 * r() + 0.25 * might, speed: 0.7 + 0.8 * r(), detail: 0.7 + 0.9 * r(), twist: (r() - 0.5) * 3, layers: 1 + (rise > 6) + (rise > 16), strength: 0.55 + 0.35 * might },
     bits: { shape: t % 7 === 6 ? (E.bits + 2) % 6 : E.bits, move: t % 3 === 2 ? (E.move + 1 + e % 3) % 6 : E.move, count: Math.round(26 + 74 * might + 20 * r()), size: 0.5 + 0.7 * r(), speed: 0.6 + 0.8 * r() },

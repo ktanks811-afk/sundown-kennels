@@ -29,7 +29,7 @@ export function buildRivals(world) {
     k.cyl(10.6, 11.4, h, 24, '#8f8a86', 0, -h - 0.25, 0); k.cyl(10.9, 10.9, 0.5, 24, '#c9b48f', 0, -0.52, 0); k.cyl(10.2, 10.2, 0.04, 24, '#efe3cc', 0, -0.03, 0); k.add(new THREE.RingGeometry(8.6, 9.0, 40).rotateX(-Math.PI / 2), c, xf(0, 0.02, 0), { tint: -1 }); k.add(new THREE.RingGeometry(2.6, 2.8, 32).rotateX(-Math.PI / 2), '#c8362f', xf(0, 0.02, 0));
     for (let j = 0; j < 4; j++) { const a = (j + 0.5) / 4 * 6.2832, X = Math.cos(a) * 10.4, Z = Math.sin(a) * 10.4; k.cyl(0.24, 0.3, 2.2, 7, '#c8362f', X, 0, Z); k.ball(0.42, c, X, 2.5, Z, { tint: -1, detail: 1 }); }
     const m = new THREE.Mesh(k.geometry(), mat), b = new THREE.Mesh(beam, beamMat(c)); m.position.set(s.x, y, s.z); b.position.copy(m.position); b.renderOrder = 3; world.group.add(m, b); m.geometry.computeBoundingSphere(); world.solid(s.x, s.z, 10.6, y - h, y); world.clearings.push({ x: s.x, z: s.z, r: 11 });
-    rings.push({ i, name, level, form, difficulty, line, id, x: s.x, y, z: s.z, beam: b, sub: `${form.element} rival, ${HOW[difficulty]}, form ${level}`, palette: { cloth: form.cloth.map((q, n) => n ? q : new THREE.Color(q).lerp(new THREE.Color('#242231'), 0.6).getStyle()), hair: form.hair, glow: c } });
+    rings.push({ i, name, level, form, difficulty, line, id, x: s.x, y, z: s.z, beam: b, sub: `${form.element} rival, ${HOW[difficulty]}, level ${rank}`, palette: { cloth: form.cloth.map((q, n) => n ? q : new THREE.Color(q).lerp(new THREE.Color('#242231'), 0.6).getStyle()), hair: form.hair, glow: c } });
   });
   return rings;
 }

@@ -23,7 +23,7 @@ class Fighter {
     n.powerDown(); n.show(true); n.rest = 'Idle'; n.play('Idle'); n.speed = 1; n.travel = true; n.object.position.set(0, 0, z); n.object.rotation.y = z < 0 ? 0 : Math.PI;
     n.onHit = h => this.strike(h); n.onStage = (s, f) => { this.stage?.(s, f); this.game.stage(this, s, f); };
   }
-  get pos() { return this.n.object.position; } get form() { return this.n.form; } get stats() { return this.n.form?.stats || { power: 1, speed: 1, tough: 1, drain: 0 }; }
+  get pos() { return this.n.object.position; } get form() { return this.n.form; } get stats() { return this.n.form && (this.own || this.n.form.stats) || { power: 1, speed: 1, tough: 1, drain: 0 }; }
   get colors() { return this.form ? this.form.glow : this.side ? ['#ff3355', '#ffb3c0'] : ['#35e0e6', '#d8ffff']; }
   get down() { return DOWNED.has(this.n.current); } get free() { return this.n.free && !this.dead && !this.away; }
   get attacking() { return !!STRIKES[this.n.current] && !this.struck; }
@@ -128,9 +128,9 @@ export class Fight {
   constructor({ hero, rival, fx, sound = null, onEvent = null, onShake = null }) { this.fx = fx; this.sound = sound; this.onEvent = onEvent; this.onShake = onShake; this.hero = new Fighter(this, hero, 0); this.rival = new Fighter(this, rival, 1); this.hero.foe = this.rival; this.rival.foe = this.hero; this.state = 'idle'; this.time = 0; }
   emit(type, who, data) { this.onEvent?.(type, who, data); }
   shake(k) { this.onShake?.(k); }
-  start({ level = 1, difficulty = 1, rivalLevel = null } = {}) {
+  start({ level = 1, difficulty = 1, rivalLevel = null, stats = null } = {}) {
     this.fx.clear(); this.difficulty = difficulty; this.might = [0.7, 1.05, 1.35][difficulty]; const other = level + (level > 150 ? -1 : 1) * 20 * (1 + Math.floor(Math.random() * 3)) + Math.floor(Math.random() * 9) - 4;
-    this.hero.reset(-1.7, level); this.rival.reset(1.7, rivalLevel || Math.min(300, Math.max(1, other))); this.state = 'ready'; this.clock = 1.5; this.ai = { t: 0, plan: 'wait', move: V(), guard: false, charge: false, hits: 0, side: 1 }; this.slow = 1; this.emit('ready'); this.sound?.play('gong');
+    this.hero.own = stats; this.hero.reset(-1.7, level); this.rival.reset(1.7, rivalLevel || Math.min(300, Math.max(1, other))); this.state = 'ready'; this.clock = 1.5; this.ai = { t: 0, plan: 'wait', move: V(), guard: false, charge: false, hits: 0, side: 1 }; this.slow = 1; this.emit('ready'); this.sound?.play('gong');
   }
   stop() { this.state = 'idle'; this.sound?.charge(false); this.fx.clear(); for (const f of [this.hero, this.rival]) { f.n.show(true); f.n.onHit = f.n.onStage = null; f.n.rest = 'Idle'; f.n.powerDown(); f.n.play('Idle'); f.n.speed = 1; f.n.travel = true; f.n.reach = 14; } }
   press(k) { if (this.state === 'fight') this.hero.press(k); }

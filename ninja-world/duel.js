@@ -1,5 +1,5 @@
 // A duel as the player sees it: menu, bars, thumb stick, buttons and camera. The rules are in ninja-fight.js.
-//   duel.offer({ title, text, name, palette, level, difficulty, onStart, onEnd, onLeave })   opens the menu; leave out difficulty to let the player choose
+//   duel.offer({ title, text, name, palette, level, difficulty, worth, onStart, onEnd, onLeave })   opens the menu; leave out difficulty to let the player choose. worth: training points for a win, by difficulty
 //   duel.update(dt, camera)     runs the fight and points the camera, in stage coordinates
 import * as THREE from 'three';
 import { FORMS, RIVAL } from './ninja-fighter.js';
@@ -13,7 +13,7 @@ export function makeDuel(G) {
   const keys = new Set(), held = new Set(), stick = new THREE.Vector2(), input = { move: new THREE.Vector3(), guard: false, charge: false }, H = ['h0', 'h1'].map(id => ({ name: $(id).querySelector('b'), lag: $(id).querySelector('.lag'), hp: $(id).querySelector('.hp .now'), en: $(id).querySelector('.en .now') }));
   const say = (t, s = 1.2) => { const b = $('banner').firstElementChild; b.textContent = t; b.classList.add('on'); bannerT = s; };
   const drop = () => { keys.clear(); held.clear(); stick.set(0, 0); $('stick').firstElementChild.style.transform = ''; document.querySelectorAll('#acts .held').forEach(b => b.classList.remove('held')); };
-  const formText = () => { const f = FORMS[G.level - 1]; $('mform').textContent = `Your form: ${G.level}, ${f.name}`; };
+  const formText = () => { const f = FORMS[G.level - 1]; $('mform').textContent = `Level ${f.rank}. ${f.name}`; };
   const menu = (title, text) => {
     drop(); $('mt').textContent = title; $('mp').textContent = text; $('mp').hidden = !text; formText(); $('begin').textContent = again ? 'Fight again' : 'Start'; $('leave').textContent = on ? 'Leave the fight' : 'Not now';
     $('diff').hidden = foe.difficulty !== undefined; $('diff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === G.difficulty)); if (!$('menu').open) open($('menu'));
@@ -23,13 +23,14 @@ export function makeDuel(G) {
     if (type === 'ready') say('Ready', 1.3); if (type === 'fight') say('Fight!', 0.8); if (type === 'ko') say('K.O.', 2.2);
     if (type === 'special') say(SIGNATURES[d], 1.1); if (type === 'dodged' && mine) say('Dodged', 0.5); if (type === 'repel' && mine) say('Repelled!', 0.7);
     if (type === 'stage' && d.stage === 'burst') { say(d.form.name, 1.3); stage.tone.set(d.form.glow[0]); }
-    if (type === 'result') { again = true; const extra = foe.onEnd?.(mine); menu(mine ? 'You win!' : 'You lose', extra || ''); }
+    if (type === 'result') { again = true; const D = foe.difficulty ?? G.difficulty, all = foe.worth[D], points = mine ? all : all * 0.25 * (1 - Math.max(0, fight.rival.hp) / 1000), extra = foe.onEnd?.(mine), up = G.training.add(points); if (up) { sound.play('appear'); formText(); } menu(mine ? 'You win!' : 'You lose', [extra, up ? `Level ${up} unlocked: ${FORMS[G.level - 1].name}!` : `+${Math.round(points)} training.`].filter(Boolean).join(' ')); }
   };
   const fight = new Fight({ hero, rival, fx, sound, onEvent, onShake: k => { shake = calm ? 0 : Math.max(shake, k); } });
   const camAt = new THREE.Vector3(), look = new THREE.Vector3(), f1 = new THREE.Vector3(), f2 = new THREE.Vector3(), f3 = new THREE.Vector3(), line = new THREE.Vector3(0, 0, 1), put = (el, k) => { el.style.transform = `scaleX(${Math.max(0, k).toFixed(3)})`; };
   const enter = () => {
     sound.unlock(); if (!on) foe.onStart?.(); on = true; rival.repaint(foe.palette || { ...RIVAL.palette }); rival.show(true); hero.aura.dim = 0.45; document.body.classList.add('fighting');
-    fight.start({ level: G.level, difficulty: foe.difficulty ?? G.difficulty, rivalLevel: foe.level }); line.set(0, 0, 1); camAt.set(-1.6, 1.9, -6.5); look.set(0, 1, 0); stage.shadowSize(true);
+    const near = Math.round(G.training.might() * 300) - 8 + Math.floor(Math.random() * 20);      // a practice rival is about as strong as the player
+    fight.start({ level: G.level, stats: G.training.stats(), difficulty: foe.difficulty ?? G.difficulty, rivalLevel: foe.level || Math.min(300, Math.max(1, near)) }); line.set(0, 0, 1); camAt.set(-1.6, 1.9, -6.5); look.set(0, 1, 0); stage.shadowSize(true);
   };
   const leave = () => {
     if (!on) return; on = false; fight.stop(); drop(); hero.aura.dim = 1; document.body.classList.remove('fighting'); $('banner').firstElementChild.classList.remove('on'); $('combo').classList.remove('on'); stage.shadowSize(false); foe.onLeave?.();

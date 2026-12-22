@@ -2,12 +2,15 @@
 import * as THREE from 'three';
 import { loadWorld, BIOMES } from './world.js';
 import { buildPlaces } from './places.js';
+import { buildHall } from './hall.js';
+import { WORTH } from './train.js';
+import { FORMS } from './ninja-fighter.js';
 import { buildRivals } from './rivals.js';
 const $ = id => document.getElementById(id), KEY = 'ninja-world-v1', clamp = THREE.MathUtils.clamp, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
 export async function makeExplore(G, saved) {
   const { hero, sound, fx, stage, view, camera: near, renderer, touch, calm } = G, canvas = renderer.domElement, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.8, 30000);
-  const world = await loadWorld(); scene.add(world.group); scene.fog = world.fog; await G.breathe(); const places = buildPlaces(world, scene); await G.breathe(); const rings = buildRivals(world), S = world.size, P = world.info.places;
+  const world = await loadWorld(); scene.add(world.group); scene.fog = world.fog; await G.breathe(); const places = buildPlaces(world, scene); await G.breathe(); const rings = buildRivals(world), hall = buildHall(world), S = world.size, P = world.info.places;
   let active = false; const duel = () => G.duel?.on, busyScreen = () => !!document.querySelector('dialog[open]') || $('atlas').classList.contains('on'), usable = () => active && !duel() && !busyScreen();
 
   // ---------- what the player has found is kept on this device
@@ -43,14 +46,17 @@ export async function makeExplore(G, saved) {
   const puff = (x, y, z, s, v, c) => { const i = dn++ % NP, d = DP[i]; d.p.set(x, y, z); d.v.set((Math.random() - 0.5) * v, Math.random() * v * 0.6, (Math.random() - 0.5) * v); d.t = 0; d.s = s; dust.setColorAt(i, DC.set(c)); dust.instanceColor.needsUpdate = true; };
 
   // ---------- the ninja. The body stays near the stage's origin at `seat`, and `base` says where that origin lies in the world, so cloth and effects never lose precision.
-  const Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0), seat = new THREE.Vector3(), base = new THREE.Vector3(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.Vector3(), dir = new THREE.Vector3(), eye = new THREE.Vector3(), slip = new THREE.Vector3(); let dist = 9, speed = 0, boosting = false, wake = 0, far = 0, shake = 0, clock = 0, acting = false, casting = 0, leaping = false;
+  const Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0), seat = new THREE.Vector3(), base = new THREE.Vector3(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.Vector3(), dir = new THREE.Vector3(), eye = new THREE.Vector3(), slip = new THREE.Vector3(); let dist = 9, speed = 0, boosting = false, wake = 0, far = 0, shake = 0, clock = 0, acting = false, casting = 0, leaping = false, aside = 0;
   const busy = () => hero.transforming || acting && !hero.moves[hero.current].loop, act = n => { if (busy()) return; acting = leaping = false; hero.rest = n; if (hero.current !== n) hero.play(n); };
   const ACT = {
-    strike() { if (!usable() || hero.transforming || casting > 0) return; if (leaping) leaping = false; acting = true; hero.speed = 1; hero.attack(); sound.play('swing'); },
-    cast() { if (!usable() || busy()) return; leaping = false; acting = true; hero.speed = 1; hero.special(); casting = hero.length; sound.play('gather', { level: hero.form?.level || 0 }); },
+    strike() { if (!usable() || hero.transforming || casting > 0) return; if (leaping) leaping = false; square(4); acting = true; hero.speed = 1; hero.attack(); sound.play('swing'); },
+    cast() { if (!usable() || busy()) return; leaping = false; square(12); acting = true; hero.speed = 1; hero.special(); casting = hero.length; sound.play('gather', { level: hero.form?.level || 0 }); },
     form() { if (!usable() || hero.transforming || casting > 0) return; acting = leaping = false; hero.speed = 1; if (hero.form) hero.powerDown(); else hero.transform(G.level); },
   };
-  const hook = () => { hero.onHit = h => { if (hero.moves[h.move].special) { const el = G.castSpecial(hero, last => { shake = calm ? 0 : last ? 1 : 0.5; }); banner(G.signature(el), ''); } else G.flash(h); }; hero.onStage = (s, f) => { G.stageSound(s, f); if (s === 'burst') { shake = calm ? 0 : 1; banner(f.name, `Form ${f.level}`); hoop(UP, 6); } }; };
+  // ---------- training on a dummy: turn to the closest one, step in, and every hit that lands gives a point
+  const square = reach => { const t = hall.near(pos, reach); if (!t) return; const d = Math.hypot(t.x - pos.x, t.z - pos.z); facing = Math.atan2(t.x - pos.x, t.z - pos.z); vel.set(0, 0, 0); if (reach < 5 && d > 1.35) { const k = 1.3 / d; pos.x = t.x + (pos.x - t.x) * k; pos.z = t.z + (pos.z - t.z) * k; } };
+  const drill = (reach, points, force) => { const t = hall.near(pos, reach); if (!t || !G.power) return; hall.knock(t, pos, force); sound.play(points > 1 ? 'heavy' : 'hit'); for (let i = 0; i < 4 * Math.min(3, points); i++) puff(t.x, t.y + 1.3, t.z, 0.12, 5, '#ecd08a'); const up = G.training.add(points); if (up) { sound.play('win'); hoop(UP, 6); banner(`Level ${up}!`, FORMS[G.level - 1].name); } };
+  const hook = () => { hero.onHit = h => { if (hero.moves[h.move].special) { const el = G.castSpecial(hero, last => { shake = calm ? 0 : last ? 1 : 0.5; if (last) drill(12, WORTH.special, 9); }); banner(G.signature(el), ''); } else { G.flash(h); const big = /Kick|house|Launcher|Uppercut/.test(h.move); drill(2.4, big ? WORTH.heavy : WORTH.hit, big ? 7 : 4); } }; hero.onStage = (s, f) => { G.stageSound(s, f); if (s === 'burst') { shake = calm ? 0 : 1; banner(f.name, `Level ${f.rank}`); hoop(UP, 6); } }; };
   const move = dt => {
     let ix = stick.x + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), iy = -stick.y + (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0); const il = Math.hypot(ix, iy); if (il > 1) { ix /= il; iy /= il; } if (il < 0.12) ix = iy = 0;
     let up = hold.up || keys.Space, down = hold.down || keys.KeyC || keys.ControlLeft, fast = hold.boost || keys.ShiftLeft || keys.ShiftRight; if (fast && !ix && !iy) iy = 1; if (casting > 0) { casting -= dt; ix = iy = 0; up = down = fast = tapUp = false; }     // a signature attack is thrown standing still
@@ -87,10 +93,10 @@ export async function makeExplore(G, saved) {
     const k = aura.material.uniforms.k; k.value = damp(k.value, boosting && speed > 30 ? 1 : 0, 7, dt); aura.visible = k.value > 0.02; if (aura.visible) { aura.material.uniforms.c.value.copy(hero.color); aura.position.copy(pos).y += 1; aura.quaternion.setFromUnitVectors(Z, dir.copy(vel).normalize()); }
     world.uniforms.shade.value.set(pos.x, pos.z, 0.9 + far * 0.03, clamp(0.5 - far * 0.008, 0, 0.5));
   };
-  const ground = () => { const g = Math.max(0.6, world.heightAt(camera.position.x, camera.position.z) + 0.9); if (camera.position.y < g) camera.position.y = g; world.pushOut(camera.position, 0.4); };
+  const ground = () => { const g = Math.max(0.6, world.heightAt(camera.position.x, camera.position.z) + 0.9); if (camera.position.y < g) camera.position.y = g; world.pushOut(camera.position, 0.4); hall.keep(camera.position, pos); };
   const chase = dt => {
     dist = damp(dist, (flying ? 9 + Math.min(speed, 270) * 0.024 : 6.8) * zoom * (camera.aspect < 0.8 ? 1.12 : 1), 4, dt); const fov = (camera.aspect < 0.8 ? 68 : 58) + (calm ? 0 : clamp((speed - 60) / 210, 0, 1) * 18); if (Math.abs(fov - camera.fov) > 0.02) { camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); }
-    const cp = Math.cos(pitch), sp = Math.sin(pitch); dir.set(Math.sin(yaw) * cp, sp, Math.cos(yaw) * cp); eye.copy(pos); eye.y += 1.9; camera.position.copy(eye).addScaledVector(dir, -dist).y += dist * 0.09; ground();
+    /* beside a dummy the camera swings round, so the player does not hide it */ const cp = Math.cos(pitch), sp = Math.sin(pitch); aside = damp(aside, hall.near(pos, 3.2) ? 0.62 : 0, 3, dt); const cy = yaw + aside; dir.set(Math.sin(cy) * cp, sp, Math.cos(cy) * cp); eye.copy(pos); eye.y += 1.9; camera.position.copy(eye).addScaledVector(dir, -dist).y += dist * 0.09; ground();
     camera.lookAt(eye.x + dir.x * 40, eye.y + dir.y * 40, eye.z + dir.z * 40); shake *= Math.exp(-dt * 6); if (shake > 0.01) { camera.position.x += Math.sin(clock * 71) * shake * 0.2; camera.position.y += Math.sin(clock * 83) * shake * 0.2; }
   };
   const Q1 = new THREE.Quaternion(), S1 = new THREE.Vector3(), V1 = new THREE.Vector3(), effects = dt => {
@@ -103,9 +109,9 @@ export async function makeExplore(G, saved) {
   let closest = null, worn = null, declined = null, turn = Math.PI, dueling = null;
   const challenge = r => {
     letGo(); vel.set(0, 0, 0); const old = G.beaten.has(r.i); sound.play('gong');
-    G.duel.offer({ title: `${old ? 'Rematch: ' : ''}${r.name}`, text: `\u201c${r.line}\u201d ${r.sub}, ${r.form.name}.`, name: r.name, palette: r.palette, level: r.level, difficulty: r.difficulty,
+    G.duel.offer({ title: `${old ? 'Rematch: ' : ''}${r.name}`, text: `\u201c${r.line}\u201d ${r.sub}, ${r.form.name}.`, name: r.name, palette: r.palette, level: r.level, difficulty: r.difficulty, worth: old ? WORTH.rival.map(w => w / 2) : WORTH.rival,
       onStart() { dueling = r; casting = 0; acting = leaping = false; boosting = false; aura.visible = lines.visible = false; r.beam.visible = false; hero.object.rotation.set(0, 0, 0); base.set(r.x, r.y, r.z); world.uniforms.shade.value.w = 0; },
-      onEnd(won) { if (!won) return G.level < r.level ? 'Pick a stronger form, or come back when you are ready. Guard when the rival swings, then hit back.' : 'Guard when the rival swings, then hit back. Charge when the rival is down.'; const first = !G.beaten.has(r.i); G.beaten.add(r.i); G.save(); count(); return G.beaten.size === rings.length ? 'That was the last one. You have beaten every rival in the world!' : first ? `${r.name} is beaten. ${G.beaten.size} of ${rings.length} rivals down.` : `${r.name} loses again.`; },
+      onEnd(won) { if (!won) return ''; const first = !G.beaten.has(r.i); G.beaten.add(r.i); G.save(); count(); return G.beaten.size === rings.length ? 'That was the last one. You have beaten every rival in the world!' : first ? `${r.name} is beaten. ${G.beaten.size} of ${rings.length} rivals down.` : `${r.name} loses again.`; },
       onLeave() { dueling = null; declined = r; const h = hero.object.position; if (Math.hypot(h.x, h.z) < 3) { h.set(0, 0, -4); hero.object.rotation.y = 0; } pos.copy(hero.object.position).add(base); pos.y = r.y; seat.copy(hero.object.position); seat.y = 0; facing = yaw = hero.object.rotation.y; pitch = -0.08; vel.set(0, 0, 0); lean = roll = speed = 0; flying = false; hook(); hero.aura.dim = 0.7; hero.rest = 'Idle'; save(); },
       onDecline() { declined = r; } });
   };
@@ -125,7 +131,7 @@ export async function makeExplore(G, saved) {
     if (cardT > 0) { cardT -= dt; if (cardT <= 0.4) card.classList.remove('on'); } else if (queue.length) { const [a, b] = queue.shift(); card.firstElementChild.textContent = a; card.lastElementChild.textContent = b; card.classList.add('on'); cardT = 3; }
     if (dueling) return; places.scrolls.forEach((s, i) => { if (s.got) return; const q = s.o.position; if (Math.abs(q.x - pos.x) < 9 && Math.abs(q.z - pos.z) < 9 && Math.abs(q.y - pos.y - 1) < 9) { s.got = true; s.o.visible = false; got.add(i); count(); save(); sound.play('appear'); hoop(UP, 6); for (let k = 0; k < 14; k++) puff(q.x, q.y, q.z, 0.7, 16, '#ffd23f'); banner(got.size === total ? 'All scrolls found!' : 'Spirit scroll!', `${got.size} of ${total} found`); } });
     if ((look2 -= dt) > 0) return; look2 = 0.25; let here = null, best = 1e9; for (const p of P) { const d = Math.hypot(p.x - pos.x, p.z - pos.z); if (p.id === 'skyshrine' && pos.y < 420) continue; if (d < Math.max(p.r * 1.6, p.r ? 380 : 540) && d < best) { best = d; here = p; } }
-    const name = here ? here.name : BIOMES[world.biomeAt(pos.x, pos.z)]; if (name !== region) { region = name; W[0].textContent = name; }
+    const room = hall.inside(pos, 3); $('drill').classList.toggle('on', room); const name = room ? hall.name : here ? here.name : BIOMES[world.biomeAt(pos.x, pos.z)]; if (name !== region) { region = name; W[0].textContent = name; }
     if (here && !found.has(here.id)) { found.add(here.id); count(); save(); banner(here.name, here.sub); }
     let r = null, rd = 1e9; for (const q of rings) if (!G.beaten.has(q.i)) { const d = Math.hypot(q.x - pos.x, q.z - pos.z); if (d < rd) { rd = d; r = q; } } W[2].textContent = r ? `Nearest rival: ${r.name}, ${Math.max(10, Math.round(rd / 10) * 10)} m` : 'Every rival beaten';
     $('up').textContent = flying ? 'Up' : 'Jump'; $('form').textContent = hero.form ? 'Power down' : 'Power up';
@@ -139,7 +145,7 @@ export async function makeExplore(G, saved) {
     mx.save(); mx.translate(w / 2, w / 2); mx.rotate(yaw - facing); mx.beginPath(); mx.moveTo(0, -17); mx.lineTo(12, 13); mx.lineTo(0, 6); mx.lineTo(-12, 13); mx.closePath(); mx.fillStyle = '#ff5a4a'; mx.lineWidth = 5; mx.strokeStyle = '#1a1238'; mx.lineJoin = 'round'; mx.stroke(); mx.fill(); mx.restore();
   };
   const sheet = $('sheet'), scr = $('scroll'); let scale = 0, chosen = null; const pct = v => (v / S + 0.5) * 100 + '%';
-  const pins = [...P, ...rings].map(p => { const b = document.createElement('button'), duelPin = p.level > 0; b.className = duelPin ? 'pin duel' : 'pin soft'; if (p.id === 'arena' && duelPin) b.classList.add('above'); if (duelPin) b.setAttribute('aria-label', `Rival ${p.name}`); else b.textContent = p.name; b.style.left = pct(p.x); b.style.top = pct(p.z); b.onclick = () => { chosen = p; pins.forEach(([q, c]) => c.classList.toggle('sel', q === p)); $('info').classList.add('on'); $('info').querySelector('b').textContent = p.name; $('info').querySelector('span').textContent = duelPin && G.beaten.has(p.i) ? `${p.sub}, beaten` : p.sub; }; sheet.append(b); return [p, b]; });
+  const pins = [...P, hall, ...rings].map(p => { const b = document.createElement('button'), duelPin = p.level > 0; b.className = duelPin ? 'pin duel' : 'pin soft'; if (p.hall) b.classList.add('over'); if (p.id === 'arena' && duelPin) b.classList.add('above'); if (duelPin) b.setAttribute('aria-label', `Rival ${p.name}`); else b.textContent = p.name; b.style.left = pct(p.x); b.style.top = pct(p.z); b.onclick = () => { chosen = p; pins.forEach(([q, c]) => c.classList.toggle('sel', q === p)); $('info').classList.add('on'); $('info').querySelector('b').textContent = p.name; $('info').querySelector('span').textContent = duelPin && G.beaten.has(p.i) ? `${p.sub}, beaten` : p.sub; }; sheet.append(b); return [p, b]; });
   const resize = (s, cx = 0.5, cy = 0.5) => { const fit = Math.min(scr.clientWidth, scr.clientHeight); scale = clamp(s, fit, 2600); sheet.classList.toggle('small', scale < 620); sheet.style.width = sheet.style.height = scale + 'px'; scr.scrollLeft = cx * scale - scr.clientWidth / 2; scr.scrollTop = cy * scale - scr.clientHeight / 2; };
   const mid = () => [(scr.scrollLeft + scr.clientWidth / 2) / scale, (scr.scrollTop + scr.clientHeight / 2) / scale];
   const atlas = () => { letGo(); const im = sheet.querySelector('img'); if (!im.src) im.src = 'map.jpg'; $('atlas').classList.add('on'); pins.forEach(([p, b]) => { b.classList.toggle('got', p.level ? G.beaten.has(p.i) : found.has(p.id)); b.classList.remove('sel'); }); $('info').classList.remove('on'); chosen = null; const m = $('me'); m.style.left = pct(clamp(pos.x, -S / 2, S / 2)); m.style.top = pct(clamp(pos.z, -S / 2, S / 2)); m.style.transform = `rotate(${Math.PI - facing}rad)`; resize(scale || Math.max(scr.clientWidth, scr.clientHeight, 1000), clamp(pos.x / S + 0.5, 0, 1), clamp(pos.z / S + 0.5, 0, 1)); };
@@ -148,6 +154,7 @@ export async function makeExplore(G, saved) {
   const VIEW = { emberleaf: [560, 165, 0.45], arena: [330, 110, 0.5], nova: [760, 230, 2.9], harbor: [620, 90, -1.75], blade: [760, 260, 0.6], skyshrine: [420, 720, 0.5], falls: [420, 120, 0.12], monastery: [300, 95, 0.12], volcano: [1150, 620, 2.9], crystal: [330, 90, 0.4], jade: [760, 230, 0.6], blossom: [250, 60, 1.0], crater: [480, 190, 0.4], rustfang: [340, 85, 0.35], oasis: [300, 80, 0.6], ribs: [380, 110, 0.7], sleeper: [330, 90, 0.18], watch: [230, 60, 0.5] };
   const settle = () => { vel.set(0, 0, 0); flying = true; world.resetMood(); queue = []; cardT = 0; card.classList.remove('on'); look2 = 0; };
   const visit = p => {
+    if (p.hall) { pos.copy(p.start); yaw = facing = Math.PI; pitch = -0.1; flying = false; vel.set(0, 0, 0); settle(); return; }
     if (p.level) { let a = 0, best = 1e9; for (let i = 0; i < 12; i++) { const w = i / 12 * 6.2832, h = world.floorAt(p.x + Math.sin(w) * 34, p.z + Math.cos(w) * 34); if (Math.abs(h - p.y) < best) { best = Math.abs(h - p.y); a = w; } } pos.set(p.x + Math.sin(a) * 34, 0, p.z + Math.cos(a) * 34); pos.y = Math.max(p.y, world.floorAt(pos.x, pos.z)) + 5; yaw = facing = a + Math.PI; pitch = -0.12; declined = null; settle(); return; }
     const [d, h, a] = VIEW[p.id]; pos.set(p.x + Math.sin(a) * d, 0, p.z + Math.cos(a) * d); const low = Math.max(0, world.heightAt(p.x, p.z)); pos.y = p.id === 'skyshrine' ? h : Math.max(low + h, world.heightAt(pos.x, pos.z) + 30); if (p.id === 'volcano') pos.y = 900; yaw = facing = Math.atan2(p.x - pos.x, p.z - pos.z); pitch = { blade: 0.1, falls: 0.02, volcano: -0.24, jade: 0.02, skyshrine: -0.02 }[p.id] ?? -0.14; settle();
   };
@@ -158,7 +165,7 @@ export async function makeExplore(G, saved) {
   let saveT = 5;
   const size = () => { camera.aspect = view.w / view.h; camera.updateProjectionMatrix(); }; size(); count();
   return {
-    world, places, rings, scene, camera, pos, vel, stick, hold, atlas, visit, state, save, size, ACT, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
+    world, places, rings, hall, scene, camera, pos, vel, stick, hold, atlas, visit, state, save, size, ACT, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
     enter() { active = true; document.body.classList.add('world'); hero.show(true); hero.aura.dim = 0.7; if (hero.form) hero.powerDown(); acting = leaping = false; casting = 0; seat.set(0, 0, 0); hero.rest = 'Idle'; hero.play('Idle'); hook(); count(); worn = null; world.resetMood(); },
     exit() { if (dueling) G.duel.leave(); save(); letGo(); shutMap(); active = false; fx.clear(); document.body.classList.remove('world'); hero.aura.dim = 1; if (hero.form) hero.powerDown(); },
     refresh() { count(); paintBeams(); },
@@ -168,7 +175,7 @@ export async function makeExplore(G, saved) {
       clock += dt;
       if (dueling) { G.duel.update(dt, camera); if (dueling) { camera.position.add(base); ground(); pos.copy(hero.object.position).add(base); speed = 0; effects(dt); } }
       else { if (busyScreen()) { vel.set(0, 0, 0); speed = 0; } else move(dt); body(dt); chase(dt); effects(dt); meet(dt); if (!document.querySelector('dialog[open]')) drawMini(dt); }
-      G.dojo.flash(dt, camera); notice(dt); world.update(dt, camera); places.update(dt, camera); stage.outdoors(world, dueling ? hero.object.position : seat, !!dueling);
+      G.dojo.flash(dt, camera); notice(dt); hall.update(dt); world.update(dt, camera); places.update(dt, camera); stage.outdoors(world, dueling ? hero.object.position : seat, !!dueling);
       if ((saveT -= dt) < 0 && !dueling) { saveT = 5; save(); }
     },
     // the land first, then the fighters over it with the same depth, seen from the same spot measured from the stage's origin

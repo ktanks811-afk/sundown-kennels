@@ -61,7 +61,7 @@ export function makeFirst(G) {
   const spin = () => {
     if (G.power) return; const power = rollPower(), all = Object.keys(MARK), run = G.calm ? 1 : 24;
     // saved before the reel turns, so closing the game does not lose the power or give a second roll
-    G.power = power; G.fresh = false; G.level = firstForm(power).level; G.save(); G.sound.unlock(); G.sound.play('gather');
+    G.power = power; G.xp = 0; G.fresh = false; G.level = firstForm(power).level; G.save(); G.sound.unlock(); G.sound.play('gather');
     const cells = Array.from({ length: run }, (_, i) => all[(i * 4 + Math.floor(Math.random() * 3)) % 15]); strip.replaceChildren(...cells.map(cell), cell(power)); side.className = 'side wait'; roll.className = 'open';
     const H = 246, time = G.calm ? 400 : 3600, begin = performance.now() + 500; let at = 0, over = false;
     const land = () => { if (over) return; over = true; strip.style.transform = `translateY(${-run * H}px)`; reveal(); };
@@ -72,11 +72,11 @@ export function makeFirst(G) {
   const reveal = () => {
     const form = firstForm(G.power), o = rarityOf(G.power), tag = el('p', { className: 'tag', textContent: o.rarity }); tag.style.background = o.color; world(); step('done');
     G.sound.play(o.chance < 20 ? 'win' : 'gong'); G.dojo.go(form.level);
-    side.replaceChildren(tag, el('h2', { textContent: `${G.power} power` }), el('button', { className: 'alt', textContent: 'Try the special', onclick: e => { const b = e.target, ready = () => { if (!document.body.classList.contains('first')) return; if (G.hero.transforming) return setTimeout(ready, 100); b.disabled = false; G.dojo.special(); }; b.disabled = true; ready(); } }), enter, el('button', { className: 'alt', textContent: 'Go to the dojo', onclick: finish })); side.className = 'side';
+    side.replaceChildren(tag, el('h2', { textContent: `${G.power} power` }), el('button', { className: 'alt', textContent: 'Try the special', onclick: e => { const b = e.target, ready = () => { if (!document.body.classList.contains('first')) return; if (G.hero.transforming) return setTimeout(ready, 100); b.disabled = false; G.dojo.special(); }; b.disabled = true; ready(); } }), enter, el('button', { className: 'alt', textContent: 'Train at the dojo', onclick: () => { finish(); $('drills').click(); } })); side.className = 'side';
   };
 
   // ---------- the home screen: a player from before the scroll existed still gets theirs
-  const gift = $('gift'), line = $('mypower'), refresh = () => { gift.hidden = !!G.power; line.textContent = G.power ? `Your power: ${G.power}` : ''; line.hidden = !G.power; };
+  const gift = $('gift'), refresh = () => { gift.hidden = !!G.power; G.training.paint(); G.dojo.show(G.level); };
   const start = () => {
     name.value = G.maker.outfit?.name || ''; say.textContent = ''; app.hidden = !G.fresh || $('install').hidden;
     document.body.classList.add('first'); step('name'); G.maker.load().catch(() => {});
