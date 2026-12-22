@@ -6,7 +6,7 @@ Plain HTML and ES modules. No framework and no build step; three.js and the font
 
 ## Changing the game
 
-After changing any file, run `node tools/stamp.mjs`. It writes each file's fingerprint into `sw.js`, which is how phones know what to fetch again. Players get the new version the next time they start the game after it has been fetched.
+After changing any file, run `node tools/stamp.mjs`. It writes each file's fingerprint into `sw.js`, which is how phones know what to fetch again. Players get the new version when they start the game or come back to its home screen.
 
 - `game.js` starts the game and switches between the dojo and the world
 - `dojo.js` home screen, forms and character creator; `explore.js` open world
@@ -15,6 +15,9 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `train.js` levels: what training is worth and what each level costs; `hall.js` the training dojo and its dummies
 - `skills.js` mastery: every move, power and weapon ranks up from 1 to 5 by being used; the words and costs are there, what a rank does is in `ninja-fight.js`
 - `armory.js` coins, prices, what the player owns and holds; `shop.js` the shop building, `market.js` the shop screen. Coins are saved as everything ever earned, and what is owned is taken off
+- `poses.js` victory poses; `weather.js` day, night and storms (by the clock, so the same for everyone); `wreck.js` things that break and craters
+- `camps.js` bandit camps: where they are, how strong, what they pay (add camps only at the end); `gang.js` fighting several at once
+- `forge.js` weapon upgrades: costs, damage, legendary names and looks. Materials are saved like coins
 - `gps.js` the guide to a place picked on the map: straight there in the air, over land on foot
 - `ninja-weapons.js` weapon and item models and numbers; `ninja-poses.js` and `ninja-arms.js` how they are held and swung; `ninja-armfx.js` cuts, throws and weapon specials; `ninja-tricks.js` afterimages, clones and flash steps. A weapon's moves replace the bare-hand moves of the same name, so the fight rules stay the same
 - `motion.js` scene wipes, speed lines and pops; the slants and entrances are at the end of the styles in `index.html`; the living home screen is in `dojo.js` and `stage.js`
