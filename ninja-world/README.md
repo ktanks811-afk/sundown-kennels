@@ -9,6 +9,7 @@ Plain HTML and ES modules. No framework and no build step; three.js and the font
 After changing any file, run `node tools/stamp.mjs`. It writes each file's fingerprint into `sw.js`, which is how phones know what to fetch again. Players get the new version when they start the game or come back to its home screen.
 
 - `game.js` starts the game and switches between the dojo and the world
+- `form-tricks.js` each element's trick and each level's twist in words; `form-fight.js` how a trick opens, plays and lands; `forms-screen.js` the Forms screen with "Try it" (test: `tests/forms.cjs`)
 - `dojo.js` home screen, forms and character creator; `explore.js` open world
 - `duel.js`, `rivals.js` the fights and the 15 rivals (add rivals only at the end: saves count by position)
 - `first.js` the first start: name, clothes, and the free scroll with its odds
