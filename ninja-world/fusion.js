@@ -34,7 +34,7 @@ export const packFusion = p => p ? [...p.els.map(e => ELS.indexOf(e)), p.stage] 
 
 // the ninja's part: arms wide, the powers drawn in between the palms, and the burst that throws the arms open
 const BANG = 2.3, END = 3.5;
-const clip = n => { const W = { ...REST, yaw: 0, twist: 0, look: 0, fl: [0.27, 0.05, 22, 0, 0], fr: [-0.27, -0.02, -22, 0, 0] }, wide = { ...W, hip: [0, -0.10, 0], lean: -8, nod: -8, r: [-0.66, 1.42, 0.16], l: [0.66, 1.42, 0.16], w: [-0.7, 0.7, 0.2] }, near = { ...W, hip: [0, -0.26, 0], lean: 12, nod: 10, r: [-0.24, 1.18, 0.40], l: [0.24, 1.18, 0.40], w: [0, 0.8, 0.6] }, out = { ...W, hip: [0, 0.03, 0], lean: -14, nod: -26, r: [-0.60, 1.74, 0.05], l: [0.60, 1.74, 0.05], w: [-0.6, 0.8, 0.1] }, hold = { ...W, hip: [0, -0.04, 0], lean: -4, nod: -4, twist: -6, look: 16, r: [-0.36, 0.98, 0.10], l: [0.58, 1.26, 0.32], w: [-0.4, -0.5, 0.6] }, k = (t, p, m) => ({ ...p, ...m, t });
+const clip = n => { const W = { ...REST, yaw: 0, twist: 0, look: 0, fl: [0.27, 0.05, 22, 0, 0], fr: [-0.27, -0.02, -22, 0, 0] }, wide = { ...W, hip: [0, -0.10, 0], lean: -8, nod: -8, r: [-0.66, 1.42, 0.16], l: [0.66, 1.42, 0.16], w: [-0.7, 0.7, 0.2] }, near = { ...W, hip: [0, -0.26, 0], lean: 12, nod: 10, r: [-0.24, 1.18, 0.40], l: [0.24, 1.18, 0.40], w: [0, 0.8, 0.6] }, out = { ...W, hip: [0, 0.03, 0], lean: -14, nod: -26, r: [-0.60, 1.74, 0.05], l: [0.60, 1.74, 0.05], w: [-0.6, 0.8, 0.1] }, hold = { ...W, hip: [0, -0.04, 0], lean: -4, nod: -4, twist: -6, look: 16, r: [-0.36, 0.98, 0.10], l: [0.50, 1.26, 0.32], w: [-0.4, -0.5, 0.6] }, k = (t, p, m) => ({ ...p, ...m, t });
   return new Poser(n).clip('Fusing', [k(0, REST), k(0.4, wide), k(1.0, wide, { hip: [0, -0.14, 0] }), k(1.7, near), k(2.2, near, { hip: [0, -0.32, 0], lean: 18, r: [-0.17, 1.14, 0.42], l: [0.17, 1.14, 0.42] }), k(BANG + 0.08, out), k(BANG + 0.5, out, { lean: -10 }), { ...k(END, hold), hold: true }], END); };
 
 export function makeFusion(G, kept) {
@@ -45,7 +45,7 @@ export function makeFusion(G, kept) {
   hero.learn('Fusing', clip(hero), { loop: false, hold: true });
 
   // ---------- what floats round the ninja: the chosen powers, or the fused one
-  const at = V(), p = V(), HANDS = V(0, 1.22, 0.62), OVER = V(0.70, 1.78, 0.34);
+  const at = V(), p = V(), HANDS = V(0, 1.22, 0.62), OVER = V(0.60, 1.78, 0.34);
   const drop = () => { for (const b of balls) b.drop(); balls = []; one?.drop(); one = null; };
   const float = () => { const old = new Map(balls.map(b => [b.el, b])); if (same(sel)) { drop(); one = fusedOrbAt(scene.scene, sel, stage(sel), 0.62); one.t = 0; return; } one?.drop(); one = null; balls = sel.map(e => { const b = old.get(e) || Object.assign(orbAt(scene.scene, e, 0.62), { el: e, t: 0 }); old.delete(e); return b; }); for (const b of old.values()) b.drop(); };
   const bang = () => {
