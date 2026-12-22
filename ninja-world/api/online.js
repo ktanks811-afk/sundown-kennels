@@ -25,7 +25,7 @@ async function heartbeat() {
 const RUDE = /n[i1]gg|f[a4]gg?[o0]t|fuck|shit|cunt|bitch|rape|nazi|hitler|porn|penis|vagina|whore|slut|retard|k[i1]ke|pedo/;
 export const cleanName = v => { const s = String(v ?? '').normalize('NFKC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16); return !s || RUDE.test(s.toLowerCase().replace(/[ _.'-]/g, '')) ? 'Ninja' : s; };
 const num = (v, lo, hi, d = lo) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d, word = v => typeof v === 'string' && /^[a-z]{1,12}$/.test(v) ? v : null;
-const cleanMe = m => ({ name: cleanName(m?.name), level: Math.round(num(m?.level, 1, 300)), weapon: word(m?.weapon) || 'fists', tool: word(m?.tool), outfit: m?.outfit && typeof m.outfit === 'object' && JSON.stringify(m.outfit).length < 5000 ? m.outfit : null });
+const cleanMe = m => ({ name: cleanName(m?.name), level: Math.round(num(m?.level, 1, 300)), weapon: word(m?.weapon) || 'fists', tool: word(m?.tool), ranks: Array.isArray(m?.ranks) ? m.ranks.slice(0, 40).map(v => Math.round(num(v, 1, 5))) : [], outfit: m?.outfit && typeof m.outfit === 'object' && JSON.stringify(m.outfit).length < 5000 ? m.outfit : null });
 const row = (s, n) => Array.isArray(s) && s.length <= n && s.every(v => Number.isFinite(v) || typeof v === 'string' && v.length < 24) ? s : null;
 
 // what a player whose line just dropped must still hear waits until they are back; positions do not

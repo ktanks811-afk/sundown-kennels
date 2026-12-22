@@ -13,6 +13,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `duel.js`, `rivals.js` the fights and the 15 rivals (add rivals only at the end: saves count by position)
 - `first.js` the first start: name, clothes, and the free scroll with its odds
 - `train.js` levels: what training is worth and what each level costs; `hall.js` the training dojo and its dummies
+- `skills.js` mastery: every move, power and weapon ranks up from 1 to 5 by being used; the words and costs are there, what a rank does is in `ninja-fight.js`
 - `armory.js` coins, prices, what the player owns and holds; `shop.js` the shop building, `market.js` the shop screen. Coins are saved as everything ever earned, and what is owned is taken off
 - `gps.js` the guide to a place picked on the map: straight there in the air, over land on foot
 - `ninja-weapons.js` weapon and item models and numbers; `ninja-poses.js` and `ninja-arms.js` how they are held and swung; `ninja-armfx.js` cuts, throws and weapon specials; `ninja-tricks.js` afterimages, clones and flash steps. A weapon's moves replace the bare-hand moves of the same name, so the fight rules stay the same
@@ -27,6 +28,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
     python3 -m http.server 8000                 # then open http://localhost:8000
     TOUCH=1 node tests/run.cjs tests/b.cjs 740 360   # controls and layout on a phone (needs Playwright)
     TOUCH=1 node tests/run.cjs tests/shop.cjs 844 390   # weapons, shop, map signs and GPS
+    TOUCH=1 node tests/run.cjs tests/skills.cjs 844 390   # mastery ranks
     TOUCH=1 node tests/run.cjs tests/account.cjs 844 390   # accounts
     node tests/online.cjs                       # two players: servers, challenges, duels, a dropped line (npm install first; SITE_URL=... tests a live site)
     node tests/app.cjs <a copy of this folder>       # offline play and updating

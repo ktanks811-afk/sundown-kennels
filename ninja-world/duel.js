@@ -6,12 +6,13 @@ import * as THREE from 'three';
 import { FORMS, RIVAL } from './ninja-fighter.js';
 import { SIGNATURES } from './ninja-specials.js';
 import { Fight, COST } from './ninja-fight.js';
+import { flat } from './skills.js';
 import { WEAPONS, TOOLS } from './ninja-weapons.js';
 const $ = id => document.getElementById(id);
 export const open = d => { d.show(); $('shade').hidden = false; }, shut = d => { d.close(); $('shade').hidden = !document.querySelector('dialog[open]'); };
 
 export function makeDuel(G) {
-  const { hero, rival, fx, sound, stage, view, touch, calm, motion } = G; const A0 = G.armory; let punch = 0, hits = 0, orbit = null, wide = 0; let on = false, foe = null, again = false, paused = false, bannerT = 0, shake = 0, clock = 0, word = '', alone = false;
+  const { hero, rival, fx, sound, stage, view, touch, calm, motion } = G; const A0 = G.armory; let punch = 0, hits = 0, orbit = null, wide = 0; let on = false, foe = null, again = false, paused = false, bannerT = 0, shake = 0, clock = 0, word = '', alone = false, grown = [];
   const pad = { x: 0, y: 0, guard: false, charge: false }, keys = new Set(), held = new Set(), stick = new THREE.Vector2(), input = { move: new THREE.Vector3(), guard: false, charge: false }, H = ['h0', 'h1'].map(id => ({ name: $(id).querySelector('b'), lag: $(id).querySelector('.lag'), hp: $(id).querySelector('.hp .now'), en: $(id).querySelector('.en .now') }));
   const say = (t, s = 1.2) => { const b = $('banner').firstElementChild; b.textContent = t; b.classList.add('on'); motion.slam(b); bannerT = s; };
   const drop = () => { keys.clear(); held.clear(); Object.assign(pad, { x: 0, y: 0, guard: false, charge: false }); stick.set(0, 0); $('stick').firstElementChild.style.transform = ''; document.querySelectorAll('#acts .held').forEach(b => b.classList.remove('held')); };
@@ -26,7 +27,8 @@ export function makeDuel(G) {
     if (type === 'damage' && d > 4) { motion.jolt(H[who.side].hp.parentNode, Math.min(1.6, 0.4 + d / 60)); punch = Math.max(punch, Math.min(1, d / 70)); }
     if (type === 'special') { say(SIGNATURES[d], 1.1); motion.burst(); } if (type === 'art') { say(d.art, 0.8); motion.burst(d.color); } if (type === 'clash') { say('Clash!', 0.6); punch = 0.8; } if (type === 'dodged' && mine) say('Dodged', 0.5); if (type === 'repel' && mine) say('Repelled!', 0.7);
     if (type === 'stage' && d.stage === 'burst') { say(d.form.name, 1.3); motion.burst(); stage.tone.set(d.form.glow[0]); }
-    if (type === 'result') { again = true; paused = false; const D = foe.difficulty ?? G.difficulty, all = foe.worth[D], points = mine ? all : all * 0.25 * (1 - Math.max(0, fight.rival.hp) / 1000), extra = foe.onEnd?.(mine), up = G.training.add(points), coins = Math.round((foe.purse?.[D] || 0) * (mine ? 1 : 0.1)); if (coins) A0.earn(coins); if (up) { sound.play('appear'); motion.burst(); formText(); } menu(mine ? 'You win!' : 'You lose', [extra, up ? `Level ${up} unlocked: ${FORMS[G.level - 1].name}!` : points >= 0.5 && `+${Math.round(points)} training.`, coins && `+${coins} coins.`].filter(Boolean).join(' ')); }
+    if (type === 'skill') { if (G.skills.use(d.k, d.n)) { if (!foe.net) fight.hero.ranks = G.skills.ranks(); grown = grown.filter(k => k !== d.k).concat(d.k); $('grow').replaceChildren(Object.assign(document.createElement('b'), { textContent: G.skills.name(d.k) }), Object.assign(document.createElement('span'), { textContent: G.skills.change(d.k) })); $('grow').classList.add('on'); motion.slam($('grow').firstChild); motion.burst(); sound.play('appear'); $('grow').dataset.t = clock + 2.4; } }
+    if (type === 'result') { again = true; paused = false; const D = foe.difficulty ?? G.difficulty, all = foe.worth[D], points = mine ? all : all * 0.25 * (1 - Math.max(0, fight.rival.hp) / 1000), extra = foe.onEnd?.(mine), up = G.training.add(points), coins = Math.round((foe.purse?.[D] || 0) * (mine ? 1 : 0.1)); if (coins) A0.earn(coins); if (up) { sound.play('appear'); motion.burst(); formText(); } menu(mine ? 'You win!' : 'You lose', [extra, up ? `Level ${up} unlocked: ${FORMS[G.level - 1].name}!` : points >= 0.5 && `+${Math.round(points)} training.`, coins && `+${coins} coins.`, grown.length && `Ranked up: ${grown.map(G.skills.name).join(', ')}.`].filter(Boolean).join(' ')); }
   };
   const fight = new Fight({ hero, rival, fx, sound, onEvent, onShake: k => { shake = calm ? 0 : Math.max(shake, k); } }); if (calm) fight.slowmo = () => {};
   const camAt = new THREE.Vector3(), look = new THREE.Vector3(), f1 = new THREE.Vector3(), f2 = new THREE.Vector3(), f3 = new THREE.Vector3(), f4 = new THREE.Vector3(), f5 = new THREE.Vector3(), line = new THREE.Vector3(0, 0, 1), put = (el, k) => { el.style.transform = `scaleX(${Math.max(0, k).toFixed(3)})`; };
@@ -36,10 +38,11 @@ export function makeDuel(G) {
     // a practice rival brings a weapon when the player does
     A0.foe.equip(foe.purse && foe.weapon || (armed ? any(WEAPONS.slice(1)).id : 'fists'), { quiet: true }); if (A0.foe.chain) A0.foe.chain.root.position.set(0, 0, 0); fight.hero.tool = A0.tool; fight.rival.tool = foe.weapon ? TOOLS.find(t => t.id === foe.tool) || null : armed ? any([null, TOOLS[0], TOOLS[1]]) : null; A0.refresh();
     const near = Math.round(G.training.might() * 300) - 8 + Math.floor(Math.random() * 20);      // a practice rival is about as strong as the player
-    fight.start({ net: foe.net || null, level: G.level, stats: G.training.stats(), difficulty: foe.difficulty ?? G.difficulty, rivalLevel: foe.level || Math.min(300, Math.max(1, near)) }); A0.arms.tricks.ready(); A0.foe.tricks.ready(); line.set(0, 0, 1); camAt.set(-1.6, 1.9, -6.5); look.set(0, 1, 0); stage.shadowSize(true);
+    grown = []; const skill = foe.level ? 1 + Math.floor((FORMS[foe.level - 1].rank - 1) / 7) : G.skills.average;      // a practice rival is as practised as the player
+    fight.start({ net: foe.net || null, ranks: G.skills.ranks(), rivalRanks: flat(skill), level: G.level, stats: G.training.stats(), difficulty: foe.difficulty ?? G.difficulty, rivalLevel: foe.level || Math.min(300, Math.max(1, near)) }); A0.arms.tricks.ready(); A0.foe.tricks.ready(); line.set(0, 0, 1); camAt.set(-1.6, 1.9, -6.5); look.set(0, 1, 0); stage.shadowSize(true);
   };
   const leave = () => {
-    paused = false; if (!on) return; on = false; fight.stop(); for (const a of [A0.arms, A0.foe]) a.tricks.act = null; drop(); hero.aura.dim = 1; document.body.classList.remove('fighting', 'hurt'); $('banner').firstElementChild.classList.remove('on'); $('combo').classList.remove('on'); stage.shadowSize(false); foe.onLeave?.();
+    paused = false; if (!on) return; on = false; fight.stop(); for (const a of [A0.arms, A0.foe]) a.tricks.act = null; drop(); hero.aura.dim = 1; document.body.classList.remove('fighting', 'hurt'); $('grow').classList.remove('on'); $('banner').firstElementChild.classList.remove('on'); $('combo').classList.remove('on'); stage.shadowSize(false); foe.onLeave?.();
   };
   $('diff').onclick = e => { if (e.target.dataset.d) { G.difficulty = +e.target.dataset.d; G.save(); $('diff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === G.difficulty)); } };
   $('begin').onclick = () => { if (foe.net && !paused) { $('begin').disabled = true; $('mp').hidden = false; $('mp').textContent = `Waiting for ${foe.name}`; return foe.onAgain(); } shut($('menu')); G.fullscreen(); if (paused) paused = false; else enter(); };
@@ -74,11 +77,12 @@ export function makeDuel(G) {
         if (fight.state === 'ready' && fight.clock > 0.62) { const u = (1.5 - fight.clock) / 0.88; camAt.copy(B).addScaledVector(line, -1.95 - A0.foe.info.reach * 0.7 + u * 0.35).addScaledVector(f2.set(-line.z, 0, line.x), 0.9 - u * 0.5).setY(1.25 + u * 0.25); look.copy(B).setY(1.42); }
         if (done) { const W = fight.winner.pos; orbit ??= Math.atan2(camAt.x - W.x, camAt.z - W.z); orbit += dt * 0.8; camAt.lerp(f1.set(W.x + Math.sin(orbit) * 3.1, 0.85, W.z + Math.cos(orbit) * 3.1), 1 - Math.exp(-dt * 3)); look.lerp(f1.copy(W).setY(1.15), 1 - Math.exp(-dt * 5)); }
       }
+      if (clock > +$('grow').dataset.t) $('grow').classList.remove('on');
       camera.position.copy(camAt); camera.lookAt(look);
       shake *= Math.exp(-dt * 7); camera.position.x += shake * 0.030 * Math.sin(clock * 61); camera.position.y += shake * 0.030 * Math.sin(clock * 73 + 1);
       if (!calm) camera.rotateZ(shake * 0.012 * Math.sin(clock * 47)); punch *= Math.exp(-dt * 8); const fov = (tall ? 54 : 40) * (1 - (calm ? 0 : 0.09 * punch)); if (camera.fov !== fov || camera.zoom !== 1) { camera.fov = fov; camera.zoom = 1; camera.updateProjectionMatrix(); }
-      [fight.hero, fight.rival].forEach((f, i) => { const h = H[i], n = i ? foe.name || 'Rival' : G.maker.name, t = f.form ? `${n}, ${f.form.name}` : n; if (h.name.textContent !== t) h.name.textContent = t; put(h.hp, f.hp / 1000); put(h.lag, f.shown / 1000); put(h.en, f.energy); h.hp.parentNode.classList.toggle('low', f.hp < 300); h.en.parentNode.classList.toggle('ready', f.energy >= COST.special / 100); });
-      const me = fight.hero, pw = me.form ? 'Power down' : 'Power up', pb = $('acts').querySelector('[data-k=power]'); if (pb.textContent !== pw) pb.textContent = pw; for (const b of $('acts').children) { const c = COST[b.dataset.k]; b.classList.toggle('no', !!c && me.energy < c / 100 && !(b.dataset.k === 'power' && me.form)); }
+      [fight.hero, fight.rival].forEach((f, i) => { const h = H[i], n = i ? foe.name || 'Rival' : G.maker.name, t = f.form ? `${n}, ${f.form.name}` : n; if (h.name.textContent !== t) h.name.textContent = t; put(h.hp, f.hp / 1000); put(h.lag, f.shown / 1000); put(h.en, f.energy); h.hp.parentNode.classList.toggle('low', f.hp < 300); h.en.parentNode.classList.toggle('ready', f.energy >= f.cost('special')); });
+      const me = fight.hero, pw = me.form ? 'Power down' : 'Power up', pb = $('acts').querySelector('[data-k=power]'); if (pb.textContent !== pw) pb.textContent = pw; for (const b of $('acts').children) { const c = COST[b.dataset.k] && me.cost(b.dataset.k); b.classList.toggle('no', !!c && me.energy < c && !(b.dataset.k === 'power' && me.form)); }
       document.body.classList.toggle('hurt', me.hp > 0 && me.hp < 300); if (me.combo > hits && me.combo > 1) motion.pop($('combo'), 1.4 + Math.min(1, me.combo * 0.08)); hits = me.combo; if (me.combo > 1) { $('combo').textContent = `${me.combo} hits`; $('combo').classList.add('on'); } else $('combo').classList.remove('on'); if (bannerT > 0 && (bannerT -= dt) <= 0) $('banner').firstElementChild.classList.remove('on');
     },
   };
