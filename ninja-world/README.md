@@ -11,6 +11,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `game.js` starts the game and switches between the dojo and the world
 - `dojo.js` home screen, forms and character creator; `explore.js` open world
 - `duel.js`, `rivals.js` the fights and the 15 rivals (add rivals only at the end: saves count by position)
+- `first.js` the first start: name, clothes, and the free scroll with its odds
 - `app.js`, `sw.js`, `manifest.webmanifest` the installable app
 
 ## Running and testing

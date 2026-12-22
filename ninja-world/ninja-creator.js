@@ -59,7 +59,7 @@ export function creator({ game, renderer, hero, onOpen, onClose, onBusy, sound }
       body.append(head('Name'), n, head('Build'), el('div', { className: 'row' }, ...Object.keys(SHAPES).map(s => el('button', { textContent: s, 'aria-pressed': o.shape === s, onclick: () => change(() => { o.shape = s; }) }))),
         head('Height'), el('input', { type: 'range', min: .88, max: 1.12, step: .01, value: o.height, 'aria-label': 'Height', onchange: e => change(() => { o.height = +e.target.value; }, false) }), head('Skin'), swatches(SKINS, o.skin, c => change(() => { o.skin = c; })),
         ...['Main colour of the outfit', 'Second colour', 'Trim'].flatMap((t, i) => [head(t), swatches(DYES, o.colors[i], c => change(() => { o.colors[i] = c; }))]),
-        head('Start over'), el('div', { className: 'row' }, el('button', { textContent: 'Default outfit', onclick: () => change(() => { o = { ...defaultOutfit(), name: o.name }; }) }), el('button', { textContent: 'Play as the original ninja', onclick: () => { api.reset(); close(); } })));
+        head('Start over'), el('div', { className: 'row' }, el('button', { textContent: 'Default outfit', onclick: () => change(() => { o = { ...defaultOutfit(), name: o.name }; }) }), ...(after ? [] : [el('button', { textContent: 'Play as the original ninja', onclick: () => { api.reset(); close(); } })])));
     } else if (tab === 'hair') body.append(grid(...Object.keys(HAIRS).map(h => item('hair', h, h, o.hair === h, () => change(() => { o.hair = h; })))), head('Hair colour'), swatches(DYES, o.hairTip, c => change(() => { o.hairTip = c; const k = new THREE.Color(c).multiplyScalar(.35); o.hairRoot = '#' + k.getHexString(); })), head('Root colour'), swatches(DYES, o.hairRoot, c => change(() => { o.hairRoot = c; })));
     else if (tab === 'look') body.append(head('Eyes'), grid(...W.items('eyes').map(i => item('eyes', i.n, i.n, o.eyes === i.n, () => change(() => { o.eyes = i.n; })))), head('Eye colour'), swatches(['#35e0e6', '#2f7fe0', '#3f9a4a', '#a9cc3b', '#f0b440', '#f0633a', '#d22b3c', '#9a5be0', '#8c5a33', '#5a2d1c', '#aeb4c2', '#1b1c26'], o.iris, c => change(() => { o.iris = c; })), head('Scars and face paint'), grid(item('mark', null, 'None', !o.mark, () => change(() => { o.mark = ''; })), ...W.items('mark').map(i => item('mark', i.n, i.n, o.mark === i.n, () => change(() => { o.mark = i.n; })))));
     else {
@@ -80,10 +80,12 @@ export function creator({ game, renderer, hero, onOpen, onClose, onBusy, sound }
     el('button', { textContent: 'Undo', disabled: true, onclick: () => { if (!past.length) return; o = JSON.parse(past.pop()); wear(); save(); paint(); bar.children[1].disabled = !past.length; } }),
     el('button', { textContent: 'Moves', onclick: () => { const m = ['Combo', 'Kick', 'Backflip', 'Run', 'Special'][tries++ % 5]; hero.rest = 'Idle'; m === 'Combo' ? hero.combo() : m === 'Special' ? hero.special() : hero.play(m); if (m === 'Run') setTimeout(() => { if (hero.current === 'Run') hero.play('Idle'); }, 2500); } }),
     el('button', { textContent: 'Done', className: 'go', onclick: () => close() }));
-  let isOpen = false; const close = () => { if (!isOpen) return; isOpen = false; job++; document.body.classList.remove('making'); hero.travel = true; hero.rest = 'Idle'; hero.play('Idle'); save(); onClose?.(); };
+  let isOpen = false, after = null; const close = () => { if (!isOpen) return; isOpen = false; job++; document.body.classList.remove('making'); hero.travel = true; hero.rest = 'Idle'; hero.play('Idle'); save(); onClose?.(); const f = after; after = null; f?.(); };
   const api = {
     get open() { return isOpen; }, get outfit() { return o; }, get name() { return o?.name || 'Ninja'; }, get focus() { return FOCUS[tab]; }, close, wardrobe: () => W,
-    async show() { await ready(); if (!o) o = defaultOutfit(); isOpen = true; document.body.classList.add('making'); hero.travel = false; onOpen?.(); wear(); save(); paint(true); },
+    load: ready,
+    // name: a new name to start with. done: what the last button says. onDone: called once when the creator closes
+    async show({ name = '', done = 'Done', onDone = null } = {}) { await ready(); if (!o) o = defaultOutfit(); if (name) o.name = name; after = onDone; bar.lastChild.textContent = done; isOpen = true; document.body.classList.add('making'); hero.travel = false; onOpen?.(); wear(); save(); paint(true); },
     // put the saved character back on when the game starts
     async restore() { if (!o) return; await ready(); wear(); },
     // put on an outfit brought over from somewhere else

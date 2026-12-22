@@ -20,6 +20,7 @@ export function makeDojo(G) {
   const place = () => {
     const { w, h } = view; camera.near = 0.1; camera.far = 200; camera.aspect = w / h;
     if (making()) { const side = w > h; camera.setViewOffset(w, h, side ? w * .29 : 0, side ? h * .06 : h * .27, w, h); return 5; }
+    if (G.framing) { camera.setViewOffset(w, h, w > h ? w * G.framing : 0, w > h ? 0 : -h * .2, w, h); return 5; }
     const f = fighting(), below = f ? (w > h ? 0 : Math.min(h * 0.3, 230)) : $('dock').offsetHeight, above = f && w > h ? 64 : Math.min(90, h * 0.1); camera.setViewOffset(w, h, 0, (below - above) / 2, w, h);
     return Math.max(2.45 * h / Math.max(200, h - below - above), 1.75 * h / w) / (2 * Math.tan(Math.PI / 12));
   };
@@ -81,7 +82,7 @@ export function makeDojo(G) {
   $('fight').onclick = () => { if (ninja !== hero) swap(); G.duel.offer({ title: 'Fight the rival', text: 'A practice fight in the dojo.', onStart: () => { tour = charge = 0; card.classList.remove('on'); }, onLeave: () => { reset(); home(); show(G.level); } }); place(); };
   show(G.level);
   return {
-    place, show, get ninja() { return ninja; }, controls, btn,
+    place, home, show, go, get ninja() { return ninja; }, controls, btn,
     enter() { active = true; document.body.classList.add('dojo'); reset(); home(); show(G.level); },
     exit() { if (making()) G.maker.close(); if (ninja !== hero) swap(); active = false; tour = charge = 0; card.classList.remove('on'); document.body.classList.remove('dojo'); camera.clearViewOffset(); for (const f of flashes) f.visible = false; },
     rivalReady() { btn.Swap.disabled = $('fight').disabled = false; if (active) hook(); },

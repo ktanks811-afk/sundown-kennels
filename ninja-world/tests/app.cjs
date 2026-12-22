@@ -5,7 +5,7 @@ const srv=http.createServer((q,r)=>{if(down)return q.socket.destroy();let u=q.ur
 (async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 const c=await b.newContext({hasTouch:true,isMobile:true,viewport:{width:740,height:360},deviceScaleFactor:1,userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'}),p=await c.newPage();
 p.on('console',m=>/Driver/.test(m.text())||console.log('>',m.text().slice(0,400)));p.on('pageerror',e=>console.log('ERR',e.message));p.on('requestfailed',r=>console.log('failed',r.url(),r.failure()?.errorText));p.on('request',r=>{if(!/localhost|^data:|^blob:/.test(r.url()))console.log('OUTSIDE',r.url())});
-await p.addInitScript(()=>{window.__manual=1});const url='http://localhost:'+srv.address().port+'/';
+await p.addInitScript(()=>{window.__manual=1;if(!localStorage.getItem('ninja-game-v1'))localStorage.setItem('ninja-game-v1','{"level":1}')});const url='http://localhost:'+srv.address().port+'/';
 const up=()=>p.waitForFunction(()=>window.__g?.explore||/could not/.test(document.getElementById('lmsg').textContent),null,{timeout:90000,polling:300}),step=n=>p.evaluate(n=>{for(let i=0;i<n;i++)__g.step(1/30);__g.draw()},n),stored=()=>p.evaluate(async()=>{let n=0;for(const k of await caches.keys())n+=(await(await caches.open(k)).keys()).length;return n});
 await p.goto(url);await up();await step(5);await p.screenshot({path:'out/app1.png'});
 await p.click('#install');await p.screenshot({path:'out/app2.png'});await p.click('#gotapp');

@@ -11,23 +11,25 @@ const start = async saved => { try {
   const measure = () => { view.turned = touch && innerHeight > innerWidth && innerWidth < 600; view.w = view.turned ? innerHeight : innerWidth; view.h = view.turned ? innerWidth : innerHeight; game.classList.toggle('turned', view.turned); game.style.width = view.w + 'px'; game.style.height = view.h + 'px';
     const s = getComputedStyle($('edges')); view.left = parseFloat(view.turned ? s.paddingTop : s.paddingLeft) || 0; view.right = parseFloat(view.turned ? s.paddingBottom : s.paddingRight) || 0; game.style.setProperty('--l', view.left + 'px'); game.style.setProperty('--r', view.right + 'px'); }; measure();
   const bar = p => { $('bar').firstElementChild.style.width = p + '%'; }, breathe = () => new Promise(r => setTimeout(r, 20));
-  const THREE = await import('three'), { loadNinja, RIVAL } = await import('./ninja-fighter.js'), { CombatFX, SIGNATURES } = await import('./ninja-specials.js'), { Sound } = await import('./ninja-sound.js'), { makeStage } = await import('./stage.js'), { makeDuel, open, shut } = await import('./duel.js'), { makeDojo } = await import('./dojo.js'), { makeExplore } = await import('./explore.js'), { pack, unpack } = await import('./saves.js');
+  const THREE = await import('three'), { loadNinja, RIVAL } = await import('./ninja-fighter.js'), { CombatFX, SIGNATURES } = await import('./ninja-specials.js'), { Sound } = await import('./ninja-sound.js'), { makeStage } = await import('./stage.js'), { makeDuel, open, shut } = await import('./duel.js'), { makeDojo } = await import('./dojo.js'), { makeExplore } = await import('./explore.js'), { makeFirst } = await import('./first.js'), { pack, unpack } = await import('./saves.js');
 
   const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); const pacer = makePacer(Math.min(devicePixelRatio, 2), r => { renderer.setPixelRatio(r); renderer.setSize(view.w, view.h, false); }); renderer.setPixelRatio(pacer.ratio); renderer.shadowMap.enabled = true; renderer.setSize(view.w, view.h, false);
+  // A new player has nothing saved on this device yet, or closed the game before opening the scroll.
+  let fresh = !saved?.game; try { fresh &&= !['ninja-outfit-v1', 'ninja-world-v1', KEY].some(k => localStorage.getItem(k)); } catch {}
   let kept = {}; try { kept = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {} if (saved?.game) kept = saved.game;
   const G = {
     game, touch, calm, view, renderer, breathe, camera: new THREE.PerspectiveCamera(30, 1, 0.1, 200), stage: makeStage(), sound: new Sound(), rival: null, duel: null, maker: null,
-    level: Math.min(300, Math.max(1, Math.round(+kept.level) || 1)), difficulty: [0, 1, 2].includes(kept.difficulty) ? kept.difficulty : 1, beaten: new Set(Array.isArray(kept.beaten) ? kept.beaten : []),
-    keep: () => ({ level: G.level, difficulty: G.difficulty, beaten: [...G.beaten], muted: G.sound.muted }), save() { try { localStorage.setItem(KEY, JSON.stringify(G.keep())); } catch {} },
+    level: Math.min(300, Math.max(1, Math.round(+kept.level) || 1)), difficulty: [0, 1, 2].includes(kept.difficulty) ? kept.difficulty : 1, beaten: new Set(Array.isArray(kept.beaten) ? kept.beaten : []), power: SIGNATURES[kept.power] ? kept.power : null, fresh: fresh || kept.fresh === true, framing: 0,
+    keep: () => ({ level: G.level, difficulty: G.difficulty, beaten: [...G.beaten], muted: G.sound.muted, power: G.power, fresh: G.fresh }), save() { try { localStorage.setItem(KEY, JSON.stringify(G.keep())); } catch {} },
     signature: el => SIGNATURES[el], busy(t, s = 0) { $('msg').textContent = t; if (s) setTimeout(() => { if ($('msg').textContent === t) $('msg').textContent = ''; }, s * 1000); },
     stageSound(s, f) { const S = G.sound; if (s === 'gather') S.play('gather', { level: f.level }); if (s === 'strain') S.play('roar', { depth: G.dojo?.ninja === G.rival && G.rival ? 0.95 : 0.25, level: f.level }); if (s === 'burst') S.play('burst', { level: f.level }); if (s === 'down') S.play('down'); },
     fullscreen() { if (touch && !document.fullscreenElement) document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); },
   };
   const { stage, sound, camera } = G; G.fx = new CombatFX(stage.scene); sound.muted = !!kept.muted;
-  bar(8); G.hero = await loadNinja('ninja.glb', { onProgress: e => bar(8 + 84 * Math.min(1, e.loaded / 7061832)) }); stage.scene.add(G.hero.object); const dojo = G.dojo = makeDojo(G);
+  bar(8); G.hero = await loadNinja('ninja.glb', { onProgress: e => bar(8 + 84 * Math.min(1, e.loaded / 7061832)) }); stage.scene.add(G.hero.object); const dojo = G.dojo = makeDojo(G), first = makeFirst(G);
 
   let mode = dojo, explore = null; const setMode = m => { if (m === mode) return; mode.exit(); mode = m; m.enter(); pacer.reset(); };
-  dojo.enter(); $('load').hidden = true; bar(100); try { sessionStorage.removeItem('retries'); } catch {} G.maker.restore().catch(e => { console.error(e); G.busy('Your outfit did not load. Check your connection and reload.', 5); });
+  dojo.enter(); if (G.fresh) first.start(); $('load').hidden = true; bar(100); try { sessionStorage.removeItem('retries'); } catch {} G.maker.restore().catch(e => { console.error(e); G.busy('Your outfit did not load. Check your connection and reload.', 5); });
 
   // ---------- sound, sleep and touch
   for (const n of ['pointerdown', 'pointerup', 'keydown']) addEventListener(n, () => sound.unlock(), true);
@@ -50,7 +52,7 @@ const start = async saved => { try {
   $('dobring').onclick = async () => {
     const say = t => { $('brought').textContent = t; }; let d; try { d = unpack($('code').value); } catch { return say('That is not a ninja code. Copy it again from the old page and paste all of it.'); }
     if (d.world && !explore) return say('The world is still loading. Try again in a moment.'); const done = []; $('dobring').disabled = true;
-    try { if (d.outfit) { say('Getting the clothes ready'); await G.maker.adopt(d.outfit); done.push(`your ninja, ${G.maker.name}`); } if (d.world) { explore.adopt(d.world); done.push(`${d.world.found.length} places and ${d.world.scrolls.length} scrolls`); } if (d.game) { if (Array.isArray(d.game.beaten)) for (const i of d.game.beaten) if (explore?.rings.some(r => r.i === i)) G.beaten.add(i); if (d.game.level >= 1 && d.game.level <= 300) dojo.show(Math.round(d.game.level)); G.save(); explore?.refresh(); } say(done.length ? `Brought in ${done.join(', and ')}.` : 'Brought in.'); }
+    try { if (d.outfit) { say('Getting the clothes ready'); await G.maker.adopt(d.outfit); done.push(`your ninja, ${G.maker.name}`); } if (d.world) { explore.adopt(d.world); done.push(`${d.world.found.length} places and ${d.world.scrolls.length} scrolls`); } if (d.game) { if (Array.isArray(d.game.beaten)) for (const i of d.game.beaten) if (explore?.rings.some(r => r.i === i)) G.beaten.add(i); if (d.game.level >= 1 && d.game.level <= 300) dojo.show(Math.round(d.game.level)); if (SIGNATURES[d.game.power] && !G.power) G.power = d.game.power; } G.fresh = false; if (first.on) first.finish(); first.refresh(); G.save(); explore?.refresh(); say(done.length ? `Brought in ${done.join(', and ')}.` : 'Brought in.'); }
     catch (e) { console.error(e); say('That code could not be used. Copy it again from the old page.'); } $('dobring').disabled = false;
   };
   const copy = async () => { const t = pack({ ...(G.maker.outfit ? { outfit: G.maker.outfit } : {}), ...(explore ? { world: explore.state() } : {}), game: G.keep() }); $('code').value = t; try { await navigator.clipboard.writeText(t); $('brought').textContent = 'Copied. Paste it here on another phone or computer to carry on there.'; } catch { $('code').select(); $('brought').textContent = 'This is your code. Copy it from the box.'; } }; $('copy').onclick = copy;
