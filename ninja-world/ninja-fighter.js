@@ -12,9 +12,11 @@
 // Attacks, Dash and Backflip really travel: they move `ninja.object` along the way it is facing.
 //   ninja.dress(wardrobe.build(outfit));   // clothes from the character creator, see ninja-wardrobe.js. dress(null) undoes it
 // Set `ninja.travel = false` if your game moves the character itself. Turn with ninja.object.rotation.y.
+// loadNinja(null, { from: ninja, moves: ninja }) makes another one from what is already loaded, for other players.
 // The character faces +Z, stands on y = 0 and is about 2 units tall.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as copyRig } from 'three/addons/utils/SkeletonUtils.js';
 import { FORMS, FormFX } from './ninja-forms.js';
 import { suitMaterial } from './ninja-wardrobe.js';
 export { FORMS };
@@ -132,11 +134,11 @@ const CHAIN = ['Jab', 'Cross', 'Hook', 'Uppercut', 'Roundhouse', 'SpinKick'];
 const rotVec = (q, out) => { if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const s = Math.hypot(q.x, q.y, q.z), k = s < 1e-6 ? 2 : 2 * Math.atan2(s, q.w) / s; return out.set(q.x * k, q.y * k, q.z * k); };
 const fromRotVec = (v, out) => { const a = v.length(), k = a < 1e-6 ? 0.5 : Math.sin(a / 2) / a; return out.set(v.x * k, v.y * k, v.z * k, Math.cos(a / 2)); };
 
-export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6', textureLoader, moves = null, palette = null, cape = false, size = 1 } = {}) {
+export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6', textureLoader, moves = null, palette = null, cape = false, size = 1, from = null } = {}) {
   const loader = new GLTFLoader();
   // Images load through <img>, which also works on pages with a strict security policy.
   loader.register(parser => { parser.textureLoader = textureLoader || new THREE.TextureLoader(); return { name: 'img-textures' }; });
-  const gltf = await loader.loadAsync(url, onProgress);
+  const gltf = from ? { scene: copyRig(from.rig) } : await loader.loadAsync(url, onProgress), rig = from ? from.rig : copyRig(gltf.scene);
   const object = new THREE.Group(), model = gltf.scene; object.add(model); object.scale.setScalar(size);
 
   const ramp = new THREE.DataTexture(new Uint8Array([105, 105, 190, 255, 255, 255]), 6, 1, THREE.RedFormat);
@@ -240,13 +242,14 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     trail.mesh.material.uniforms.gain.value = 0.75 + 0.25 * power; trail.update(dt, on && !m.edge, pi, po); api.arms?.update(dt, m, t);
   }
 
-  let current = null, time = 0, power = 0, target = 0, travelled = 0, slid = 0, queued = 0, hitDone = 0;
+  let current = null, starts = 0, time = 0, power = 0, target = 0, travelled = 0, slid = 0, queued = 0, hitDone = 0;
   const rootAt = (r, t) => { if (!r) return 0; const x = Math.min(t * 60, r.length - 1), i = Math.floor(x); return r[i] + ((r[i + 1] ?? r[i]) - r[i]) * (x - i); };
   const nextInChain = () => { const i = CHAIN.indexOf(current); return i < 0 || i === CHAIN.length - 1 ? CHAIN[0] : CHAIN[i + 1]; };
   const api = {
-    object, model, mixer, actions, animations, moves: info, clips: Object.keys(actions).filter(k => !info[k].phase), reach: 14, color: glow, aura: fx, rest: 'Idle', travel: true, onHit: null, onStage: null, speed: 1,   // onStage(stage, form): gather, strain, burst, finish, done, down
+    object, model, rig, mixer, actions, animations, moves: info, clips: Object.keys(actions).filter(k => !info[k].phase), reach: 14, color: glow, aura: fx, rest: 'Idle', travel: true, onHit: null, onStage: null, speed: 1,   // onStage(stage, form): gather, strain, burst, finish, done, down
    
-    get current() { return current; }, get powered() { return !!form; }, get form() { return form; }, get transforming() { return !!seq; }, forms: FORMS, get time() { return actions[current].time; },
+    // counts every start of a move, so that the same move twice in a row can be told apart
+    get starts() { return starts; }, get current() { return current; }, get powered() { return !!form; }, get form() { return form; }, get transforming() { return !!seq; }, forms: FORMS, get time() { return actions[current].time; },
     play(name) {
       if (!actions[name]) return;
       if (seq) land(); if (name === current && info[name].loop) return;
@@ -329,7 +332,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   }
   let bones53 = null, dressed = null;
   // New everyday colours for a fighter loaded with a palette: { cloth: [3 colours], hair: [root, tips], glow }.
-  api.repaint = p => { [...p.cloth, ...p.hair].forEach((c, i) => ownCols[i].set(c)); baseGlow.set(p.glow); baseEye.set(p.glow); if (!form) { tint(baseGlow); if (suit) suit.material.emissive.copy(baseEye); } };
+  api.repaint = p => { [...p.cloth, ...p.hair].forEach((c, i) => ownCols[i].set(c)); baseGlow.set(p.glow); baseEye.set(p.glow); if (!form) { tint(baseGlow); if (suit && !outfit) suit.material.emissive.copy(baseEye); } };
   api.dress = look => {
     if (dressed) { for (const m of dressed) { m.parent.remove(m); if (m.geometry) m.geometry.dispose(); m.material.dispose(); } dressed = null; }
     for (const m of [...skins, ...lines]) m.visible = !look; outfit = look; cloths.length = 4; object.scale.setScalar(size * (look ? look.height : 1)); model.position.y = look ? look.lift : 0;
@@ -355,7 +358,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   function land() { if (!seq) return; if (seq.i < 2) wear(); fx.stage(3); seq = null; if (api.onStage) api.onStage('done', form); }        // cut a transformation short
   function start(name) {
     const first = current === null; for (const k in actions) if (k !== name) actions[k].stop();
-    actions[name].reset().setEffectiveWeight(1).play(); current = name; travelled = slid = 0; hitDone = 0;
+    actions[name].reset().setEffectiveWeight(1).play(); current = name; starts++; travelled = slid = 0; hitDone = 0;
     settle = info[name].phase ? (info[name].phase === 'Burst' ? 20 : 12) : info[name].loop ? 9 : 22;                       // ease into stances, react fast to attacks
     if (!first) blend = 'start';
   }

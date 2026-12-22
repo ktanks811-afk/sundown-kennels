@@ -119,21 +119,25 @@ export async function makeExplore(G, saved) {
 
   // ---------- rivals: the closest one stands on the ring; step onto it and the challenge opens
   let closest = null, worn = null, declined = null, turn = Math.PI, dueling = null;
+  // both fighters stand on the ring, against a rival here or another player
+  const mount = r => { dueling = r; A.solo.end(); slide.set(0, 0, 0); casting = 0; acting = leaping = false; boosting = false; aura.visible = lines.visible = false; r.beam.visible = false; hero.object.rotation.set(0, 0, 0); base.set(r.x, r.y, r.z); world.uniforms.shade.value.w = 0; };
+  const dismount = r => { dueling = null; declined = r; const h = hero.object.position; if (Math.hypot(h.x, h.z) < 3) { h.set(0, 0, -4); hero.object.rotation.y = 0; } pos.copy(hero.object.position).add(base); pos.y = r.y; seat.copy(hero.object.position); seat.y = 0; facing = yaw = hero.object.rotation.y; pitch = -0.08; vel.set(0, 0, 0); lean = roll = speed = 0; flying = false; hook(); hero.aura.dim = 0.7; hero.rest = 'Idle'; save(); };
   const challenge = r => {
     letGo(); vel.set(0, 0, 0); const old = G.beaten.has(r.i); sound.play('gong');
     G.duel.offer({ title: `${old ? 'Rematch: ' : ''}${r.name}`, text: `\u201c${r.line}\u201d ${r.sub}, ${r.form.name}.`, name: r.name, palette: r.palette, level: r.level, difficulty: r.difficulty, worth: old ? WORTH.rival.map(w => w / 2) : WORTH.rival, purse: old ? PURSE.rival.map(w => w / 2) : PURSE.rival, weapon: r.weapon, tool: r.tool,
-      onStart() { dueling = r; A.solo.end(); slide.set(0, 0, 0); casting = 0; acting = leaping = false; boosting = false; aura.visible = lines.visible = false; r.beam.visible = false; hero.object.rotation.set(0, 0, 0); base.set(r.x, r.y, r.z); world.uniforms.shade.value.w = 0; },
+      onStart: () => mount(r),
       onEnd(won) { if (!won) return ''; const first = !G.beaten.has(r.i); G.beaten.add(r.i); G.save(); count(); return G.beaten.size === rings.length ? 'That was the last one. You have beaten every rival in the world!' : first ? `${r.name} is beaten. ${G.beaten.size} of ${rings.length} rivals down.` : `${r.name} loses again.`; },
-      onLeave() { dueling = null; declined = r; const h = hero.object.position; if (Math.hypot(h.x, h.z) < 3) { h.set(0, 0, -4); hero.object.rotation.y = 0; } pos.copy(hero.object.position).add(base); pos.y = r.y; seat.copy(hero.object.position); seat.y = 0; facing = yaw = hero.object.rotation.y; pitch = -0.08; vel.set(0, 0, 0); lean = roll = speed = 0; flying = false; hook(); hero.aura.dim = 0.7; hero.rest = 'Idle'; save(); },
+      onLeave: () => dismount(r),
       onDecline() { declined = r; } });
   };
+  const versus = (r, foe) => { letGo(); vel.set(0, 0, 0); const { onLeave } = foe; G.duel.versus({ ...foe, onStart: () => mount(r), onLeave() { dismount(r); worn = null; onLeave(); } }); };
   const meet = dt => {
     let best = 1e9; closest = null; for (const r of rings) { const d = Math.hypot(r.x - pos.x, r.z - pos.z); if (d < best) { best = d; closest = r; } if (d > 26 && declined === r) declined = null; }
     for (const r of rings) r.beam.visible = !G.beaten.has(r.i) && !(r === closest && best < 45);      // no beam in your eyes once you are there
     const R = G.rival; if (!R || !closest) return; const gone = Math.max(best, Math.abs(pos.y - closest.y)) > 320; R.show(!gone); if (gone) return;
     if (worn !== closest) { worn = closest; R.repaint(closest.palette); A.foe.equip(closest.weapon, { quiet: true }); if (R.form) R.powerDown(); R.rest = 'Idle'; R.play('Idle'); R.speed = 1; }
     const o = R.object, t = best < 90 ? Math.atan2(pos.x - closest.x, pos.z - closest.z) : Math.PI; turn += Math.atan2(Math.sin(t - turn), Math.cos(t - turn)) * (1 - Math.exp(-dt * 4)); o.rotation.set(0, turn, 0); o.position.set(0, 0, 0); R.travel = false; R.update(dt); o.position.set(closest.x, closest.y, closest.z).sub(base); if (A.foe.chain) A.foe.chain.root.position.copy(o.position);
-    if (best < 9 && Math.abs(pos.y - closest.y) < 5 && speed < 60 && declined !== closest && !busy()) challenge(closest);
+    if (best < 9 && Math.abs(pos.y - closest.y) < 5 && speed < 60 && declined !== closest && !G.online?.dueling && !busy()) challenge(closest);
   };
   // ---------- the shop opens at its counter, and again after stepping away from it
   let left = false; const counter = shop.counter, away = () => Math.hypot(counter.x - pos.x, counter.z - pos.z);
@@ -158,11 +162,12 @@ export async function makeExplore(G, saved) {
   const mini = new Image(); mini.src = 'mini.jpg'; const mc = $('mini').firstElementChild, mx = mc.getContext('2d'); let mt = 0; const tag = r => G.beaten.has(r.i) ? '#ffd23f' : '#c04dff';
   // the dojo, the shop and the place the GPS leads to stay on the rim when they are further away than the small map shows
   const signs = { hall: new Path2D(SIGN.hall), shop: new Path2D(SIGN.shop) }, spot = (p, sign) => {
-    const w = mc.width, k = w / 2600, c = Math.cos(yaw - Math.PI), s = Math.sin(yaw - Math.PI), dx = (p.x - pos.x) * k, dz = (p.z - pos.z) * k, l = Math.hypot(dx, dz), q = Math.min(1, (w / 2 - 27) / (l || 1)), goal = gps.goal === p; mx.save(); mx.translate(w / 2 + (dx * c - dz * s) * q, w / 2 + (dx * s + dz * c) * q); mx.beginPath(); mx.arc(0, 0, sign ? 23 : 16, 0, 7); mx.fillStyle = goal ? '#ff3d9a' : sign === 'hall' ? '#c8362f' : '#33246b'; mx.lineWidth = 5; mx.strokeStyle = '#fff'; mx.stroke(); mx.fill(); if (sign) { mx.scale(1.35, 1.35); mx.translate(-12, -12); mx.fillStyle = '#fff'; mx.fill(signs[sign], 'nonzero'); } mx.restore();
+    const w = mc.width, k = w / 2600, c = Math.cos(yaw - Math.PI), s = Math.sin(yaw - Math.PI), dx = (p.x - pos.x) * k, dz = (p.z - pos.z) * k, l = Math.hypot(dx, dz), other = sign === 'player', q = Math.min(1, (w / 2 - 27) / (l || 1)), goal = gps.goal === p; if (other) sign = ''; mx.save(); mx.translate(w / 2 + (dx * c - dz * s) * q, w / 2 + (dx * s + dz * c) * q); mx.beginPath(); mx.arc(0, 0, sign ? 23 : 16, 0, 7); mx.fillStyle = other ? '#35e0e6' : goal ? '#ff3d9a' : sign === 'hall' ? '#c8362f' : '#33246b'; mx.lineWidth = 5; mx.strokeStyle = '#fff'; mx.stroke(); mx.fill(); if (sign) { mx.scale(1.35, 1.35); mx.translate(-12, -12); mx.fillStyle = '#fff'; mx.fill(signs[sign], 'nonzero'); } mx.restore();
   };
   const drawMini = dt => {
     if ((mt -= dt) > 0 || !mini.complete || !mini.naturalWidth) return; mt = 0.1; const w = mc.width, sc = w / 2600; mx.fillStyle = '#17638f'; mx.fillRect(0, 0, w, w); mx.save(); mx.translate(w / 2, w / 2); mx.rotate(yaw - Math.PI); mx.scale(sc, sc); mx.translate(-pos.x, -pos.z); mx.drawImage(mini, -S / 2, -S / 2, S, S); mx.lineWidth = 26; mx.strokeStyle = '#1a1238';
     for (const p of P) { mx.beginPath(); mx.arc(p.x, p.z, 62, 0, 7); mx.fillStyle = found.has(p.id) ? '#ffd23f' : '#fff'; mx.fill(); mx.stroke(); } for (const r of rings) { mx.save(); mx.translate(r.x, r.z); mx.rotate(Math.PI - yaw + Math.PI / 4); mx.beginPath(); mx.rect(-56, -56, 112, 112); mx.fillStyle = tag(r); mx.fill(); mx.stroke(); mx.restore(); } gps.paint(mx, sc); mx.restore(); spot(hall, 'hall'); spot(shop, 'shop'); if (gps.goal && !gps.goal.hall && !gps.goal.shop) spot(gps.goal, '');
+    for (const o of G.online?.players() || []) spot(o.pos, 'player');
     mx.save(); mx.translate(w / 2, w / 2); mx.rotate(yaw - facing); mx.beginPath(); mx.moveTo(0, -17); mx.lineTo(12, 13); mx.lineTo(0, 6); mx.lineTo(-12, 13); mx.closePath(); mx.fillStyle = '#ff5a4a'; mx.lineWidth = 5; mx.strokeStyle = '#1a1238'; mx.lineJoin = 'round'; mx.stroke(); mx.fill(); mx.restore();
   };
   const sheet = $('sheet'), scr = $('scroll'); let scale = 0, chosen = null; const pct = v => (v / S + 0.5) * 100 + '%';
@@ -180,6 +185,8 @@ export async function makeExplore(G, saved) {
     if (p.level) { let a = 0, best = 1e9; for (let i = 0; i < 12; i++) { const w = i / 12 * 6.2832, h = world.floorAt(p.x + Math.sin(w) * 34, p.z + Math.cos(w) * 34); if (Math.abs(h - p.y) < best) { best = Math.abs(h - p.y); a = w; } } pos.set(p.x + Math.sin(a) * 34, 0, p.z + Math.cos(a) * 34); pos.y = Math.max(p.y, world.floorAt(pos.x, pos.z)) + 5; yaw = facing = a + Math.PI; pitch = -0.12; declined = null; settle(); return; }
     const [d, h, a] = VIEW[p.id]; pos.set(p.x + Math.sin(a) * d, 0, p.z + Math.cos(a) * d); const low = Math.max(0, world.heightAt(p.x, p.z)); pos.y = p.id === 'skyshrine' ? h : Math.max(low + h, world.heightAt(pos.x, pos.z) + 30); if (p.id === 'volcano') pos.y = 900; yaw = facing = Math.atan2(p.x - pos.x, p.z - pos.z); pitch = { blade: 0.1, falls: 0.02, volcano: -0.24, jade: 0.02, skyshrine: -0.02 }[p.id] ?? -0.14; settle();
   };
+  // beside another player, looking at them
+  const join = p => { const a = Math.atan2(p.x - pos.x, p.z - pos.z) || 0; pos.set(p.x - Math.sin(a) * 9, p.y + 1.5, p.z - Math.cos(a) * 9); pos.y = Math.max(pos.y, world.floorAt(pos.x, pos.z, pos.y + 4) + 0.5); yaw = facing = a; pitch = -0.1; shutMap(); settle(); save(); };
   $('go').onclick = () => { if (!chosen) return; const p = chosen; sound.play('bigswing'); G.motion.wipe(() => { shutMap(); visit(p); save(); }); };
   gps = makeGuide({ world, scene, calm, onChange() { if ($('atlas').classList.contains('on')) { road(); labels(); } }, onArrive(p) { sound.play('appear'); hoop(UP, 6); banner(p.name, 'You are here'); save(); } });
   $('guide').onclick = () => { if (!chosen) return; if (gps.goal === chosen) return gps.stop(); gps.to(chosen); sound.play('dash'); shutMap(); save(); }; $('gpsoff').onclick = () => { gps.stop(); save(); };
@@ -190,9 +197,9 @@ export async function makeExplore(G, saved) {
   let saveT = 5;
   const size = () => { camera.aspect = view.w / view.h; camera.updateProjectionMatrix(); }; size(); count();
   return {
-    world, places, rings, hall, shop, market, gps, trade, scene, camera, pos, vel, stick, hold, pad: joy, atlas, visit, state, save, size, ACT, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
+    world, places, rings, versus, join, banner, hall, shop, market, gps, trade, scene, camera, pos, vel, stick, hold, pad: joy, atlas, visit, state, save, size, ACT, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
     enter() { active = true; document.body.classList.add('world'); hero.show(true); hero.aura.dim = 0.7; if (hero.form) hero.powerDown(); acting = leaping = false; casting = 0; seat.set(0, 0, 0); hero.rest = 'Idle'; hero.play('Idle'); hook(); count(); A.refresh(); worn = null; left = away() < 5; world.resetMood(); },
-    exit() { market.close(); A.solo.end(); if (A.foe?.chain) A.foe.chain.root.position.set(0, 0, 0); if (dueling) G.duel.leave(); save(); letGo(); shutMap(); active = false; fx.clear(); document.body.classList.remove('world'); hero.aura.dim = 1; if (hero.form) hero.powerDown(); },
+    exit() { market.close(); A.solo.end(); if (A.foe?.chain) A.foe.chain.root.position.set(0, 0, 0); G.online?.quit(); if (dueling) G.duel.leave(); save(); letGo(); shutMap(); active = false; fx.clear(); document.body.classList.remove('world'); hero.aura.dim = 1; if (hero.form) hero.powerDown(); },
     refresh() { count(); paintBeams(); },
     // add discoveries brought over from the old map page; nothing already found here is lost
     adopt(s) { if (!s || !Array.isArray(s.found) || !Array.isArray(s.scrolls)) throw new Error('Not map progress'); for (const f of s.found) if (P.some(p => p.id === f)) found.add(f); for (const i of s.scrolls) if (places.scrolls[i]) got.add(i); goBack(s); hideGot(); count(); save(); },
@@ -201,6 +208,7 @@ export async function makeExplore(G, saved) {
       if (dueling) { G.duel.update(dt, camera); if (dueling) { camera.position.add(base); ground(); pos.copy(hero.object.position).add(base); speed = 0; effects(dt); } }
       else if (market.on) { market.step(dt, camera); if (market.on) { camera.position.add(base); effects(dt); } }
       else { if (busyScreen()) { vel.set(0, 0, 0); speed = 0; } else move(dt); body(dt); chase(dt); effects(dt); meet(dt); if (!document.querySelector('dialog[open]')) { browse(); gps.step(dt, { pos, yaw, flying, speed }); drawMini(dt); } }
+      G.online?.step(dt, base, camera, !!dueling || busyScreen());
       G.dojo.flash(dt, camera); notice(dt); hall.update(dt); shop.update(dt, camera.position); world.update(dt, camera); places.update(dt, camera); stage.outdoors(world, dueling || market.on ? hero.object.position : seat, !!dueling);
       if ((saveT -= dt) < 0 && !dueling) { saveT = 5; save(); }
     },

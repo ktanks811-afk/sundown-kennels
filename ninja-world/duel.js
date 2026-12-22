@@ -1,5 +1,6 @@
 // A duel as the player sees it: menu, bars, thumb stick, buttons and camera. The rules are in ninja-fight.js.
 //   duel.offer({ title, text, name, palette, level, difficulty, worth, onStart, onEnd, onLeave })   opens the menu; leave out difficulty to let the player choose. worth: training points for a win, by difficulty; purse: coins, the same way; weapon, tool: what the rival carries, by id
+//   duel.versus(foe)          starts at once against another player (online.js): foe.net carries the blows, onAgain asks for a rematch, note and gone change the last screen
 //   duel.update(dt, camera)     runs the fight and points the camera, in stage coordinates
 import * as THREE from 'three';
 import { FORMS, RIVAL } from './ninja-fighter.js';
@@ -10,13 +11,13 @@ const $ = id => document.getElementById(id);
 export const open = d => { d.show(); $('shade').hidden = false; }, shut = d => { d.close(); $('shade').hidden = !document.querySelector('dialog[open]'); };
 
 export function makeDuel(G) {
-  const { hero, rival, fx, sound, stage, view, touch, calm, motion } = G; const A0 = G.armory; let punch = 0, hits = 0, orbit = null, wide = 0; let on = false, foe = null, again = false, paused = false, bannerT = 0, shake = 0, clock = 0;
+  const { hero, rival, fx, sound, stage, view, touch, calm, motion } = G; const A0 = G.armory; let punch = 0, hits = 0, orbit = null, wide = 0; let on = false, foe = null, again = false, paused = false, bannerT = 0, shake = 0, clock = 0, word = '', alone = false;
   const pad = { x: 0, y: 0, guard: false, charge: false }, keys = new Set(), held = new Set(), stick = new THREE.Vector2(), input = { move: new THREE.Vector3(), guard: false, charge: false }, H = ['h0', 'h1'].map(id => ({ name: $(id).querySelector('b'), lag: $(id).querySelector('.lag'), hp: $(id).querySelector('.hp .now'), en: $(id).querySelector('.en .now') }));
   const say = (t, s = 1.2) => { const b = $('banner').firstElementChild; b.textContent = t; b.classList.add('on'); motion.slam(b); bannerT = s; };
   const drop = () => { keys.clear(); held.clear(); Object.assign(pad, { x: 0, y: 0, guard: false, charge: false }); stick.set(0, 0); $('stick').firstElementChild.style.transform = ''; document.querySelectorAll('#acts .held').forEach(b => b.classList.remove('held')); };
   const formText = () => { const f = FORMS[G.level - 1]; $('mform').textContent = `Level ${f.rank}. ${f.name}`; };
   const menu = (title, text) => {
-    drop(); $('mt').textContent = title; $('mp').textContent = text; $('mp').hidden = !text; formText(); $('mline').hidden = paused; $('begin').textContent = paused ? 'Keep fighting' : again ? 'Fight again' : 'Start'; $('leave').textContent = on ? 'Leave the fight' : 'Not now';
+    drop(); $('mt').textContent = title; if (alone || word) text = [text, word].filter(Boolean).join(' '); $('mp').textContent = text; $('mp').hidden = !text; $('begin').hidden = alone; $('begin').disabled = false; formText(); $('mline').hidden = paused || alone; $('begin').textContent = paused ? 'Keep fighting' : again ? 'Fight again' : 'Start'; $('leave').textContent = on ? 'Leave the fight' : 'Not now';
     $('diff').hidden = paused || foe.difficulty !== undefined; $('diff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === G.difficulty)); if (!$('menu').open) open($('menu'));
   };
   const onEvent = (type, who, d) => {
@@ -25,7 +26,7 @@ export function makeDuel(G) {
     if (type === 'damage' && d > 4) { motion.jolt(H[who.side].hp.parentNode, Math.min(1.6, 0.4 + d / 60)); punch = Math.max(punch, Math.min(1, d / 70)); }
     if (type === 'special') { say(SIGNATURES[d], 1.1); motion.burst(); } if (type === 'art') { say(d.art, 0.8); motion.burst(d.color); } if (type === 'clash') { say('Clash!', 0.6); punch = 0.8; } if (type === 'dodged' && mine) say('Dodged', 0.5); if (type === 'repel' && mine) say('Repelled!', 0.7);
     if (type === 'stage' && d.stage === 'burst') { say(d.form.name, 1.3); motion.burst(); stage.tone.set(d.form.glow[0]); }
-    if (type === 'result') { again = true; const D = foe.difficulty ?? G.difficulty, all = foe.worth[D], points = mine ? all : all * 0.25 * (1 - Math.max(0, fight.rival.hp) / 1000), extra = foe.onEnd?.(mine), up = G.training.add(points), coins = Math.round((foe.purse?.[D] || 0) * (mine ? 1 : 0.1)); if (coins) A0.earn(coins); if (up) { sound.play('appear'); motion.burst(); formText(); } menu(mine ? 'You win!' : 'You lose', [extra, up ? `Level ${up} unlocked: ${FORMS[G.level - 1].name}!` : `+${Math.round(points)} training.`, coins && `+${coins} coins.`].filter(Boolean).join(' ')); }
+    if (type === 'result') { again = true; paused = false; const D = foe.difficulty ?? G.difficulty, all = foe.worth[D], points = mine ? all : all * 0.25 * (1 - Math.max(0, fight.rival.hp) / 1000), extra = foe.onEnd?.(mine), up = G.training.add(points), coins = Math.round((foe.purse?.[D] || 0) * (mine ? 1 : 0.1)); if (coins) A0.earn(coins); if (up) { sound.play('appear'); motion.burst(); formText(); } menu(mine ? 'You win!' : 'You lose', [extra, up ? `Level ${up} unlocked: ${FORMS[G.level - 1].name}!` : points >= 0.5 && `+${Math.round(points)} training.`, coins && `+${coins} coins.`].filter(Boolean).join(' ')); }
   };
   const fight = new Fight({ hero, rival, fx, sound, onEvent, onShake: k => { shake = calm ? 0 : Math.max(shake, k); } }); if (calm) fight.slowmo = () => {};
   const camAt = new THREE.Vector3(), look = new THREE.Vector3(), f1 = new THREE.Vector3(), f2 = new THREE.Vector3(), f3 = new THREE.Vector3(), f4 = new THREE.Vector3(), f5 = new THREE.Vector3(), line = new THREE.Vector3(0, 0, 1), put = (el, k) => { el.style.transform = `scaleX(${Math.max(0, k).toFixed(3)})`; };
@@ -35,13 +36,13 @@ export function makeDuel(G) {
     // a practice rival brings a weapon when the player does
     A0.foe.equip(foe.purse && foe.weapon || (armed ? any(WEAPONS.slice(1)).id : 'fists'), { quiet: true }); if (A0.foe.chain) A0.foe.chain.root.position.set(0, 0, 0); fight.hero.tool = A0.tool; fight.rival.tool = foe.weapon ? TOOLS.find(t => t.id === foe.tool) || null : armed ? any([null, TOOLS[0], TOOLS[1]]) : null; A0.refresh();
     const near = Math.round(G.training.might() * 300) - 8 + Math.floor(Math.random() * 20);      // a practice rival is about as strong as the player
-    fight.start({ level: G.level, stats: G.training.stats(), difficulty: foe.difficulty ?? G.difficulty, rivalLevel: foe.level || Math.min(300, Math.max(1, near)) }); A0.arms.tricks.ready(); A0.foe.tricks.ready(); line.set(0, 0, 1); camAt.set(-1.6, 1.9, -6.5); look.set(0, 1, 0); stage.shadowSize(true);
+    fight.start({ net: foe.net || null, level: G.level, stats: G.training.stats(), difficulty: foe.difficulty ?? G.difficulty, rivalLevel: foe.level || Math.min(300, Math.max(1, near)) }); A0.arms.tricks.ready(); A0.foe.tricks.ready(); line.set(0, 0, 1); camAt.set(-1.6, 1.9, -6.5); look.set(0, 1, 0); stage.shadowSize(true);
   };
   const leave = () => {
     paused = false; if (!on) return; on = false; fight.stop(); for (const a of [A0.arms, A0.foe]) a.tricks.act = null; drop(); hero.aura.dim = 1; document.body.classList.remove('fighting', 'hurt'); $('banner').firstElementChild.classList.remove('on'); $('combo').classList.remove('on'); stage.shadowSize(false); foe.onLeave?.();
   };
   $('diff').onclick = e => { if (e.target.dataset.d) { G.difficulty = +e.target.dataset.d; G.save(); $('diff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === G.difficulty)); } };
-  $('begin').onclick = () => { shut($('menu')); G.fullscreen(); if (paused) paused = false; else enter(); };
+  $('begin').onclick = () => { if (foe.net && !paused) { $('begin').disabled = true; $('mp').hidden = false; $('mp').textContent = `Waiting for ${foe.name}`; return foe.onAgain(); } shut($('menu')); G.fullscreen(); if (paused) paused = false; else enter(); };
   $('leave').onclick = () => { shut($('menu')); if (on) leave(); else foe.onDecline?.(); };
   $('mpick').onclick = () => G.pickForm(formText);
   $('quit').onclick = () => { if ($('menu').open) shut($('menu')); leave(); };
@@ -54,10 +55,13 @@ export function makeDuel(G) {
   addEventListener('keydown', e => { if (!on || $('menu').open || e.metaKey || e.ctrlKey) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); keys.add(e.code); if (!e.repeat && e.code === 'KeyQ') swap(); if (!e.repeat && e.code === 'KeyE') swapTool(); if (KEY[e.code] && !e.repeat) fight.press(KEY[e.code]); }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', drop);
   return {
     fight, input, held, stick, pad, drop, leave, swap, swapTool,
-    pause() { if (!on || $('menu').open) return; paused = true; sound.charge(false); menu('Paused', ''); }, back() { $(paused ? 'begin' : 'leave').click(); }, get on() { return on; }, get foe() { return foe; },
-    offer(o) { foe = o; again = paused = false; menu(o.title, o.text); },
+    pause() { if (!on || $('menu').open) return; paused = true; drop(); sound.charge(false); menu(foe.net ? 'Leave the duel?' : 'Paused', ''); }, back() { $(paused ? 'begin' : 'leave').click(); }, get on() { return on; }, get foe() { return foe; },
+    offer(o) { foe = o; again = paused = alone = false; word = ''; menu(o.title, o.text); },
+    versus(o) { if ($('menu').open) shut($('menu')); foe = o; again = paused = alone = false; word = ''; enter(); },
+    note(t) { word = t; if (again && $('menu').open && !$('begin').disabled) menu($('mt').textContent, ''); },
+    gone(t) { word = t; alone = true; if (again && $('menu').open) menu($('mt').textContent, ''); },
     update(dt, camera) {
-      if (paused) return;
+      if (paused && !foe.net) return;
       clock += dt; const K = (...c) => c.some(k => keys.has(k)) ? 1 : 0; let x = stick.x + pad.x + K('KeyD', 'ArrowRight') - K('KeyA', 'ArrowLeft'), y = stick.y + pad.y + K('KeyW', 'ArrowUp') - K('KeyS', 'ArrowDown'); const L = Math.hypot(x, y); if (L > 1) { x /= L; y /= L; }
       f1.copy(look).sub(camAt).setY(0).normalize(); f2.set(-f1.z, 0, f1.x); input.move.copy(f1).multiplyScalar(y).addScaledVector(f2, x); input.guard = held.has('guard') || pad.guard || !!K('ShiftLeft', 'ShiftRight'); input.charge = held.has('charge') || pad.charge || !!K('KeyC');
       fight.update(dt, input);

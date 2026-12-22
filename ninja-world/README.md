@@ -19,6 +19,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `motion.js` scene wipes, speed lines and pops; the slants and entrances are at the end of the styles in `index.html`; the living home screen is in `dojo.js` and `stage.js`
 - `pad.js` game controllers: which button does what, and moving through menus
 - `account.js` sign up and log in: accounts kept on the device, each with its own ninja and progress
+- `online.js` playing online: server list, other players in the world, challenges, and the line a duel runs over; `api/online.js` the servers, one Vercel function over WebSockets with nothing stored. In a duel each phone decides what happens to its own ninja (`ninja-fight.js`)
 - `app.js`, `sw.js`, `manifest.webmanifest` the installable app
 
 ## Running and testing
@@ -27,4 +28,5 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
     TOUCH=1 node tests/run.cjs tests/b.cjs 740 360   # controls and layout on a phone (needs Playwright)
     TOUCH=1 node tests/run.cjs tests/shop.cjs 844 390   # weapons, shop, map signs and GPS
     TOUCH=1 node tests/run.cjs tests/account.cjs 844 390   # accounts
+    node tests/online.cjs                       # two players: servers, challenges, duels, a dropped line (npm install first; SITE_URL=... tests a live site)
     node tests/app.cjs <a copy of this folder>       # offline play and updating

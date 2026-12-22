@@ -15,7 +15,7 @@ let ids = 0, timer = null, beat = 0;
 // all copies share, and the others send players on (`else`) until they reach it. Each deployment has its own leader.
 const KEY = `ninja-online-${process.env.VERCEL_DEPLOYMENT_ID || 'local'}`, STALE = 20000, HEARTBEAT = 8000, pause = ms => new Promise(r => setTimeout(r, ms)); let sure = 0, asking = null;
 const leader = async () => { const v = await getCache().get(KEY); return v && Date.now() - v.at < STALE ? v.inst : null; }, claim = () => getCache().set(KEY, { inst, at: Date.now() }, { ttl: STALE / 1000 });
-const leads = async () => { if (Date.now() - sure < HEARTBEAT * 1.5) return true; let l = await leader(); if (!l) { await claim(); await pause(200); l = await leader() || inst; } if (l === inst) sure = Date.now(); return l === inst; };
+const leads = async () => { if (Date.now() - sure < HEARTBEAT * 1.5) return true; let l = await leader(); if (!l) { await claim(); await pause(600); l = await leader() || inst; } if (l === inst) sure = Date.now(); return l === inst; };
 const isLeader = () => asking ||= leads().catch(e => { console.error(e); return true; }).finally(() => { asking = null; });
 async function heartbeat() {
   try { const l = await leader(); if (!l || l === inst) { await claim(); sure = Date.now(); return; } } catch (e) { console.error(e); return; }
