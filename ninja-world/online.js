@@ -21,7 +21,7 @@ export function makeOnline(G, enter) {
   const { hero, sound, view, touch } = G, sid = [...crypto.getRandomValues(new Uint8Array(16))].map(v => v.toString(16).padStart(2, '0')).join(''), others = new Map(), MAX = touch ? 3 : 6;
   let ws = null, next = null, born = 0, fails = 0, want = false, room = -1, going = -1, name = '', servers = [], since = 0, check = 0, told = '', asking = null, asked = null, duel = null, closest = null, drawn = 0, wait = 0;
   const send = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); }, joined = () => room >= 0, el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }, inWorld = () => document.body.classList.contains('world');
-  const me = () => ({ name: G.maker.name, level: G.level, weapon: G.armory.weapon.id, tool: G.armory.tool?.id || null, ranks: pack(G.skills.ranks()), outfit: G.maker.outfit });
+  const me = () => ({ name: G.maker.name, level: G.level, weapon: G.armory.weapon.id, tool: G.armory.tool?.id || null, ranks: pack(G.skills.ranks()), pose: G.poses.id, outfit: G.maker.outfit });
 
   // ---------- the line. A server closes every line after five minutes, so a fresh one takes over before that, between duels
   const connect = (n = 0) => {
@@ -43,7 +43,7 @@ export function makeOnline(G, enter) {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && want && !ws && !next) connect(); });
 
   // ---------- what the server says
-  const add = (id, m, w) => { const o = { id, me: { name: String(m?.name || 'Ninja'), level: clamp(Math.round(+m?.level) || 1, 1, 300), weapon: weaponOf(m?.weapon), tool: toolOf(m?.tool)?.id || null, ranks: unpack(m?.ranks), outfit: m?.outfit || null }, pos: new THREE.Vector3(), goal: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, lean: 0, heard: 0, there: false, far: 1e9, key: '' }; o.key = JSON.stringify(o.me.outfit); return Object.assign(others.get(id) || (others.set(id, o), o), { me: o.me, key: o.key }), w && place(id, w), others.get(id); };
+  const add = (id, m, w) => { const o = { id, me: { name: String(m?.name || 'Ninja'), level: clamp(Math.round(+m?.level) || 1, 1, 300), weapon: weaponOf(m?.weapon), tool: toolOf(m?.tool)?.id || null, ranks: unpack(m?.ranks), pose: String(m?.pose || ''), outfit: m?.outfit || null }, pos: new THREE.Vector3(), goal: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, lean: 0, heard: 0, there: false, far: 1e9, key: '' }; o.key = JSON.stringify(o.me.outfit); return Object.assign(others.get(id) || (others.set(id, o), o), { me: o.me, key: o.key }), w && place(id, w), others.get(id); };
   const place = (id, w) => {
     const o = others.get(id); if (!o || !Array.isArray(w) || ![0, 1, 2, 3, 4, 5, 7, 8].every(i => Number.isFinite(w[i]))) return; const now = performance.now() / 1000, dt = clamp(now - o.heard, 0.05, 1); o.vel.set(w[0], w[1], w[2]).sub(o.goal).divideScalar(dt).clampLength(0, 330); o.goal.set(clamp(w[0], -8000, 8000), clamp(w[1], -50, 3000), clamp(w[2], -8000, 8000)); if (!o.there || now - o.heard > 2) o.vel.set(0, 0, 0); if (!o.there || o.pos.distanceTo(o.goal) > 500) o.pos.copy(o.goal); o.there = true; o.heard = now; o.goalYaw = w[3]; o.goalLean = clamp(w[4], -2, 2); o.count = w[5]; o.move = String(w[6]); o.pace = clamp(w[7], 0.3, 3); o.form = Math.round(clamp(w[8], 0, 300));
   };
@@ -79,7 +79,7 @@ export function makeOnline(G, enter) {
   };
   const begin = () => {
     const d = duel, { o } = d, f = formOf(o.me.level); d.up = d.done = d.gone = false; d.late = null; d.why = ''; d.at = performance.now();
-    d.foe = Object.assign(d.foe, { name: o.me.name, palette: paletteOf(o.me.outfit, o.me.level), level: f.level, difficulty: 1, worth: WORTH.practice, purse: PURSE.practice, weapon: weaponOf(o.me.weapon), tool: o.me.tool, net: { stats: statsFor(f.element, G.training.might(f.rank, f.element)), ranks: o.me.ranks, weapon: weaponOf, tool: toolOf, send: (t, s) => send(s ? { t, s } : { t }) },
+    d.foe = Object.assign(d.foe, { name: o.me.name, palette: paletteOf(o.me.outfit, o.me.level), level: f.level, difficulty: 1, worth: WORTH.practice, purse: PURSE.practice, weapon: weaponOf(o.me.weapon), tool: o.me.tool, net: { pose: o.me.pose, stats: statsFor(f.element, G.training.might(f.rank, f.element)), ranks: o.me.ranks, weapon: weaponOf, tool: toolOf, send: (t, s) => send(s ? { t, s } : { t }) },
       onEnd: won => { const n = d.foe.name; return d.why === 'time' ? 'Time is up.' : d.why === 'ko' ? '' : won ? `${n} left the duel.` : 'You lost the connection.'; }, onAgain() { if (JSON.stringify(me()) !== told) tell(); send({ t: 'ready' }); }, onLeave() { if (duel === d) { duel = null; send({ t: 'quit' }); } G.rival.dress(null); paint(); } });
     const go = () => { if (duel !== d) return; $('msg').textContent = ''; if (!d.shown) { d.shown = true; for (const x of others.values()) hide(x); G.rival.dress(d.look); G.explore.versus(d.ring, d.foe); } else G.duel.versus(d.foe); d.up = true; d.late?.(); if (d.gone) G.duel.gone(leftWord(d)); };
     G.motion.wipe(go);

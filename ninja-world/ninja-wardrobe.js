@@ -213,7 +213,7 @@ export async function loadWardrobe(url, { onProgress } = {}) {
     }
     const g = new THREE.BufferGeometry(), at = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(a, s)); at('position', pos, 3); at('normal', nrm, 3); at('color', col, 3); at('zone', zone, 1); at('pat', pat, 1); at('shade', shade, 1); at('thin', thin, 1); at('dye2', pc2, 3); at('skinIndex', J, 4); at('skinWeight', Wt, 4); g.setIndex(index);
     const trim = S.head?.it.hair || 'all', hair = buildHair(o.hair, trim, get('base', 'scalp'), bones);
-    return { suit: g, hair, bones, capes: S.back?.it.cape ? info.capes : null, hairColors: [o.hairRoot, o.hairTip], height: o.height || 1, lift: S.feet?.it.lift || 0, tris: index.length / 3 + hair.index.count / 3 };
+    return { suit: g, hair, bones, capes: S.back?.it.cape ? info.capes : null, hairColors: [o.hairRoot, o.hairTip], height: o.height || 1, skin: o.skin, lift: S.feet?.it.lift || 0, tris: index.length / 3 + hair.index.count / 3 };
   }
   // one piece on its own, for a picture in a menu
   function preview(slot, name, c) {
@@ -224,13 +224,24 @@ export async function loadWardrobe(url, { onProgress } = {}) {
   return { items: s => by[s] || [], get, build, preview, bones, hairs: Object.keys(HAIRS), count: SLOTS.reduce((n, [s]) => n + (by[s] || []).length, 0) };
 }
 
+// ---------- wear and tear from a fight, drawn from the position on the body: torn 0 to 1 opens the cloth, dusty 0 to 1 covers everything in dirt
+export const WEAR = `uniform float torn,dusty;uniform vec3 skinC;
+float wh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float wn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(wh(i),wh(i+vec2(1,0)),f.x),mix(wh(i+vec2(0,1)),wh(i+vec2(1,1)),f.x),f.y);}
+vec3 battered(vec3 c,vec3 at,vec3 n,float cloth,float sh){
+  if(torn+dusty<.01)return c;vec3 an=abs(n);vec2 q=vec2(an.z>=an.x?at.x+3.:at.z+7.,at.y);
+  float d=wn(q*7.)*.6+wn(q*19.)*.4+.22*(1.-smoothstep(.1,1.,at.y)),k=smoothstep(1.02-.44*dusty,1.30-.44*dusty,d+.18);c=mix(c,vec3(.36,.25,.16)*(.55+.6*wn(q*60.)),k*mix(.38,.62,cloth)*step(.01,dusty));
+  if(cloth>.5)for(int i=0;i<2;i++){vec2 g=q*(i==0?vec2(6.5,5.2):vec2(9.5,8.3))+float(i)*17.3,id=floor(g),f=fract(g)-.5;float h=wh(id+3.1);if(h>torn*(i==0?.62:.42))continue;float a=(wh(id)-.5)*2.4+.5,s=sin(a),o=cos(a);f=mat2(o,-s,s,o)*f;f.y+=(wn(g*5.)-.5)*.13;float grow=smoothstep(h,h+.3,torn*.9),w=(.05+.13*wh(id+9.))*grow*(1.-pow(abs(f.x)*2.3,2.)),e=abs(f.y)-w;
+    c=mix(c,vec3(.035,.025,.06),1.-smoothstep(.012,.03,e));c=mix(c,skinC*(.45+.5*sh),1.-smoothstep(-.022,-.008,e));}
+  return c;}
+`;
 // ---------- the shader for dressed characters: dyes per vertex, patterns drawn from the position on the body, and the 300 forms' colours on top
 export function suitMaterial(ramp, u) {
   const m = new THREE.MeshToonMaterial({ name: 'Outfit', vertexColors: true, gradientMap: ramp });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = 'attribute float zone,pat,shade;varying float vShade;attribute vec3 dye2;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone=zone;vShade=shade;vPat=pat;vDye2=dye2;vRest=position;vRestN=normal;');
-    s.fragmentShader = `uniform vec3 cloth0,cloth1,cloth2,glowC;uniform float wornBy;varying float vShade;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;
+    s.fragmentShader = `${WEAR}uniform vec3 cloth0,cloth1,cloth2,glowC;uniform float wornBy;varying float vShade;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 float ed(float d){return smoothstep(-1.,1.,d/max(fwidth(d),1e-5));}
@@ -252,7 +263,7 @@ float pattern(int k,vec2 p){
 ` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     { int z=int(vZone+.5);vec3 an=abs(vRestN);vec2 q=vec2(an.z>=an.x?vRest.x:vRest.z,vRest.y);if(an.y>max(an.x,an.z)*1.6)q=vRest.xz;float k=vPat>.5?pattern(int(vPat+.5),q):0.;
       vec3 second=vDye2;vec3 form=z==0?cloth0:z==1?cloth1:cloth2;
-      diffuseColor.rgb=mix(diffuseColor.rgb,second,k*.85);if(z<3)diffuseColor.rgb=mix(diffuseColor.rgb,mix(form,cloth1,k*.85)*vShade,wornBy); }`)
+      diffuseColor.rgb=mix(diffuseColor.rgb,second,k*.85);if(z<3)diffuseColor.rgb=mix(diffuseColor.rgb,mix(form,cloth1,k*.85)*vShade,wornBy);if(z!=${GLOW}&&z!=${IRIS})diffuseColor.rgb=battered(diffuseColor.rgb,vRest,vRestN,z<3?1.:0.,vShade); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
     { int z=int(vZone+.5);if(z==${GLOW}||z==${IRIS})totalEmissiveRadiance+=mix(vColor.rgb,glowC,wornBy*.8)*.75; }`);
   };

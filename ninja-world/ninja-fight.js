@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { FORMS } from './ninja-forms.js';
 import { ARTS, FAR, throwTool, cutMark, clash } from './ninja-armfx.js';
 import { puff } from './ninja-tricks.js';
+import { winMove, cheer, WIN } from './poses.js';
 
 export const HP = 1000, COST = { shot: 7, vanish: 14, special: 45, power: 35, dodge: 0 }, ARENA = 8.5;
 // damage, how the target reacts, reach from chest to chest, and energy gained
@@ -28,7 +29,7 @@ class Fighter {
   constructor(game, ninja, side) { this.game = game; this.n = ninja; this.side = side; this.glow = ninja.color; }
   reset(z, level) {
     const n = this.n; Object.assign(this, { hp: HP, shown: HP, energy: 0.45, combo: 0, comboT: 0, net: null, seen: -1, guess: null, hold: 0, busy: 0, pace: 1, safe: 0, freeze: 0, cool: 0, want: null, level, wasDown: false, launcher: false, dead: false, chip: 0, rest: 0, blocks: 0, away: 0, spark: 0, struck: false, casting: null, reel: 0, dazed: 0 });
-    n.powerDown(); n.show(true); n.rest = 'Idle'; n.play('Idle'); n.speed = 1; n.travel = true; n.object.position.set(0, 0, z); n.object.rotation.y = z < 0 ? 0 : Math.PI;
+    this.dirt = 0; n.batter(0, 0, true); n.powerDown(); n.show(true); n.rest = 'Idle'; n.play('Idle'); n.speed = 1; n.travel = true; n.object.position.set(0, 0, z); n.object.rotation.y = z < 0 ? 0 : Math.PI;
     n.onHit = h => this.strike(h); n.onStage = (s, f) => { this.stage?.(s, f); this.game.stage(this, s, f); };
   }
   get pos() { return this.n.object.position; } get form() { return this.n.form; } get stats() { return this.n.form && (this.own || this.n.form.stats) || { power: 1, speed: 1, tough: 1, drain: 0 }; }
@@ -143,9 +144,11 @@ class Fighter {
     n.rest = move === 'KnockDown' || move === 'Launch' ? 'GetUp' : 'Idle'; n.play(move); this.lastMove = move;
     if (move === 'Art') { this.artHit = null; g.sound?.play('gather', { level: this.form?.level || 0 }); g.emit('art', this, this.weapon); } else if (info.special || move === 'Blast') this.windup(); if (/^(Slip|Hop|Dash)/.test(move)) g.sound?.play(move === 'Dash' ? 'dash' : 'dodge');
   }
+  // clothes tear as health goes, and every fall adds dirt
+  tatter() { const lost = 1 - this.shown / (this.full || HP); this.n.batter(Math.min(1, Math.max(0, lost * 1.15 - 0.08)), Math.min(1, lost * 0.45 + this.dirt)); }
   follow(dt) {
-    const n = this.n, g = this.game, foe = this.foe; for (const k of ['freeze', 'safe', 'cool', 'rest', 'dazed', 'hold']) this[k] = Math.max(0, this[k] - dt); if ((this.comboT -= dt) <= 0) this.combo = 0; if ((this.chip -= dt) <= 0) this.shown += (this.hp - this.shown) * (1 - Math.exp(-dt * 6));
-    if (n.current === 'GetUp') n.rest = 'Idle'; if (this.down && !this.wasDown) this.landing = n.current === 'Launch' ? 0.98 : n.current === 'KnockOut' ? 0.74 : 0.57; if (this.down && this.landing && n.time >= this.landing) { this.landing = 0; g.sound?.play('thud'); g.fx.dust(this.pos.clone().setY(0.05), 1.1); } this.wasDown = this.down;
+    this.tatter();    const n = this.n, g = this.game, foe = this.foe; for (const k of ['freeze', 'safe', 'cool', 'rest', 'dazed', 'hold']) this[k] = Math.max(0, this[k] - dt); if ((this.comboT -= dt) <= 0) this.combo = 0; if ((this.chip -= dt) <= 0) this.shown += (this.hp - this.shown) * (1 - Math.exp(-dt * 6));
+    if (n.current === 'GetUp') n.rest = 'Idle'; if (this.down && !this.wasDown) this.landing = n.current === 'Launch' ? 0.98 : n.current === 'KnockOut' ? 0.74 : 0.57; if (this.down && this.landing && n.time >= this.landing) { this.landing = 0; this.dirt = Math.min(1, this.dirt + 0.3); g.sound?.play('thud'); g.fx.dust(this.pos.clone().setY(0.05), 1.1); } this.wasDown = this.down;
     if (this.away) { this.away += dt; return void n.update(0); }
     if (this.reel > 0) { this.reel -= dt; b.copy(this.pos).sub(foe.pos).setY(0); if (b.length() > 1.2) foe.pos.addScaledVector(b.normalize(), dt * 9); }
     if (this.charging && (this.spark -= dt) < 0) { this.spark = 0.09; g.fx.charge(this.pos.clone(), this.colors[0]); }
@@ -154,10 +157,10 @@ class Fighter {
   }
 
   update(dt, move, guard, charge) {
-    const n = this.n, g = this.game, foe = this.foe, cur = n.current, st = this.stats; this.move = move; if (g.net && this.dazed > 0) guard = charge = false;
+    this.tatter();    const n = this.n, g = this.game, foe = this.foe, cur = n.current, st = this.stats; this.move = move; if (g.net && this.dazed > 0) guard = charge = false;
     this.freeze = Math.max(0, this.freeze - dt); this.safe = Math.max(0, this.safe - dt); this.cool = Math.max(0, this.cool - dt); this.rest = Math.max(0, this.rest - dt); if (cur !== 'Guard' && cur !== 'GuardHit') this.blocks = 0; if ((this.comboT -= dt) <= 0) this.combo = 0; if ((this.chip -= dt) <= 0) this.shown += (this.hp - this.shown) * (1 - Math.exp(-dt * 6));
     if (cur === 'GetUp') { n.rest = 'Idle'; this.safe = Math.max(this.safe, 0.05); } else if (!this.down && n.rest === 'GetUp') n.rest = 'Idle';
-    if (this.down && !this.wasDown) this.landing = cur === 'Launch' ? 0.98 : cur === 'KnockOut' ? 0.74 : 0.57; if (this.down && this.landing && n.time >= this.landing) { this.landing = 0; g.sound?.play('thud'); g.fx.dust(this.pos.clone().setY(0.05), 1.1); } this.wasDown = this.down;
+    if (this.down && !this.wasDown) this.landing = cur === 'Launch' ? 0.98 : cur === 'KnockOut' ? 0.74 : 0.57; if (this.down && this.landing && n.time >= this.landing) { this.landing = 0; this.dirt = Math.min(1, this.dirt + 0.3); g.sound?.play('thud'); g.fx.dust(this.pos.clone().setY(0.05), 1.1); } this.wasDown = this.down;
     if (this.away) {                                                                   // out of sight: reappear behind the other fighter
       if ((this.away += dt) > 0.24) { this.away = 0; a.set(0, 0, 1).applyQuaternion(foe.n.object.quaternion); if (this.pos.distanceTo(foe.pos) < 7) this.pos.copy(foe.pos).addScaledVector(a, -1.15); else this.pos.addScaledVector(b.copy(foe.pos).sub(this.pos).normalize(), 4); this.pos.y = 0; g.bound(this); this.face(1); n.show(true); n.play('Appear'); this.safe = 0.18; this.arrive(); } return void n.update(0); }
     if (this.want && (this.want.t -= dt) <= 0) this.want = null; if (this.want && this.free && !(this.rest > 0 && /attack|heavy/.test(this.want.k))) { const k = this.want.k; this.want = null; this.press(k); }
@@ -190,13 +193,15 @@ export class Fight {
   emit(type, who, data) { if (type === 'dodged' && this.state === 'fight') { who.practise('dodge', 3); const r = who.rank('dodge'); if (r >= 3 && !who.puppet) { who.gain(r >= 5 ? 0.16 : 0.08); this.fx.ring(who.pos.clone().setY(0.05), who.colors[0], { size: 1.5, life: 0.35 }); } } this.onEvent?.(type, who, data); }
   shake(k) { this.onShake?.(k); }
   slowmo(t) { if (!this.net) this.bullet = Math.max(this.bullet || 0, t); }                       // a moment of slow motion, in real seconds
-  start({ level = 1, difficulty = 1, rivalLevel = null, stats = null, practice = false, net = null, ranks = null, rivalRanks = null } = {}) { this.practice = practice; this.net = net; this.sent = -1; this.since = 0;
+  start({ level = 1, difficulty = 1, rivalLevel = null, stats = null, practice = false, net = null, ranks = null, rivalRanks = null, poses = [] } = {}) { [this.hero.victory, this.rival.victory] = poses; this.practice = practice; this.net = net; this.sent = -1; this.since = 0;
     this.fx.clear(); this.difficulty = difficulty; this.might = net ? 1 : [0.7, 1.05, 1.35][difficulty]; const other = level + (level > 150 ? -1 : 1) * 20 * (1 + Math.floor(Math.random() * 3)) + Math.floor(Math.random() * 9) - 4;
     this.hero.own = stats; this.hero.ranks = ranks; this.rival.ranks = net ? net.ranks : rivalRanks; this.hero.reset(-1.7, level); this.rival.reset(1.7, rivalLevel || Math.min(300, Math.max(1, other))); this.rival.own = net?.stats || null; this.rival.goal = null; this.state = 'ready'; this.clock = 1.5; this.bullet = 0; for (const f of [this.hero, this.rival]) { const T = f.n.arms?.tricks; if (T) { T.clear(); T.act = { f, foe: f.foe, g: this }; } puff(this.fx, f.pos, 1.1); if (f.armed) f.n.play('Flourish'); } this.ai = { t: 0, plan: 'wait', move: V(), guard: false, charge: false, hits: 0, side: 1 }; this.slow = 1; this.emit('ready'); this.sound?.play('gong');
   }
-  stop() { this.state = 'idle'; this.net = null; for (const f of [this.hero, this.rival]) f.away = 0; this.sound?.charge(false); this.fx.clear(); for (const f of [this.hero, this.rival]) { f.n.arms?.tricks?.clear(); f.n.show(true); f.n.onHit = f.n.onStage = null; f.n.rest = 'Idle'; f.n.powerDown(); f.n.play('Idle'); f.n.speed = 1; f.n.travel = true; f.n.reach = 14; } }
+  stop() { this.state = 'idle'; this.net = null; for (const f of [this.hero, this.rival]) f.away = 0; this.sound?.charge(false); this.fx.clear(); for (const f of [this.hero, this.rival]) { f.n.arms?.tricks?.clear(); f.n.show(true); f.n.onHit = f.n.onStage = null; f.n.rest = 'Idle'; f.n.batter(0, 0); f.n.powerDown(); f.n.play('Idle'); f.n.speed = 1; f.n.travel = true; f.n.reach = 14; } }
   press(k) { if (this.state === 'fight') this.hero.press(k); }
-  knockout(who) { if (this.state === 'over') return; if (this.net && !who.side) this.net.send('ko'); this.state = 'over'; this.winner = who.foe; this.slow = 0.25; this.clock = 2.6; this.sound?.play('ko'); this.sound?.charge(false); this.shake(1.4); this.emit('ko', who); }
+  knockout(who) { if (this.state === 'over') return; if (this.net && !who.side) this.net.send('ko'); this.state = 'over'; this.winner = who.foe; this.slow = 0.25; this.clock = 2.4 + WIN; this.posed = false; this.sound?.play('ko'); this.sound?.charge(false); this.shake(1.4); this.emit('ko', who); }
+  // the winner's own pose, which both players watch before the result comes up
+  celebrate() { const w = this.winner, n = w.n, id = w.victory; this.posed = true; this.slow = 1; w.want = null; n.speed = 1; w.freeze = 0; n.rest = 'Idle'; n.play(winMove(id)); this.sound?.play(w.side ? 'lose' : 'win'); this.fx.later(id === 'aura' ? 0.9 : 0.6, () => { if (this.state !== 'over') return; cheer(this.fx, n, id, w.colors); this.sound?.play(id === 'aura' ? 'roar' : 'appear', { level: 80, depth: w.side ? 0.9 : 0.25 }); this.shake(id === 'aura' ? 1.2 : 0.4); }); this.emit('pose', w, id); }
   hear(s) { if (this.net && this.state !== 'idle') this.rival.hear(s); }
   told(what) { const f = this.hero; if (what === 'stagger' && this.net && this.state === 'fight' && !f.dead && !f.down) { f.want = null; f.face(1); f.n.play('Stagger'); } }
   // the server says who won: the last blow, the clock, or somebody left
@@ -208,7 +213,7 @@ export class Fight {
   update(dt, input = {}) {
     if (this.state === 'idle') return; this.time += dt; const { hero, rival } = this;
     if (this.state === 'ready' && (this.clock -= dt) <= 0) { this.state = 'fight'; this.emit('fight'); }
-    if (this.state === 'over') { this.clock -= dt; this.slow += (1 - this.slow) * (1 - Math.exp(-dt * 0.9)); if (this.clock <= 0 && !this.told) { this.told = true; if (this.winner.n.moves[this.winner.n.current].loop) this.winner.n.play(this.winner.armed ? 'Flourish' : 'Finish5'); this.sound?.play(this.winner === hero ? 'win' : 'lose'); this.emit('result', this.winner); } } else { this.told = false; this.slow = this.bullet > 0 ? 0.32 : 1; } this.bullet -= dt;
+    if (this.state === 'over') { this.clock -= dt; this.slow += (1 - this.slow) * (1 - Math.exp(-dt * 0.9)); if (!this.posed && this.clock <= WIN + 0.5 && (this.winner.n.moves[this.winner.n.current].loop || this.clock <= WIN - 0.4)) this.celebrate(); if (this.clock <= 0 && !this.told) { this.told = true; this.emit('result', this.winner); } } else { this.told = false; this.slow = this.bullet > 0 ? 0.32 : 1; } this.bullet -= dt;
     const t = dt * this.slow; if (this.net) { rival.follow(t); hero.update(t, input.move, input.guard, input.charge); if (this.state !== 'over') this.report(dt); } else { const ai = this.think(t); hero.update(t, input.move, input.guard, input.charge); rival.update(t, ai.move, ai.guard, ai.charge); }
     this.sound?.charge(this.state === 'fight' && (hero.charging || rival.charging));
     // bodies never overlap

@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as copyRig } from 'three/addons/utils/SkeletonUtils.js';
 import { FORMS, FormFX } from './ninja-forms.js';
-import { suitMaterial } from './ninja-wardrobe.js';
+import { suitMaterial, WEAR } from './ninja-wardrobe.js';
 export { FORMS };
 // The rival's own colours. Load him with loadNinja('rival.glb', { moves: ninja, ...RIVAL }).
 export const RIVAL = { palette: { cloth: ['#242231', '#5b2488', '#c79a4b'], hair: ['#8d84a3', '#f6f1ff'], glow: '#ff3355' }, cape: true, size: 1.06, color: '#ff3355' };
@@ -49,11 +49,12 @@ function outline(mesh, width, color, sway, thin) {
 // Recolours the outfit by finding the navy, crimson and gold parts of the texture. `mixIn` fades between the old and new set.
 function recolour(shader, u) {
   Object.assign(shader.uniforms, u);
-  shader.fragmentShader = 'uniform vec3 cloth0,cloth1,cloth2;uniform float mixIn;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  shader.vertexShader = 'varying vec3 vAt,vAtN;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt=position;vAtN=normal;');
+  shader.fragmentShader = WEAR + 'varying vec3 vAt,vAtN;uniform vec3 cloth0,cloth1,cloth2;uniform float mixIn;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
     { vec3 k = diffuseColor.rgb; float top = max(k.r, max(k.g, k.b)) + 1e-4; vec3 n = k / top;
       float navy = smoothstep(.0, .25, n.b - n.r) * (1. - smoothstep(.55, .8, n.g)), red = smoothstep(.70, .82, n.r - n.g) * smoothstep(.62, .72, n.r - n.b), gold = smoothstep(.72, .84, n.r - n.b) * smoothstep(.30, .42, n.g) * step(.15, top);
       gold *= 1. - red; vec3 o = mix(k, cloth0 * clamp(top / .14, .25, 1.6), navy); o = mix(o, cloth1 * clamp(top / .62, .2, 1.15), red); o = mix(o, cloth2 * clamp(top / .85, .3, 1.1), gold);
-      diffuseColor.rgb = mix(k, o, mixIn); }`);
+      diffuseColor.rgb = battered(mix(k, o, mixIn), vAt, vAtN, max(navy, red), 1.); }`);
 }
 function recolourHair(shader, u) {
   Object.assign(shader.uniforms, u);
@@ -144,7 +145,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   const ramp = new THREE.DataTexture(new Uint8Array([105, 105, 190, 255, 255, 255]), 6, 1, THREE.RedFormat);
   ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
   const skins = [], lines = []; model.traverse(o => { if (o.isSkinnedMesh) skins.push(o); });
-  let hair, suit; const col = () => ({ value: new THREE.Color() }), paint = { cloth0: col(), cloth1: col(), cloth2: col(), root: col(), ends: col(), mixIn: { value: 0 } };
+  let hair, suit; const col = () => ({ value: new THREE.Color() }), paint = { cloth0: col(), cloth1: col(), cloth2: col(), root: col(), ends: col(), mixIn: { value: 0 } }, battle = { torn: { value: 0 }, dusty: { value: 0 }, skinC: { value: new THREE.Color(palette ? '#aaa59a' : '#e2a070') } }, hurt = { torn: 0, dusty: 0 };
   const sway = { value: new THREE.Vector3() };
   for (const m of skins) {
     m.frustumCulled = false; m.castShadow = true;
@@ -154,7 +155,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
       m.material = new THREE.MeshToonMaterial({ name: s.name, map: s.map, gradientMap: ramp, emissive: s.emissive, emissiveMap: s.emissiveMap });
     }
     const isHair = m.name.includes('Hair');
-    if (isHair) { hair = m; m.material.onBeforeCompile = sh => { swayHair(sh, sway); recolourHair(sh, paint); }; } else { suit = m; m.material.onBeforeCompile = sh => recolour(sh, paint); }
+    if (isHair) { hair = m; m.material.onBeforeCompile = sh => { swayHair(sh, sway); recolourHair(sh, paint); }; } else { suit = m; m.material.onBeforeCompile = sh => recolour(sh, { ...paint, ...battle }); }
     if (toon) lines.push(outline(m, isHair ? 0.0045 : 0.0034, '#0d0b1f', isHair ? sway : null));
   }
   const glow = new THREE.Color(color), baseGlow = glow.clone(), baseEye = new THREE.Color(palette ? color : '#ffffff');
@@ -270,6 +271,10 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
       for (const k in clips) { bare[k] = actions[k] ? { action: actions[k], info: info[k] } : null; const act = actions[k] = mixer.clipAction(clips[k].clip); info[k] = clips[k].info; if (info[k].loop) act.setLoop(THREE.LoopRepeat); else { act.setLoop(THREE.LoopOnce); act.clampWhenFinished = true; } }
       queued = 0; start(actions[name] && info[name].loop ? name : 'Idle');
     },
+    // how much a fight has done to the clothes, 0 to 1 each; now = true shows it at once, otherwise it fades in or mends
+    batter(torn, dusty, now = false) { hurt.torn = torn; hurt.dusty = dusty; if (now) { battle.torn.value = torn; battle.dusty.value = dusty; } }, get battered() { return [battle.torn.value, battle.dusty.value]; },
+    // an extra move, such as a victory pose
+    learn(name, clip, moveInfo) { const act = actions[name] = mixer.clipAction(clip); info[name] = moveInfo; act.setLoop(THREE.LoopOnce); act.clampWhenFinished = true; },
     joint(node) { J.push({ b: node, raw: node.quaternion.clone(), seen: node.quaternion.clone(), was: node.quaternion.clone(), x: new THREE.Vector3(), v: new THREE.Vector3() }); },
     get bareMoves() { return { ...info, ...Object.fromEntries(Object.entries(bare).filter(([, v]) => v).map(([k, v]) => [k, v.info])) }; },
     combo() { if (seq) land(); if (CHAIN.includes(current)) queued = CHAIN.length - 1 - CHAIN.indexOf(current); else { start(CHAIN[0]); queued = CHAIN.length - 1; } },
@@ -296,6 +301,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
       if (api.travel && m.side) object.translateX((sx - slid) * object.scale.x);
       travelled = at; slid = sx; secondary(dt);
       for (const H = m.hits || (m.hit === undefined ? [] : [m.hit]), was = current; was === current && hitDone < H.length && actions[current].time >= H[hitDone];) { hitDone++; api.beat = hitDone; api.beats = H.length; if (api.onHit) api.onHit({ move: current, position: (m.limb || m.edge ? po : object.getWorldPosition(v2)).clone() }); }
+      for (const k of ['torn', 'dusty']) battle[k].value += (hurt[k] - battle[k].value) * (1 - Math.exp(-dt * (hurt[k] > battle[k].value ? 9 : 1.6)));
       power += (target - power) * (1 - Math.exp(-dt * 5));
       const flick = power * (0.94 + 0.06 * Math.sin(time * 23));
       // body colours, hair shape and light follow the form
@@ -336,10 +342,10 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   api.dress = look => {
     if (dressed) { for (const m of dressed) { m.parent.remove(m); if (m.geometry) m.geometry.dispose(); m.material.dispose(); } dressed = null; }
     for (const m of [...skins, ...lines]) m.visible = !look; outfit = look; cloths.length = 4; object.scale.setScalar(size * (look ? look.height : 1)); model.position.y = look ? look.lift : 0;
-    if (!look) { hair = skins.find(m => m.name.includes('Hair')); suit = skins.find(m => m !== hair); if (form) COLS.forEach((k, i) => paint[k].value.copy(wornCols[i])); return; }
-    if (!capeBones) growCape(look.capes || CAPE_REST); if (look.capes) { cloths.push(...capeCloth); capeCloth.forEach(c => { c.fresh = true; }); }
+    if (!look) { battle.skinC.value.set(palette ? '#aaa59a' : '#e2a070'); hair = skins.find(m => m.name.includes('Hair')); suit = skins.find(m => m !== hair); if (form) COLS.forEach((k, i) => paint[k].value.copy(wornCols[i])); return; }
+    battle.skinC.value.set(look.skin || '#e2a070'); if (!capeBones) growCape(look.capes || CAPE_REST); if (look.capes) { cloths.push(...capeCloth); capeCloth.forEach(c => { c.fresh = true; }); }
     if (!bones53) { const b = look.bones.map(n => model.getObjectByName(n)); bones53 = new THREE.Skeleton(b, look.bones.map(n => bindWorld[n].clone().invert().multiply(modelBind))); }
-    const S = new THREE.SkinnedMesh(look.suit, suitMaterial(ramp, { cloth0: paint.cloth0, cloth1: paint.cloth1, cloth2: paint.cloth2, wornBy, glowC })), hm = new THREE.MeshToonMaterial({ name: 'Hair', color: '#ffffff', gradientMap: ramp, map: white }), H = new THREE.SkinnedMesh(look.hair, hm);
+    const S = new THREE.SkinnedMesh(look.suit, suitMaterial(ramp, { cloth0: paint.cloth0, cloth1: paint.cloth1, cloth2: paint.cloth2, wornBy, glowC, ...battle })), hm = new THREE.MeshToonMaterial({ name: 'Hair', color: '#ffffff', gradientMap: ramp, map: white }), H = new THREE.SkinnedMesh(look.hair, hm);
     hm.onBeforeCompile = sh => { swayHair(sh, sway); recolourHair(sh, paint); };
     look.hairColors.forEach((c, i) => ownCols[3 + i].set(c)); const I = new THREE.Matrix4(); dressed = [];
     for (const m of [S, H]) { m.bind(bones53, I); m.frustumCulled = false; m.castShadow = true; model.add(m); dressed.push(m); }
