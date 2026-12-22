@@ -4,5 +4,6 @@
   "buildCommand": null,
   "installCommand": null,
   "outputDirectory": ".",
+  "git": { "deploymentEnabled": { "claude/**": false } },
   "functions": { "api/online.js": { "maxDuration": 300 } }
 }
