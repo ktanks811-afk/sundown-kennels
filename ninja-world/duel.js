@@ -10,12 +10,12 @@ import { flat } from './skills.js';
 import { makeWreck } from './wreck.js';
 import { WEAPONS, TOOLS } from './ninja-weapons.js';
 import { TECHS } from './techs.js';
-import { shot as techView, techReady } from './ninja-techs.js';
+import { shot as techView, techReady, warm } from './ninja-techs.js';
 const $ = id => document.getElementById(id);
 export const open = d => { d.show(); $('shade').hidden = false; }, shut = d => { d.close(); $('shade').hidden = !document.querySelector('dialog[open]'); };
 
 export function makeDuel(G) {
-  const { hero, rival, fx, sound, stage, view, touch, calm, motion } = G; const A0 = G.armory; let punch = 0, hits = 0, orbit = null, wide = 0; let on = false, foe = null, again = false, paused = false, bannerT = 0, shake = 0, clock = 0, word = '', alone = false, grown = [];
+  const { hero, rival, fx, sound, stage, view, touch, calm, motion } = G; const A0 = G.armory; let warmed = false, punch = 0, hits = 0, orbit = null, wide = 0; let on = false, foe = null, again = false, paused = false, bannerT = 0, shake = 0, clock = 0, word = '', alone = false, grown = [];
   const pad = { x: 0, y: 0, guard: false, charge: false }, keys = new Set(), held = new Set(), stick = new THREE.Vector2(), input = { move: new THREE.Vector3(), guard: false, charge: false }, H = ['h0', 'h1'].map(id => ({ name: $(id).querySelector('b'), lag: $(id).querySelector('.lag'), hp: $(id).querySelector('.hp .now'), en: $(id).querySelector('.en .now') }));
   const say = (t, s = 1.2) => { const b = $('banner').firstElementChild; b.textContent = t; b.classList.add('on'); motion.slam(b); bannerT = s; };
   const drop = () => { keys.clear(); held.clear(); Object.assign(pad, { x: 0, y: 0, guard: false, charge: false }); stick.set(0, 0); $('stick').firstElementChild.style.transform = ''; document.querySelectorAll('#acts .held').forEach(b => b.classList.remove('held')); };
@@ -49,7 +49,7 @@ export function makeDuel(G) {
     A0.foe.steps = foe.net?.steps || null; { const s = foe.net ? foe.net.life : 1 + Math.floor((foe.level ? FORMS[foe.level - 1].rank : G.training.level) / 5); A0.foe.stages = () => s; } A0.foe.equip(foe.purse && foe.weapon || (armed ? any(WEAPONS.slice(1)).id : 'fists'), { quiet: true }); if (A0.foe.chain) A0.foe.chain.root.position.set(0, 0, 0); fight.hero.tool = A0.tool; fight.rival.tool = foe.weapon ? TOOLS.find(t => t.id === foe.tool) || null : armed ? any([null, TOOLS[0], TOOLS[1]]) : null; A0.refresh();
     const near = Math.round(G.training.might() * 300) - 8 + Math.floor(Math.random() * 20);      // a practice rival is about as strong as the player
     wreck.set(foe.look || 'canyon'); grown = []; const skill = foe.level ? 1 + Math.floor((FORMS[foe.level - 1].rank - 1) / 7) : G.skills.average;      // a practice rival is as practised as the player
-    fight.hero.cursedDrain = 1; techBtns.forEach(b => { b.id2 = null; }); fight.start({ techs: G.techs?.list || [], fusion: G.fusion?.power || null, second: A0.second?.id || null, net: foe.net || null, ranks: G.skills.ranks(), rivalRanks: flat(skill), level: G.level, gang: foe.gang || null, poses: [G.poses.id, foe.net?.pose || foe.pose || G.poses.random()], stats: G.training.stats(), difficulty: foe.difficulty ?? G.difficulty, rivalLevel: foe.level || Math.min(300, Math.max(1, near)) }); A0.arms.tricks.ready(); A0.foe.tricks.ready(); line.set(0, 0, 1); camAt.set(-1.6, 1.9, -6.5); look.set(0, 1, 0); stage.shadowSize(true);
+    fight.hero.cursedDrain = 1; techBtns.forEach(b => { b.id2 = null; }); fight.start({ techs: G.techs?.list || [], fusion: G.fusion?.power || null, second: A0.second?.id || null, net: foe.net || null, ranks: G.skills.ranks(), rivalRanks: flat(skill), level: G.level, gang: foe.gang || null, poses: [G.poses.id, foe.net?.pose || foe.pose || G.poses.random()], stats: G.training.stats(), difficulty: foe.difficulty ?? G.difficulty, rivalLevel: foe.level || Math.min(300, Math.max(1, near)) }); A0.arms.tricks.ready(); A0.foe.tricks.ready(); if (!warmed) { warmed = true; warm(fx, hero); } line.set(0, 0, 1); camAt.set(-1.6, 1.9, -6.5); look.set(0, 1, 0); stage.shadowSize(true);
   };
   const leave = () => {
     paused = false; if (!on) return; on = false; fight.stop(); wreck.clear(); for (const a of [A0.arms, A0.foe]) a.tricks.act = null; drop(); hero.aura.dim = 1; document.body.classList.remove('fighting', 'hurt', 'won'); $('grow').classList.remove('on'); $('banner').firstElementChild.classList.remove('on'); $('combo').classList.remove('on'); stage.shadowSize(false); foe.onLeave?.();

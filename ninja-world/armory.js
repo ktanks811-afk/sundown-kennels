@@ -7,7 +7,7 @@
 // so two phones can be joined without losing or doubling anything. Changing a price changes what owners have left.
 import * as THREE from 'three';
 import { Arms } from './ninja-arms.js';
-import { Tricks } from './ninja-tricks.js';
+import { Tricks, puff } from './ninja-tricks.js';
 import { WEAPONS, TOOLS, lifeOf, buildWeapon, buildTool, buildChain } from './ninja-weapons.js';
 import { STEPS, MATS, LEGEND } from './forge.js';
 import { ARTS, throwTool } from './ninja-armfx.js';
@@ -89,6 +89,8 @@ export function makeArmory(G, kept, rivals) {
       const g = api.solo.g; if (h.move === 'Art') ARTS[arms.id](F, mark, g, hero.beat, hero.beats); else if (thrown && h.move === 'Shot') { F.tool = thrown; throwTool(F, mark, g); }
       else if (h.move === 'Eat') { G.sound.play('eat'); fx.ring(F.pos.clone().setY(0.05), '#7dff8a', { size: 1.4, life: 0.5 }); fx.spray(F.chest(V()), ['#7dff8a', '#ffffff'], { n: 14, speed: 1.6, gravity: -3, life: 0.8, shape: 'dot', size: 0.035 }); }
     },
+    // the great shuriken is lying out there: be where it is
+    jump() { const S = F.star; if (!S || S.phase === 2 || !hero.moves.T_land) return false; arms.tricks.act = { f: F, foe: mark, g: api.solo.g }; const from = F.pos.clone(); puff(fx, from, 0.9); arms.tricks.goto(S.pos.clone().setY(F.pos.y), false); S.gone = true; arms.away = false; hero.rest = 'Idle'; hero.play('T_land'); G.sound.play('vanish'); fx.flash(F.chest(V()), arms.color, 1); return true; },
     end() { arms.tricks.clear(); arms.tricks.act = null; },
   };
   api.holdOwn(); api.refresh(); return api;
