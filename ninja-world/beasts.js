@@ -21,7 +21,7 @@ function read(buf) {
 
 // ---------- colours: fur, light, dark, bone, glow, mouth, accent, eye
 const COATS = {
-  kitsora: c => [mix(c.fur, '#ff8a2e', 0.40), mix(c.tip, '#fff6e6', 0.62), '#2b1518', '#fff3dc', c.glow, '#a3263a', c.tip, mix(c.glow, '#ffe04a', 0.6)],
+  kitsora: c => [mix(c.fur, '#ff7f1f', 0.66), mix(c.tip, '#fff6e6', 0.62), '#2b1518', '#fff3dc', c.glow, '#a3263a', c.tip, mix(c.glow, '#ffe04a', 0.6)],
   volfen: c => [mix(c.fur, '#2f6fc4', 0.62), mix(c.tip, '#ffffff', 0.55), '#101a33', '#eef4ff', c.glow, '#6a2a5a', c.tip, '#fff27a'],
   novan: c => ['#262a63', '#fff3c4', '#0e1030', '#fff6dc', c.glow, '#c8382a', mix(c.cloth[1], '#ff7a1f', 0.5), '#ffffff'],
   ryuuka: c => [mix(c.hair[0], c.hair[1], 0.38), mix(c.tip, '#ffe9a0', 0.5), '#0a2320', '#f4e3b8', c.glow, '#a3263a', mix(c.hair[0], c.glow, 0.30), '#ffd23f'],
