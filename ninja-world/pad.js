@@ -1,10 +1,10 @@
 // Game controllers (Xbox, PlayStation, Switch and others that report the standard layout). Polled once a frame, before the game steps.
-//   In a fight:    left stick move, X attack, Y heavy, A dodge, B shot, LB guard, RB vanish, LT charge, RT special, d-pad up power, d-pad left or right next weapon, down next item, Start pause, right stick press the other weapon, and with LB held X, Y and B use the three powers
+//   In a fight:    left stick move, X attack, Y heavy, A dodge, B shot, LB guard, RB vanish, LT charge, RT special, d-pad up power, d-pad left or right next weapon, down next item, Start pause, right stick press the other weapon, left stick press takes off or lands, right stick up and down in the air, and with LB held X, Y and B use the three powers
 //   In the world:  left stick move, right stick look, A jump and up, B down, RT or RB boost, X attack, Y special, LB or d-pad up power, d-pad left or right next weapon, View map, Start top buttons
 //   Everywhere else: stick or d-pad picks a button, A presses it, B goes back, right stick scrolls or turns the ninja
 import { shut } from './duel.js';
-const $ = id => document.getElementById(id), A = 0, B = 1, X = 2, Y = 3, LB = 4, RB = 5, LT = 6, RT = 7, VIEW = 8, START = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15, R3 = 11;
-const FIGHT = { [X]: 'attack', [Y]: 'heavy', [A]: 'dodge', [B]: 'shot', [RB]: 'vanish', [RT]: 'special', [UP]: 'power' };
+const $ = id => document.getElementById(id), A = 0, B = 1, X = 2, Y = 3, LB = 4, RB = 5, LT = 6, RT = 7, VIEW = 8, START = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15, R3 = 11, L3 = 10;
+const FIGHT = { [X]: 'attack', [Y]: 'heavy', [A]: 'dodge', [B]: 'shot', [RB]: 'vanish', [RT]: 'special', [UP]: 'power', [L3]: 'fly' };
 const TECH = { [X]: 't:0', [Y]: 't:1', [B]: 't:2' };
 // which buttons can be picked on each screen, and the one to begin on
 const SCREENS = {
@@ -25,7 +25,7 @@ export function makePad(G, { dojo, first, world }) {
   const awake = () => { if (document.hidden || lock && !lock.released) return; navigator.wakeLock?.request('screen').then(l => { lock = l; }).catch(() => {}); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden && document.body.classList.contains('pad')) awake(); });
   addEventListener('pointerdown', () => { using(false); still(); }, true);
-  const still = () => { const e = world(), d = G.duel; if (e) Object.assign(e.pad, { x: 0, y: 0, lx: 0, ly: 0, up: false, down: false, boost: false }); if (d) Object.assign(d.pad, { x: 0, y: 0, guard: false, charge: false }); };
+  const still = () => { const e = world(), d = G.duel; if (e) Object.assign(e.pad, { x: 0, y: 0, lx: 0, ly: 0, up: false, down: false, boost: false }); if (d) Object.assign(d.pad, { x: 0, y: 0, rise: 0, guard: false, charge: false }); };
   addEventListener('gamepaddisconnected', e => { if (e.gamepad.index !== index) return; index = -1; was = []; still(); using(false); G.duel?.pause(); });
 
   const pressed = b => !!b && (b.pressed || b.value > 0.5), tilt = (p, i) => { let x = p.axes[i] || 0, y = p.axes[i + 1] || 0; const l = Math.hypot(x, y); if (l < 0.2) return [0, 0]; const k = Math.min(1, (l - 0.2) / 0.75) / l; return [x * k, y * k]; };
@@ -64,7 +64,7 @@ export function makePad(G, { dojo, first, world }) {
       const scene = where(), part = scene === 'first' ? $('first').dataset.step : '', fresh = scene !== screen || part !== step; if (fresh) { if (screen === 'top' && scene !== 'world') top = false; screen = scene; step = part; chosen = false; picked?.classList.remove('picked'); picked = null; still(); now.forEach((v, i) => { if (v && was[i]) stale.add(i); }); going = 'held'; }
       // a button still down from the last screen does nothing until it is let go
       now.forEach((v, i) => { if (!v) stale.delete(i); }); const hit = i => now[i] && !was[i] && !stale.has(i), down = i => now[i] && !stale.has(i), [x, y] = tilt(p, 0), [lx, ly] = tilt(p, 2); if (now.some((v, i) => v && !was[i])) sound.unlock();
-      if (screen === 'fight') { for (const i in FIGHT) if (hit(+i)) d.fight.press(down(LB) && TECH[i] || FIGHT[i]); if (hit(R3)) d.fight.press('t:swap'); Object.assign(d.pad, { x, y: -y, guard: down(LB), charge: down(LT) }); if (hit(LEFT) || hit(RIGHT)) d.swap(); if (hit(DOWN)) d.swapTool(); if (hit(START)) d.pause(); }
+      if (screen === 'fight') { for (const i in FIGHT) if (hit(+i)) d.fight.press(down(LB) && TECH[i] || FIGHT[i]); if (hit(R3)) d.fight.press('t:swap'); Object.assign(d.pad, { x, y: -y, rise: -ly, guard: down(LB), charge: down(LT) }); if (hit(LEFT) || hit(RIGHT)) d.swap(); if (hit(DOWN)) d.swapTool(); if (hit(START)) d.pause(); }
       else if (screen === 'world') {
         Object.assign(e.pad, { x, y, lx, ly, up: down(A), down: down(B) || down(LT), boost: down(RT) || down(RB) }); if (hit(A)) e.tap(); if (hit(X)) e.ACT.strike(); if (hit(Y)) e.ACT.cast(); if (hit(LB) || hit(UP)) e.ACT.form(); if (hit(LEFT) || hit(RIGHT)) e.ACT.swap(); if (hit(VIEW)) e.atlas(); if (hit(START)) top = true;
       } else {

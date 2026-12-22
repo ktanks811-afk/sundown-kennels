@@ -28,7 +28,7 @@ export function makeStage() {
     for (let i = 0; i < p.count; i++) { const k = 1 + 0.22 * Math.sin(p.getY(i) * 9 / h * 2 + r * 7); p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k); }
     g.computeVertexNormals(); return new THREE.Mesh(g, rockMat);
   };
-  for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283 + rnd() * 0.15, d = 20 + rnd() * 22, h = 3 + rnd() * 9, r = rock(1.4 + rnd() * 2.6, h); r.position.set(Math.sin(a) * d, h / 2 - 0.2, Math.cos(a) * d); r.rotation.y = rnd() * 6; towers.add(r); }
+  const spires = []; for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283 + rnd() * 0.15, d = 20 + rnd() * 22, h = 3 + rnd() * 9, r = rock(1.4 + rnd() * 2.6, h); r.position.set(Math.sin(a) * d, h / 2 - 0.2, Math.cos(a) * d); r.rotation.y = rnd() * 6; towers.add(r); spires.push({ o: r, h }); r.geometry.computeBoundingSphere(); }
   const chips = [];
   for (let i = 0; i < 34; i++) { const a = 1.2 + rnd() * 4.75, d = 0.9 + rnd() * 4.6, z = 0.03 + rnd() * 0.08, m = new THREE.Mesh(new THREE.DodecahedronGeometry(z), rockMat); m.position.set(Math.sin(a) * d, z * 0.4, Math.cos(a) * d); m.rotation.set(rnd() * 6, rnd() * 6, 0); m.castShadow = true; m.userData = { y: z * 0.4, h: 0.5 + rnd() * 1.6, v: 0.6 + rnd(), o: rnd() * 6 }; chips.push(m); canyon.add(m); }
   // sparks of the player's element drifting up through the air: one draw, moved on the graphics chip
@@ -38,16 +38,18 @@ export function makeStage() {
   // catches the fighters' shadows on a duel ring
   const catcher = new THREE.Mesh(new THREE.CircleGeometry(9.6, 40).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: '#1a1238', opacity: 0.38, depthWrite: false })); catcher.position.y = 0.03; catcher.receiveShadow = true; catcher.visible = false; scene.add(catcher);
 
+  // things standing on the ground during a fight; it stays behind when the fight takes off
+  const ground = new THREE.Group(); scene.add(ground);
   let dark = 0, clock = 0; const earth = [groundMat, rockMat].map(m => [m, m.color.clone(), m.color.clone().multiplyScalar(0.30)]), c1 = new THREE.Color().setRGB(1, 0.74, 0.42), c2 = new THREE.Color(), tone = new THREE.Color('#35e0e6');
   return {
-    scene, sun, hemi, tone, catcher, shadowSize, get dark() { return dark; },
+    scene, ground, rocks: spires, broken(r) { if (r.o) r.o.visible = false; }, mend() { for (const r of this.rocks) r.o.visible = true; }, sun, hemi, tone, catcher, shadowSize, get dark() { return dark; },
     // the canyon and its light. at: middle of the action, hero: position the loose rocks stay around, deep: 0 to 1 darkness
     dojo(dt, { at, hero, deep, fighting, camera, glow, life = 0, tall = 700 }) {
       clock += dt; ray.set(glow?.[0] || '#ffd060'); alive += (life - alive) * (1 - Math.exp(-dt * 2)); sky.material.uniforms.t.value = clock; sky.material.uniforms.ray.value.lerp(ray, 1 - Math.exp(-dt * 3)); { const m = motes.material.uniforms; m.t.value = clock; m.tall.value = tall; m.k.value = alive; m.c.value.lerp(ray, 1 - Math.exp(-dt * 3)); motes.position.copy(at); } canyon.visible = true; catcher.visible = false; dark += (deep - dark) * (1 - Math.exp(-dt * 4)); const u = sky.material.uniforms; u.p.value = dark; u.tone.value.lerp(tone, 1 - Math.exp(-dt * 3)); c2.setRGB(0.10, 0.11, 0.20).lerp(u.tone.value, 0.16);
       scene.fog.near = 14; scene.fog.far = 60; scene.fog.color.lerpColors(c1, c2, dark); for (const [m, day, night] of earth) m.color.lerpColors(day, night, dark);
       hemi.color.set('#ffe9d2'); hemi.groundColor.set('#7a4a6a'); sun.color.set('#fff1dc'); hemi.intensity = 1.5 - 0.6 * dark; sun.intensity = 2.5 - 0.9 * dark;
       for (const [i, c] of chips.entries()) { const k = c.userData, p = c.position, up = Math.max(dark, i % 3 || fighting ? 0 : alive * 0.55); p.y = k.y + up * k.h * (0.7 + 0.3 * Math.sin(clock * k.v * 1.4 + k.o)); c.rotation.x += dt * up * k.v; c.visible = !fighting || p.distanceToSquared(camera.position) > 14; if (!fighting) { if (p.x - hero.x > 6) p.x -= 12; if (p.x - hero.x < -6) p.x += 12; if (p.z - hero.z > 6) p.z -= 12; if (p.z - hero.z < -6) p.z += 12; } }
-      if (fighting) towers.position.set(0, 0, 0); else towers.position.copy(at); sky.position.copy(at); sun.position.copy(at).add(sunAt); sun.target.position.copy(at);
+      if (fighting) towers.position.copy(ground.position); else towers.position.copy(at); sky.position.copy(at); sun.position.copy(at).add(sunAt); sun.target.position.copy(at);
     },
     // light for the open world, matched to the region
     outdoors(world, at, duel) {
