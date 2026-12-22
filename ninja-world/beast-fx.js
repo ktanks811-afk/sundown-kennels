@@ -13,6 +13,8 @@ export class BeastFX {
   add(life, build, tick) { const g = new THREE.Group(); this.root.add(g); const e = { g, life, t: 0, tick, parts: null }; e.parts = build(g, (geo, mat, order = 7) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; g.add(m); return m; }); this.list.push(e); tick(e.parts, 0, 0); return e; }
   end(e) { e.g.removeFromParent(); e.g.traverse(o => { if (o.isMesh) { o.material.dispose(); if (o.geometry.own) o.geometry.dispose(); } if (o.isInstancedMesh) o.dispose(); }); this.list = this.list.filter(q => q !== e); }
   step(dt) { for (const e of [...this.list]) { e.t += dt; if (e.t >= e.life) this.end(e); else e.tick(e.parts, e.t / e.life, e.t); } }
+  // the origin moved: what hangs in the air stays where it was
+  shift(v) { for (const e of this.list) if (!e.led) e.g.position.add(v); }
   clear() { for (const e of [...this.list]) this.end(e); }
 
   // a wave running over the ground, and the low wall of dust and light it pushes ahead
@@ -46,13 +48,15 @@ export class BeastFX {
     return this.add(life, (g, put) => [put(BALL, shade('float e=1.-abs(dot(N,E)),w=n(v*vec2(26.,14.)+vec2(t*2.,-t*3.));f=.25+.75*smoothstep(.25,.95,e)+.6*smoothstep(.62,.78,w);c=mix(a,b,smoothstep(.55,.8,w)+e*.3);', c[0], c[1])), g], ([m, g], u, t) => { follow(g.position); m.scale.setScalar(Math.max(0.001, size(u))); m.rotation.y = t; m.material.uniforms.t.value = t; m.material.uniforms.k.value = clamp((1 - u) * 6, 0, 1); });
   }
   // light drawn in toward a point before the breath
-  gather(follow, size, c, life) {
+  gather(...q) { const e = this.drawn(...q); e.led = true; return e; }
+  drawn(follow, size, c, life) {
     const P = Array.from({ length: this.calm ? 8 : 22 }, () => ({ d: V().randomDirection(), o: Math.random() })), M = new THREE.Object3D(), at = V();
     return this.add(life, (g, put) => { const m = new THREE.InstancedMesh(CHIP, new THREE.MeshBasicMaterial({ color: c[1], transparent: true, fog: false }), P.length); m.frustumCulled = false; m.renderOrder = 8; g.add(m); return [m, put(BALL, shade('float e=abs(dot(N,E));f=e;c=mix(a,vec3(1.),smoothstep(.55,.8,e));', c[0], c[1]), 8)]; },
       ([m, ball], u, t) => { follow(at); P.forEach((p, i) => { const q = (p.o + t * 1.7) % 1; M.position.copy(p.d).multiplyScalar(size * 1.5 * (1 - q) ** 1.5).add(at); M.lookAt(at); M.scale.set(size * 0.022, size * 0.022, size * 0.16 * (1 - q)); M.updateMatrix(); m.setMatrixAt(i, M.matrix); }); m.instanceMatrix.needsUpdate = true; ball.position.copy(at); ball.scale.setScalar(size * 0.24 * out(u) * (1 + 0.12 * Math.sin(t * 40)) + 0.001); });
   }
   // the breath: from(out) and to(out) give its ends every frame
-  beam(from, to, r, c, life) {
+  beam(...q) { const e = this.ray(...q); e.led = true; return e; }
+  ray(from, to, r, c, life) {
     const run = 'float w=n(vec2(v.x*9.+t*2.,v.y*len-t*16.)),q=n(vec2(v.x*22.-t*3.,v.y*len*2.4-t*26.));', len = { value: 8 }, U = () => ({ len }), pre = m => { m.fragmentShader = 'uniform float len;' + m.fragmentShader; return m; }, A = V(), B = V(), D = V();
     return this.add(life, (g, put) => [put(PIPE, pre(shade(run + 'float e=abs(dot(N,E));f=.55+.6*e;c=mix(vec3(1.),b,smoothstep(.75,.2,e)*.8);', c[0], c[1], U(), false)), 8), put(PIPE, pre(shade(run + 'float e=abs(dot(N,E));f=(.55+.6*smoothstep(.45,.75,w))*smoothstep(0.,.45,e);c=mix(a,b,q*.6);', c[0], c[1], U(), false)), 7), put(PIPE, pre(shade(run + 'float e=abs(dot(N,E));float s=smoothstep(.10,.0,abs(fract(v.x*2.+v.y*len*.30-t*3.)-.5)-.04);f=(s*.9+.18*w)*smoothstep(0.,.35,e);c=mix(a,b,s);', c[0], c[1], U())), 6), put(BALL, shade('float e=abs(dot(N,E));f=e*1.1;c=mix(a,vec3(1.),smoothstep(.4,.75,e));', c[0], c[1]), 9), put(BALL, shade('float e=1.-abs(dot(N,E)),w=n(v*vec2(20.,12.)-t*4.);f=.5+.6*w+e*.4;c=mix(vec3(1.),a,clamp(e*1.6+w*.5,0.,1.));', c[0], c[1], {}, false), 9)],
       (L, u, t) => { from(A); to(B); D.copy(B).sub(A); const l = Math.max(0.01, D.length()), shot = out(t / 0.16), w = r * shot * clamp((1 - u) * life / 0.25, 0, 1) * (1 + 0.07 * Math.sin(t * 53)); D.divideScalar(l); len.value = l / r * 0.35;

@@ -17,6 +17,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `train.js` levels: what training is worth and what each level costs; `hall.js` the training dojo and its dummies
 - `skills.js` mastery: every move, power and weapon ranks up from 1 to 5 by being used; the words and costs are there, what a rank does is in `ninja-fight.js`
 - `armory.js` coins, prices, what the player owns and holds; `shop.js` the shop building, `market.js` the shop screen. Coins are saved as everything ever earned, and what is owned is taken off
+- `sky.js` flying in fights: the land moves while the fighters stay near the middle, throws through mountains and floating rocks, chases, the flight camera (tests: `tests/air.cjs`, `tests/airfight.cjs`)
 - `poses.js` victory poses; `weather.js` day, night and storms (by the clock, so the same for everyone); `wreck.js` things that break and craters
 - `techs.js` the learned powers: names, prices, the level that opens each and which three are on the buttons; `ninja-techs.js` what they do in a fight, also changing weapons, the great shuriken and beam clashes; `ninja-techfx.js` how they look
 - `fusion.js` two or three elements fused into one power: the names, the screen, the scene and how it grows
