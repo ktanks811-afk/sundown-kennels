@@ -1,0 +1,7 @@
+{
+  "name": "ninja-world",
+  "private": true,
+  "type": "module",
+  "description": "Only the online servers in api/ need this. The game itself has no build step.",
+  "dependencies": { "ws": "^8.18.0" }
+}

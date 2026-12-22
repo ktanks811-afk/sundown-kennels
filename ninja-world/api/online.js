@@ -1,0 +1,84 @@
+// The online servers: who is on each one, where they are in the world, challenges, and duels between two players.
+// Runs as one Vercel function over WebSockets. Nothing is stored: a server is the people on it right now.
+// Each player's own phone decides what happens to their own ninja; this passes it on, and has the last word on who won.
+// Every message is one JSON object with its kind in `t`. The other side of the talk is online.js in the game.
+import http from 'node:http';
+import { WebSocketServer } from 'ws';
+
+const NAMES = ['Emberleaf', 'Stormwatch', 'Moonveil', 'Dragon Peak', 'Tidal Harbor', 'Ashen Crater'], CAP = 12;
+const GRACE = 9000, SILENT = 12000, ASK = 20000, SETUP = 25000, ROUND = 150000;      // milliseconds: a lost line, a frozen phone, an unanswered challenge, getting dressed, the longest duel
+const rooms = NAMES.map(name => ({ name, players: new Map() })), people = new Map(), inst = Math.random().toString(36).slice(2, 8);      // people: by their secret `sid`, which only their own phone knows
+let ids = 0, timer = null, beat = 0;
+
+const RUDE = /n[i1]gg|f[a4]gg?[o0]t|fuck|shit|cunt|bitch|rape|nazi|hitler|porn|penis|vagina|whore|slut|retard|k[i1]ke|pedo/;
+export const cleanName = v => { const s = String(v ?? '').normalize('NFKC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16); return !s || RUDE.test(s.toLowerCase().replace(/[ _.'-]/g, '')) ? 'Ninja' : s; };
+const num = (v, lo, hi, d = lo) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d, word = v => typeof v === 'string' && /^[a-z]{1,12}$/.test(v) ? v : null;
+const cleanMe = m => ({ name: cleanName(m?.name), level: Math.round(num(m?.level, 1, 300)), weapon: word(m?.weapon) || 'fists', tool: word(m?.tool), outfit: m?.outfit && typeof m.outfit === 'object' && JSON.stringify(m.outfit).length < 5000 ? m.outfit : null });
+const row = (s, n) => Array.isArray(s) && s.length <= n && s.every(v => Number.isFinite(v) || typeof v === 'string' && v.length < 24) ? s : null;
+
+// what a player whose line just dropped must still hear waits until they are back; positions do not
+const send = (p, m) => { if (p.ws?.readyState === 1) p.ws.send(typeof m === 'string' ? m : JSON.stringify(m)); else if (typeof m !== 'string' && m.t !== 's' && p.held.length < 40) p.held.push(m); };
+const all = (room, m, but = null) => { const s = m.t === 'w' ? JSON.stringify(m) : m; for (const p of room.players.values()) if (p !== but) send(p, s); };
+const list = () => ({ t: 'rooms', l: rooms.map(r => [r.name, r.players.size, CAP]) });
+const lobby = () => { const s = JSON.stringify(list()); for (const p of people.values()) if (!p.room) send(p, s); };
+const free = p => p.room && !p.duel && !p.busy && p.ws;
+
+function unask(p, tell = true) { const q = p.asked; if (!q) return; p.asked = null; if (tell) send(q.to, { t: 'unask', id: p.id }); }
+function endDuel(p, why) {
+  const d = p.duel; if (!d) return; const q = d.a === p ? d.b : d.a; if (d.on) over(d, q, why); p.duel = q.duel = null; send(q, { t: 'gone', id: p.id, why });
+}
+function over(d, winner, why) { if (!d.on) return; d.on = false; d.a.ready = d.b.ready = false; for (const p of [d.a, d.b]) send(p, { t: 'over', won: p === winner, why }); }
+function leave(p) { const r = p.room; endDuel(p, 'left'); unask(p); for (const q of people.values()) if (q.asked?.to === p) { q.asked = null; send(q, { t: 'no', id: p.id, why: 'left' }); } if (!r) return; r.players.delete(p.id); p.room = null; p.w = null; all(r, { t: 'bye', id: p.id }); lobby(); }
+function begin(d) { d.on = true; d.at = Date.now(); for (const p of [d.a, d.b]) { p.hp = 1000; p.heard = d.at; send(p, { t: 'go' }); } }
+
+const DO = {
+  join(p, m) { const r = rooms[m.room]; if (!r) return; leave(p); if (r.players.size >= CAP) { send(p, { t: 'full' }); return send(p, list()); } p.me = cleanMe(m.me); p.room = r; p.busy = false; r.players.set(p.id, p); send(p, { t: 'in', room: m.room, name: r.name, l: [...r.players.values()].filter(q => q !== p).map(q => ({ id: q.id, me: q.me, w: q.w })) }); all(r, { t: 'new', id: p.id, me: p.me }, p); lobby(); },
+  leave(p) { leave(p); send(p, list()); },
+  me(p, m) { p.me = cleanMe(m.me); if (p.room) all(p.room, { t: 'me', id: p.id, me: p.me }, p); },
+  w(p, m) { const s = row(m.s, 12); if (!s || !p.room) return; p.w = s; p.busy = !!m.b; p.fresh = true; },
+  ask(p, m) { const q = p.room?.players.get(m.to); if (!q || q === p || p.duel) return send(p, { t: 'no', id: m.to, why: 'left' }); if (!free(q) || q.asked || [...p.room.players.values()].some(o => o.asked?.to === q)) return send(p, { t: 'no', id: q.id, why: 'busy' }); unask(p); p.asked = { to: q, ring: Math.round(num(m.ring, 0, 99)), at: Date.now() }; send(q, { t: 'ask', id: p.id }); },
+  unask(p) { unask(p); },
+  yes(p, m) { const q = p.room?.players.get(m.id), a = q?.asked; if (a?.to !== p || p.duel || q.duel) return send(p, { t: 'unask', id: m.id }); q.asked = null; unask(p); const d = { a: q, b: p, on: false, at: Date.now() }; q.duel = p.duel = d; q.ready = p.ready = false; send(q, { t: 'duel', id: p.id, ring: a.ring }); send(p, { t: 'duel', id: q.id, ring: a.ring }); },
+  nah(p, m) { const q = p.room?.players.get(m.id); if (q?.asked?.to !== p) return; q.asked = null; send(q, { t: 'no', id: p.id, why: 'no' }); },
+  // dressed and standing on the ring; also how a rematch is asked for, because the duel starts when both have said it
+  ready(p) { const d = p.duel; if (!d || d.on) return; p.ready = true; const q = d.a === p ? d.b : d.a; if (q.ready) begin(d); else { d.at = Date.now(); send(q, { t: 'waits', id: p.id }); } },
+  s(p, m) { const d = p.duel, s = row(m.s, 20); if (!s || !d?.on) return; p.heard = Date.now(); p.hp = num(s[0], 0, 1000, p.hp); send(d.a === p ? d.b : d.a, { t: 's', s }); },
+  stagger(p) { const d = p.duel; if (d?.on) send(d.a === p ? d.b : d.a, { t: 'stagger' }); },
+  ko(p) { const d = p.duel; if (d?.on) over(d, d.a === p ? d.b : d.a, 'ko'); },
+  quit(p) { endDuel(p, 'left'); },
+  ping(p, m) { send(p, { t: 'pong', at: m.at }); },
+};
+
+function tick() {
+  const now = Date.now(); beat++;
+  for (const r of rooms) { const l = []; for (const p of r.players.values()) if (p.fresh) { p.fresh = false; l.push([p.id, p.duel ? 1 : 0, ...p.w]); } if (l.length) all(r, { t: 'w', l }); }
+  if (beat % 5) return;
+  for (const [sid, p] of people) {
+    if (!p.ws && now - p.lost > GRACE) { leave(p); people.delete(sid); continue; }
+    if (p.asked && now - p.asked.at > ASK) { const q = p.asked.to; unask(p); send(p, { t: 'no', id: q.id, why: 'quiet' }); }
+    const d = p.duel; if (!d) continue; if (d.on) { if (now - p.heard > SILENT) endDuel(p, 'lost'); else if (now - d.at > ROUND) over(d, d.a.hp >= d.b.hp ? d.a : d.b, 'time'); } else if (d.a.ready !== d.b.ready && !p.ready && now - d.at > SETUP) endDuel(p, 'quiet');
+  }
+  if (!people.size) { clearInterval(timer); timer = null; }
+}
+
+const wss = new WebSocketServer({ noServer: true, maxPayload: 16384 });
+const server = http.createServer((q, r) => { r.setHeader('content-type', 'application/json'); r.setHeader('cache-control', 'no-store'); r.end(JSON.stringify({ inst, servers: rooms.map(x => [x.name, x.players.size, CAP]) })); });
+server.on('upgrade', (q, socket, head) => {
+  let from = ''; try { from = new URL(q.headers.origin).host; } catch {} const here = q.headers['x-forwarded-host'] || q.headers.host;
+  if (from !== here || people.size > 200) { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return socket.destroy(); }
+  wss.handleUpgrade(q, socket, head, ws => {
+    let p = null, n = 0, since = Date.now(); timer ||= setInterval(tick, 100); const late = setTimeout(() => { if (!p) ws.close(); }, 10000);
+    ws.on('error', () => {});
+    ws.on('message', data => {
+      const now = Date.now(); if (now - since > 1000) { since = now; n = 0; } if (++n > 150) return ws.close(1008); let m; try { m = JSON.parse(data); } catch { return; } if (!m || typeof m !== 'object') return;
+      if (!p) {      // the first message says who this is; someone whose line dropped carries on where they were
+        if (m.t !== 'hi' || typeof m.sid !== 'string' || !/^[\w-]{16,64}$/.test(m.sid)) return ws.close(1008); clearTimeout(late); const known = people.get(m.sid);
+        if (known) { p = known; const old = p.ws; p.ws = ws; old?.close(4001); } else people.set(m.sid, p = { id: ++ids, ws, room: null, me: null, w: null, duel: null, asked: null, busy: false, ready: false, hp: 1000, heard: 0, lost: 0, fresh: false, held: [] });
+        send(p, { t: 'hi', id: p.id, inst, back: !!known && !!p.room, duel: !!p.duel }); for (const h of p.held.splice(0)) send(p, h); if (!p.room) send(p, list()); return;
+      }
+      if (p.ws === ws && Object.hasOwn(DO, m.t)) DO[m.t](p, m);
+    });
+    ws.on('close', () => { clearTimeout(late); if (p && p.ws === ws) { p.ws = null; p.lost = Date.now(); } });
+  });
+});
+export default server;
