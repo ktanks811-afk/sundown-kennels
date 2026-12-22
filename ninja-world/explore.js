@@ -50,7 +50,7 @@ export async function makeExplore(G, saved) {
     cast() { if (!usable() || busy()) return; leaping = false; acting = true; hero.speed = 1; hero.special(); casting = hero.length; sound.play('gather', { level: hero.form?.level || 0 }); },
     form() { if (!usable() || hero.transforming || casting > 0) return; acting = leaping = false; hero.speed = 1; if (hero.form) hero.powerDown(); else hero.transform(G.level); },
   };
-  const hook = () => { hero.onHit = h => { if (hero.moves[h.move].special) { const el = G.castSpecial(hero, last => { shake = calm ? 0 : last ? 1 : 0.5; }); banner(G.signature(el), `${el} signature attack`); } else G.flash(h); }; hero.onStage = (s, f) => { G.stageSound(s, f); if (s === 'burst') { shake = calm ? 0 : 1; banner(f.name, `Form ${f.level}`); hoop(UP, 6); } }; };
+  const hook = () => { hero.onHit = h => { if (hero.moves[h.move].special) { const el = G.castSpecial(hero, last => { shake = calm ? 0 : last ? 1 : 0.5; }); banner(G.signature(el), ''); } else G.flash(h); }; hero.onStage = (s, f) => { G.stageSound(s, f); if (s === 'burst') { shake = calm ? 0 : 1; banner(f.name, `Form ${f.level}`); hoop(UP, 6); } }; };
   const move = dt => {
     let ix = stick.x + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), iy = -stick.y + (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0); const il = Math.hypot(ix, iy); if (il > 1) { ix /= il; iy /= il; } if (il < 0.12) ix = iy = 0;
     let up = hold.up || keys.Space, down = hold.down || keys.KeyC || keys.ControlLeft, fast = hold.boost || keys.ShiftLeft || keys.ShiftRight; if (fast && !ix && !iy) iy = 1; if (casting > 0) { casting -= dt; ix = iy = 0; up = down = fast = tapUp = false; }     // a signature attack is thrown standing still
@@ -155,7 +155,7 @@ export async function makeExplore(G, saved) {
   if (!goBack(store)) visit(P[0]);
 
   // ---------- every frame
-  let tipT = store.found?.length ? 24 : 0, saveT = 5; const TIPS = touch ? ['Left thumb moves, right thumb looks. You fly where you look.', 'Hold Boost to fly at full speed.', 'Hold Down to land. On the ground, tap Jump twice to fly again.', 'Tap the round map to fast travel.', 'Rivals wait under the beams of light. Step on the ring to fight.'] : ['W A S D to move, drag to look. You fly where you look.', 'Hold Shift to boost, Space to rise, C to drop and land.', 'On the ground, tap Space twice to fly again. J attacks, U is your special, P powers up.', 'Press M for the world map.', 'Rivals wait under the beams of light. Step on the ring to fight.'];
+  let saveT = 5;
   const size = () => { camera.aspect = view.w / view.h; camera.updateProjectionMatrix(); }; size(); count();
   return {
     world, places, rings, scene, camera, pos, vel, stick, hold, atlas, visit, state, save, size, ACT, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
@@ -163,13 +163,13 @@ export async function makeExplore(G, saved) {
     exit() { if (dueling) G.duel.leave(); save(); letGo(); shutMap(); active = false; fx.clear(); document.body.classList.remove('world'); hero.aura.dim = 1; if (hero.form) hero.powerDown(); },
     refresh() { count(); paintBeams(); },
     // add discoveries brought over from the old map page; nothing already found here is lost
-    adopt(s) { if (!s || !Array.isArray(s.found) || !Array.isArray(s.scrolls)) throw new Error('Not map progress'); for (const f of s.found) if (P.some(p => p.id === f)) found.add(f); for (const i of s.scrolls) if (places.scrolls[i]) got.add(i); goBack(s); hideGot(); count(); tipT = Math.max(tipT, 24); save(); },
+    adopt(s) { if (!s || !Array.isArray(s.found) || !Array.isArray(s.scrolls)) throw new Error('Not map progress'); for (const f of s.found) if (P.some(p => p.id === f)) found.add(f); for (const i of s.scrolls) if (places.scrolls[i]) got.add(i); goBack(s); hideGot(); count(); save(); },
     step(dt) {
       clock += dt;
       if (dueling) { G.duel.update(dt, camera); if (dueling) { camera.position.add(base); ground(); pos.copy(hero.object.position).add(base); speed = 0; effects(dt); } }
       else { if (busyScreen()) { vel.set(0, 0, 0); speed = 0; } else move(dt); body(dt); chase(dt); effects(dt); meet(dt); if (!document.querySelector('dialog[open]')) drawMini(dt); }
       G.dojo.flash(dt, camera); notice(dt); world.update(dt, camera); places.update(dt, camera); stage.outdoors(world, dueling ? hero.object.position : seat, !!dueling);
-      const i = Math.floor(tipT / 6); if (!dueling) tipT += dt; const T = $('tip'); if (i < TIPS.length) { T.textContent = TIPS[i]; T.style.opacity = tipT % 6 > 5.4 ? 0 : 1; } else T.style.opacity = 0; if ((saveT -= dt) < 0 && !dueling) { saveT = 5; save(); }
+      if ((saveT -= dt) < 0 && !dueling) { saveT = 5; save(); }
     },
     // the land first, then the fighters over it with the same depth, seen from the same spot measured from the stage's origin
     draw() {

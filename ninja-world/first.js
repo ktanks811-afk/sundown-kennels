@@ -1,8 +1,6 @@
 // The first start: name your ninja, dress them, then open one free scroll that rolls a power.
-//   first.start()    for a new player, or for someone who has not opened their scroll yet; what they already have stays as it is
+//   first.start()    for a new player. Someone with a ninja but no power gets a button on the home screen that opens the scroll straight away
 import { FORMS } from './ninja-fighter.js';
-import { SIGNATURES } from './ninja-specials.js';
-import { open } from './duel.js';
 const $ = id => document.getElementById(id);
 
 // Later elements really are stronger, so they are rarer. The numbers are chances out of 100, shared by the elements in the row.
@@ -38,10 +36,10 @@ export function makeFirst(G) {
 
   // ---------- 1. the name
   const name = el('input', { id: 'firstname', type: 'text', maxLength: 16, autocomplete: 'off', placeholder: 'Name' }), say = el('p', { className: 'say soft' }); name.setAttribute('autocapitalize', 'words'); name.setAttribute('spellcheck', 'false'); say.setAttribute('role', 'status');
-  const next = el('button', { className: 'go', textContent: 'Next' }), have = el('button', { textContent: 'I have a save', onclick: () => $('import').click() }), app = el('button', { textContent: 'Get the app first', onclick: () => $('install').click() }), later = el('button', { textContent: 'Not now', onclick: finish });
+  const next = el('button', { className: 'go', textContent: 'Next' }), have = el('button', { textContent: 'I have a save', onclick: () => $('import').click() }), app = el('button', { textContent: 'Get the app first', onclick: () => $('install').click() });
   const label = el('label', { className: 'soft', textContent: "What is your ninja's name?" }); label.htmlFor = name.id;
-  const heading = el('h1', { className: 'big' });
-  root.append(el('div', { className: 'name' }, heading, label, el('div', { className: 'line' }, name, el('button', { textContent: 'Random name', onclick: () => { const others = NAMES.filter(n => n !== name.value); name.value = others[Math.floor(Math.random() * others.length)]; } })), el('div', { className: 'line' }, next, have, app, later), say));
+  const heading = el('h1', { className: 'big', textContent: 'Welcome, ninja' });
+  root.append(el('div', { className: 'name' }, heading, label, el('div', { className: 'line' }, name, el('button', { textContent: 'Random name', onclick: () => { const others = NAMES.filter(n => n !== name.value); name.value = others[Math.floor(Math.random() * others.length)]; } })), el('div', { className: 'line' }, next, have, app), say));
   // an iPhone scrolls the page to show the box above the keyboard and can leave it there
   name.onblur = () => scrollTo(0, 0); name.onkeydown = e => { if (e.key === 'Enter') { name.blur(); next.click(); } };
   next.onclick = async () => {
@@ -74,16 +72,17 @@ export function makeFirst(G) {
   const reveal = () => {
     const form = firstForm(G.power), o = rarityOf(G.power), tag = el('p', { className: 'tag', textContent: o.rarity }); tag.style.background = o.color; world(); step('done');
     G.sound.play(o.chance < 20 ? 'win' : 'gong'); G.dojo.go(form.level);
-    side.replaceChildren(tag, el('h2', { textContent: `${G.power} power` }), el('p', { textContent: `Your special attack is ${SIGNATURES[G.power]}. Your first form is ${form.name}.` }), el('button', { className: 'alt', textContent: 'Try the special', onclick: e => { const b = e.target, ready = () => { if (!document.body.classList.contains('first')) return; if (G.hero.transforming) return setTimeout(ready, 100); b.disabled = false; G.dojo.btn.Special.click(); }; b.disabled = true; ready(); } }), enter, el('button', { className: 'alt', textContent: 'Go to the dojo', onclick: finish })); side.className = 'side';
+    side.replaceChildren(tag, el('h2', { textContent: `${G.power} power` }), el('button', { className: 'alt', textContent: 'Try the special', onclick: e => { const b = e.target, ready = () => { if (!document.body.classList.contains('first')) return; if (G.hero.transforming) return setTimeout(ready, 100); b.disabled = false; G.dojo.special(); }; b.disabled = true; ready(); } }), enter, el('button', { className: 'alt', textContent: 'Go to the dojo', onclick: finish })); side.className = 'side';
   };
 
   // ---------- the home screen: a player from before the scroll existed still gets theirs
   const gift = $('gift'), line = $('mypower'), refresh = () => { gift.hidden = !!G.power; line.textContent = G.power ? `Your power: ${G.power}` : ''; line.hidden = !G.power; };
   const start = () => {
-    heading.textContent = G.fresh ? 'Welcome, ninja' : 'Your free scroll'; name.value = G.maker.outfit?.name || ''; say.textContent = ''; have.hidden = !G.fresh; later.hidden = G.fresh; app.hidden = !G.fresh || $('install').hidden;
+    name.value = G.maker.outfit?.name || ''; say.textContent = ''; app.hidden = !G.fresh || $('install').hidden;
     document.body.classList.add('first'); step('name'); G.maker.load().catch(() => {});
   };
   new MutationObserver(() => { app.hidden = !G.fresh || $('install').hidden; }).observe($('install'), { attributes: true });
-  gift.onclick = start; refresh();
+  // They already have a ninja, so one tap opens the scroll: no name, no clothes, no second button.
+  gift.onclick = () => { document.body.classList.add('first'); scroll(); side.className = 'side wait'; setTimeout(spin, 350); }; refresh();
   return { start, refresh, get on() { return document.body.classList.contains('first'); }, finish };
 }

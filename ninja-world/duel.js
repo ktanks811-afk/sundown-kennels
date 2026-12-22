@@ -13,9 +13,9 @@ export function makeDuel(G) {
   const keys = new Set(), held = new Set(), stick = new THREE.Vector2(), input = { move: new THREE.Vector3(), guard: false, charge: false }, H = ['h0', 'h1'].map(id => ({ name: $(id).querySelector('b'), lag: $(id).querySelector('.lag'), hp: $(id).querySelector('.hp .now'), en: $(id).querySelector('.en .now') }));
   const say = (t, s = 1.2) => { const b = $('banner').firstElementChild; b.textContent = t; b.classList.add('on'); bannerT = s; };
   const drop = () => { keys.clear(); held.clear(); stick.set(0, 0); $('stick').firstElementChild.style.transform = ''; document.querySelectorAll('#acts .held').forEach(b => b.classList.remove('held')); };
-  const formText = () => { const f = FORMS[G.level - 1]; $('mform').textContent = `Your form: ${G.level}, ${f.name}. Signature attack: ${SIGNATURES[f.element]}.`; };
+  const formText = () => { const f = FORMS[G.level - 1]; $('mform').textContent = `Your form: ${G.level}, ${f.name}`; };
   const menu = (title, text) => {
-    drop(); $('mt').textContent = title; $('mp').textContent = text; formText(); $('begin').textContent = again ? 'Fight again' : 'Start'; $('how').hidden = again; $('leave').textContent = on ? 'Leave the fight' : 'Not now';
+    drop(); $('mt').textContent = title; $('mp').textContent = text; $('mp').hidden = !text; formText(); $('begin').textContent = again ? 'Fight again' : 'Start'; $('leave').textContent = on ? 'Leave the fight' : 'Not now';
     $('diff').hidden = foe.difficulty !== undefined; $('diff').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.d === G.difficulty)); if (!$('menu').open) open($('menu'));
   };
   const onEvent = (type, who, d) => {
@@ -23,7 +23,7 @@ export function makeDuel(G) {
     if (type === 'ready') say('Ready', 1.3); if (type === 'fight') say('Fight!', 0.8); if (type === 'ko') say('K.O.', 2.2);
     if (type === 'special') say(SIGNATURES[d], 1.1); if (type === 'dodged' && mine) say('Dodged', 0.5); if (type === 'repel' && mine) say('Repelled!', 0.7);
     if (type === 'stage' && d.stage === 'burst') { say(d.form.name, 1.3); stage.tone.set(d.form.glow[0]); }
-    if (type === 'result') { again = true; const extra = foe.onEnd?.(mine); menu(mine ? 'You win!' : 'You lose', extra || (mine ? 'Try a harder rival, or another form.' : 'Guard when the rival swings, then hit back. Charge when the rival is down.')); }
+    if (type === 'result') { again = true; const extra = foe.onEnd?.(mine); menu(mine ? 'You win!' : 'You lose', extra || ''); }
   };
   const fight = new Fight({ hero, rival, fx, sound, onEvent, onShake: k => { shake = calm ? 0 : Math.max(shake, k); } });
   const camAt = new THREE.Vector3(), look = new THREE.Vector3(), f1 = new THREE.Vector3(), f2 = new THREE.Vector3(), f3 = new THREE.Vector3(), line = new THREE.Vector3(0, 0, 1), put = (el, k) => { el.style.transform = `scaleX(${Math.max(0, k).toFixed(3)})`; };
