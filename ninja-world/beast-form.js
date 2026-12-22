@@ -19,7 +19,7 @@ export const beastHeight = rank => 60 + rank;
 
 export function makeBeastForm(G, C) {
   const { hero, sound, calm, motion } = G, { world, scene, camera, pos, vel, puff, pieces, craters, view } = C, fx = new BeastFX(scene, calm), button = $('beast'), a = V(), b = V(), c = V(), dir = V(), look = V(), eye = V();
-  let on = false, beast = null, H = 75, power = 1, stage = '', t = 0, facing = 0, air = false, vy = 0, speed = 0, shake = 0, chain = 0, queued = false, landed = [], clock = 0, tilt = 0, dist = 150, lookT = 0, glow = ['#fff', '#fff'], aimed = null, breath = null, fast = false, pound = false, treeT = 0, sway = 0, bright = 0, name = '', sinceHit = 9, downWas = false, form = null, wet = false, camH = 0;
+  let on = false, beast = null, H = 75, power = 1, stage = '', t = 0, facing = 0, air = false, vy = 0, speed = 0, shake = 0, chain = 0, queued = false, landed = [], clock = 0, tilt = 0, dist = 150, lookT = 0, glow = ['#fff', '#fff'], aimed = null, breath = null, fast = false, pound = false, treeT = 0, sway = 0, bright = 0, name = '', sinceHit = 9, downWas = false, downTap = false, form = null, wet = false, camH = 0;
   const titans = () => C.titans?.() || null, foe = () => { const T = titans(); return T?.now && T.now.hp > 0 ? T.now : null; };
   const floor = (x, z) => Math.max(world.heightAt(x, z), -0.30 * H), bump = k => { shake = calm ? 0 : Math.max(shake, k); }, dusty = (x, z) => world.heightAt(x, z) < 0 ? '#ffffff' : C.dust(x, z);
   const cloud = (x, y, z, n, s, v) => { const tone = dusty(x, z); for (let i = 0; i < n; i++) { const w = i / n * 6.283 + Math.random(); puff(x + Math.cos(w) * s, y + s * 0.3, z + Math.sin(w) * s, s * (0.6 + 0.7 * Math.random()), v, tone); } };
@@ -28,7 +28,7 @@ export function makeBeastForm(G, C) {
   const front = (far, up = 0.5, o = V()) => o.set(pos.x + Math.sin(facing) * far * H, pos.y + up * H, pos.z + Math.cos(facing) * far * H);
   // a blow of the beast at a point: the titan, a fallen star, trees. Returns true when it hit something that fights back
   const hit = (p, r, dmg, more = {}) => {
-    const T = titans(), got = !!T?.strike?.(p, r, dmg * G.giant.power, more), low = p.y - floor(p.x, p.z); if (low < 0.35 * H) clear(p.x, p.z, Math.min(r, 0.36 * H)); const E = C.star?.(p, r); if (E) C.knock(E, 6);
+    const T = titans(), got = !!T?.strike?.(p, r, dmg, more), low = p.y - floor(p.x, p.z); if (low < 0.35 * H) clear(p.x, p.z, Math.min(r, 0.36 * H)); const E = C.star?.(p, r); if (E) C.knock(E, 6);
     if (got || E) { power = Math.min(1, power + (more.special ? 0.006 : more.heavy ? 0.035 : 0.022)); fx.burst(p, 0.20 * H * (more.heavy ? 1.5 : 1), glow, 0.35); fx.chips(p, 0.45 * H, glow, { n: more.special ? 8 : 20 }); if (!more.special) { sound.play('heavy'); sound.play('impact', { level: 40 }); bump(more.heavy ? 5 : 3); motion.burst(glow[0], 0.35); } } return got;
   };
   const near = r => { const T = titans(); return T?.near?.(front(0.35, 0.6, c), r) || null; };
@@ -49,7 +49,7 @@ export function makeBeastForm(G, C) {
       if (!on || stage === 'fall' && !quiet) return; G.giant = null; breath = null; if (!quiet) { stage = 'fall'; t = 0; sound.play('down'); fx.shell(o => o.copy(pos).setY(pos.y + 0.5 * H), u => H * 0.75 * (1 - u) ** 0.7, glow, 0.7); return; }
       on = false; stage = ''; fx.clear(); beast?.dispose(); beast = null; document.body.classList.remove('beast', 'beastup'); shake = 0; bright = 0; C.end();
     },
-    hurt(dmg, { x = 0, z = 0, heavy = false } = {}) { if (!on || stage !== 'live') return; power -= dmg / (2600 * G.giant.tough); sinceHit = 0; bump(heavy ? 6 : 3); sound.play(heavy ? 'impact' : 'heavy', { level: 60 }); const l = Math.hypot(x, z) || 1; if (heavy) { vel.x += x / l * H * 1.3; vel.z += z / l * H * 1.3; } if (heavy || beast.move.free) { breath = null; queued = false; beast.play('hurt'); } motion.jolt(button, 1); },
+    hurt(dmg, { x = 0, z = 0, heavy = false } = {}) { if (!on || stage !== 'live') return; power -= dmg / 2400; sinceHit = 0; bump(heavy ? 6 : 3); sound.play(heavy ? 'impact' : 'heavy', { level: 60 }); const l = Math.hypot(x, z) || 1; if (heavy) { vel.x += x / l * H * 1.3; vel.z += z / l * H * 1.3; } if (heavy || beast.move.free) { breath = null; queued = false; beast.play('hurt'); } motion.jolt(button, 1); },
     strike() { if (stage !== 'live') return; if (!beast.move.free) { queued = true; return; } swing(); },
     cast() { if (stage !== 'live' || breath || !beast.move.free && beast.move.name !== 'land') return; if (power < BREATH + 0.02) return sound.play('empty'); power -= BREATH; const K = beast.play('beam'); breath = { t: 0, tick: 0, shot: false, K, end: V(), aim: V() }; sound.play('gather', { level: 300 }); fx.gather(mouth, 0.5 * H, glow, K.hits[0]); },
     slam() { if (stage !== 'live' || breath) return; if (air) { if (!pound) { pound = true; vy = Math.min(vy, -1.2 * H); sound.play('dash'); } return; } if (beast.move.free) { beast.play('slam'); landed = []; sound.play('bigswing'); roar(1, 60); } },
@@ -94,7 +94,7 @@ export function makeBeastForm(G, C) {
     if (stage === 'fall') { t += dt; bright = Math.min(1.4, bright + dt * 5); beast.object.scale.setScalar(H / 2 * Math.max(0.02, 1 - (t / 0.55) ** 2)); if (t > 0.55) { const at = pos.clone().setY(pos.y + 0.45 * H); fx.chips(at, 0.8 * H, glow, { n: 40 }); beast.dispose(); beast = null; on = false; stage = ''; bright = 0; pos.copy(at); document.body.classList.remove('beast', 'beastup'); motion.burst(glow[0], 0.6); sound.play('appear'); C.end(facing); paint(); return; } }
     if (stage === 'live') { power -= dt / LASTS; if (power <= 0) { power = 0; api.end(); return; } }
     if (Math.hypot(ix, iy) > 1) { const l = Math.hypot(ix, iy); ix /= l; iy /= l; } if (boost && !ix && !iy) iy = 1; const busy = !!M.name && !M.free, root = breath || busy && M.name !== 'hurt';
-    if (down && !downWas) api.slam(); downWas = down;
+    if ((down || downTap) && !downWas) api.slam(); downWas = down; downTap = false;
     // where it wants to go, seen from the camera
     const fx_ = Math.sin(view.yaw), fz = Math.cos(view.yaw), wx = fx_ * iy - fz * ix, wz = fz * iy + fx_ * ix, wl = Math.hypot(wx, wz), top = (air ? (boost ? 3.4 : 1.7) : boost ? 2.5 : 1.05) * H * (root ? 0.12 : 1); fast = boost && wl > 0.1; if (wl > 0.1 && !breath && !(busy && M.name !== 'hurt')) { const turn = wrap(Math.atan2(wx, wz) - facing), k = turn * (1 - Math.exp(-dt * (fast ? 2.6 : 3.6))); facing += k; sway = damp(sway, clamp(-turn * 1.4, -1, 1), 5, dt); } else sway = damp(sway, 0, 5, dt);
     const along = wl > 0.1 ? Math.max(0, Math.cos(wrap(Math.atan2(wx, wz) - facing))) * wl : 0, sx = Math.sin(facing) * along * top, sz = Math.cos(facing) * along * top, grip = air ? 1.8 : 3.2; vel.x = damp(vel.x, sx, grip, dt); vel.z = damp(vel.z, sz, grip, dt);
@@ -124,6 +124,7 @@ export function makeBeastForm(G, C) {
     eye.set(pos.x, pos.y + camH, pos.z); camera.position.copy(eye).addScaledVector(dir, -dist); camera.position.y += dist * 0.05; const low = Math.max(1.5, world.heightAt(camera.position.x, camera.position.z) + 0.05 * H * Math.min(1, dist / H) + 1); if (camera.position.y < low) camera.position.y = low; look.copy(eye).addScaledVector(dir, 0.6 * H); if (stage === 'rise') look.copy(eye); else look.addScaledVector(b.set(Math.cos(yaw), 0, -Math.sin(yaw)), -0.42 * api.side * H); camera.lookAt(look);
     shake *= Math.exp(-dt * 5); if (shake > 0.02) { const k = Math.min(1, dist / 100); camera.position.x += Math.sin(clock * 47) * shake * 0.45 * k; camera.position.y += Math.sin(clock * 59 + 1) * shake * 0.55 * k; if (!calm) camera.rotateZ(Math.sin(clock * 37) * shake * 0.0016); }
   };
+  $('down').addEventListener('pointerdown', () => { downTap = on; });      // a tap shorter than one picture still counts
   button.addEventListener('pointerdown', e => { e.preventDefault(); api.toggle(); }); button.addEventListener('click', e => { if (e.detail === 0) api.toggle(); });
   return api;
 }

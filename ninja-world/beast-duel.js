@@ -56,6 +56,7 @@ export function makeWild(G, fight, say) {
         if (T >= 1.45 && !this.broke) { this.broke = true; roar(); g.shake(2); motion.burst(this.glow[0], 1); sound.play('impact', { level: 260 }); const p = f.pos.clone(); fx.wave(p.clone().setY(p.y + 0.05), 1.5 * H, this.glow, 1); fx.burst(p.clone().setY(p.y + 0.5 * H), 0.9 * H, this.glow, 0.5); fx.chips(p.clone().setY(p.y + 0.5 * H), 1.2 * H, this.glow, { n: 46, life: 1.2 }); if (!sky) { g.wreck?.crater?.(p, 1.8); g.wreck?.blast?.(p, 2.6); } this.blow({ dmg: 40, react: 'KnockDown', freeze: 0.1, heavy: true }, p, 0.8 * H); }
         if (T > 2.0) { this.stage = 'live'; this.t = 0; }
       } else if (g.state === 'fight') { this.left -= dt / LASTS; if (this.left <= 0) { this.end(); return; } }
+      if (f.want?.k === 'fly') { const t = f.want.t - dt; f.want = null; if (t > 0) { fight.sky.press(f, 'fly'); if (f.want) f.want.t = t; } } else f.want = null;
       f.energy = clamp(this.left, 0, 1); f.stone = 0.3; this.flash = Math.max(0, (this.flash || 0) - dt);
       const live = this.stage === 'live' && g.state === 'fight', slow = f.freeze ? 0.06 : 1, d = d1.copy(foe.pos).sub(f.pos).setY(0).length();
       if (live && f.side) move = this.mind(dt, d); if (!live) move = null;
