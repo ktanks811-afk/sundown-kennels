@@ -19,7 +19,8 @@ export function blood(f, s) {
   return { power: s.power * (b?.power || 1) * up * novan, speed: s.speed * (b?.speed || 1) * quick, tough: s.tough * (b?.tough || 1) * up, drain: s.drain * (b?.drain || 1) };
 }
 // the race form this one awakens into from the form it is in, or 0
-export const nextForm = f => f.kin && f.n.form && !f.n.form.race && !f.grunt ? awakened({ ...f.kin, level: f.n.form.level }) : 0;
+// a player whose race still sleeps (grind.js) stays in the element form
+export const nextForm = f => f.kin && !f.asleep && f.n.form && !f.n.form.race && !f.grunt ? awakened({ ...f.kin, level: f.n.form.level }) : 0;
 export const cheaper = (f, k) => is(f, 'tengari') && k === 'vanish' ? 4 : 0, rested = f => is(f, 'tengari') ? 0.6 : 1;
 // a blow about to land: how much of it is left
 export function meet(from, to, dmg, S) {

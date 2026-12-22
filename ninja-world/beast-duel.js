@@ -17,7 +17,7 @@ const BLOWS = { swipeL: { dmg: 50, react: 'Stagger', reach: 0.62, freeze: 0.07 }
 export function makeWild(G, fight, say) {
   const { sound, motion, calm, stage } = G, fx = new BeastFX(stage.scene, calm); let near = 0, seen = null; const eye = V(), aim = V(), out = new Set();
   const foes = f => f.side ? [fight.hero] : fight.gang ? fight.gang.living : [fight.rival], roar = (l = 300) => { sound.play('roar', { depth: 1, level: l }); sound.play('roar', { depth: 0.7, level: l * 0.6, at: 0.05 }); };
-  const able = f => !fight.net && fight.state === 'fight' && !fight.lock && !f.wild && !f.tamed && !f.grunt && !!f.form?.race && !f.n.transforming && !f.dead && !f.down && !f.away && !f.star && !f.copying && beastReady(f.form.race);
+  const able = f => !f.tame && !fight.net && fight.state === 'fight' && !fight.lock && !f.wild && !f.tamed && !f.grunt && !!f.form?.race && !f.n.transforming && !f.dead && !f.down && !f.away && !f.star && !f.copying && beastReady(f.form.race);
 
   class Wild {
     constructor(f) {
