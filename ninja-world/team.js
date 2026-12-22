@@ -22,7 +22,7 @@ export class Team {
     this.sides.forEach((S, i) => { S.list[0].name = names[i]; if (S.list[1]) this.rest(S.list[1], true); }); this.link();
   }
   enlist(f, m) {
-    Object.assign(f, { full: TEAM_HP, name: m.name, kin: cleanKin(m.kin), ranks: m.ranks, own: m.stats || null, techs: m.techs || [], fuse: null, second: null, tool: m.tool || null, cursedDrain: 1, tint: m.tint, victory: m.pose, grunt: false }); f.foe = f.side ? this.g.hero : this.g.rival; f.reset(f.side ? 2 : -2, m.level); return f;
+    Object.assign(f, { full: TEAM_HP, name: m.name, kin: cleanKin(m.kin), ranks: m.ranks, own: m.stats || null, techs: m.techs || [], fuse: null, second: null, tool: m.tool || null, cursedDrain: 1, tint: m.tint, victory: m.pose, ultimate: m.ultimate || null, grunt: false }); f.foe = f.side ? this.g.hero : this.g.rival; f.reset(f.side ? 2 : -2, m.level); return f;
   }
   get all() { return this.sides.flatMap(S => S.list); }
   active(side) { const S = this.sides[side]; return S.list[S.at]; } other(side) { const S = this.sides[side]; return S.list[1 - S.at] || null; }
