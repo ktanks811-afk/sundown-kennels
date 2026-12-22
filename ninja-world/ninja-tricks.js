@@ -60,7 +60,12 @@ export class Tricks {
   // clones are only copied again when the weapon or the clothes have changed
   clone(i) { const key = (this.n.arms?.id || '') + this.n.model.children.length + this.n.model.uuid; if (this.key !== key) { for (const c of this.clones) c.free(); this.clones = []; this.key = key; } return this.clones[i] ||= new Clone(this.n, this.scene); }
   ready(n = 3) { for (let i = 0; i < n; i++) this.clone(i); }
-  clear() { for (const g of this.ghosts) g.g.visible = false; for (const c of this.clones) c.root.visible = false; this.queue = []; this.blur = 0; this.busy = this.turned = false; this.n.arms?.grow(1, 1); }
+  // a second self made of light: it plays one move and `path(u)` says where it stands, from 0 to 1
+  soul(move, colors, life, path) {
+    const key = this.n.model.children.length + this.n.model.uuid; if (this.soulKey !== key) { this.twin?.free(); this.twin = new Clone(this.n, this.scene); this.soulKey = key; this.twin.model.traverse(m => { if (!m.isMesh) return; if ([m.material].flat().some(x => x.side === THREE.BackSide)) m.visible = false, m.scale.setScalar(0); m.castShadow = false; m.material = this.soulSkin ||= new THREE.MeshLambertMaterial({ transparent: true, fog: false }); }); }
+    const C = this.twin; this.soulSkin.color.set(colors[0]); this.soulSkin.emissive.set(colors[1]).multiplyScalar(0.45); const p = path(0); C.play(move, p.pos, p.yaw, { to: life }); C.path = path;
+  }
+  clear() { if (this.twin) this.twin.root.visible = false; for (const g of this.ghosts) g.g.visible = false; for (const c of this.clones) c.root.visible = false; this.queue = []; this.blur = 0; this.busy = this.turned = false; this.n.arms?.grow(1, 1); }
   // where `a` degrees round the target, `d` metres away is, counted from where the ninja stands now
   round(a, d) { const { foe } = this.act, p = this.n.object.position, o = p.clone().sub(foe.pos).setY(0); if (o.lengthSq() < 1e-4) o.set(0, 0, 1); return o.normalize().applyAxisAngle(UP, a * D).multiplyScalar(d).add(foe.pos).setY(0); }
   goto(to, face = true) { const o = this.n.object, was = o.position.clone(), { foe, g, f } = this.act; this.ghost(0.34, 0.7); o.position.x = to.x; o.position.z = to.z; g.bound(f); if (face) { o.rotation.y = Math.atan2(foe.pos.x - o.position.x, foe.pos.z - o.position.z); this.turned = true; } streak(this.fx, was, o.position, this.color); const A = this.n.arms; if (A) { for (const s of Object.values(A.sweeps)) s.pts = []; if (A.chain) A.chain.p = null; } o.updateMatrixWorld(true); }
@@ -80,6 +85,6 @@ export class Tricks {
     const n = this.n; if (n.current !== this.move || t < this.last) { this.i = 0; this.queue = this.queue.filter(q => this.move === n.current); if (this.busy && n.current !== 'Art') this.busy = false; if (this.move === 'Art' && n.current !== 'Art') n.arms?.grow(1, 1); this.move = n.current; if (n.current === 'Art' && this.act) { const { foe, f } = this.act; this.busy = true; this.anchor.copy(f.pos).sub(foe.pos).setY(0); this.anchor.setLength(Math.min(2.6, this.anchor.length() || 1)).add(foe.pos); } } this.last = t;
     if (this.act && m.tricks) while (this.i < m.tricks.length && t >= m.tricks[this.i][0] && n.current === this.move) { const [, k, o] = m.tricks[this.i++]; this.run(k, o); }
     for (const q of [...this.queue]) if ((q.t -= dt) <= 0) { this.queue.splice(this.queue.indexOf(q), 1); q.go(); }
-    this.blur -= dt; if (dt > 0 && this.blur > 0 && (this.wait -= dt) <= 0) { this.wait = this.gap; this.ghost(0.24, 0.42); } for (const g of this.ghosts) g.update(dt); if (n.arms) for (const c of this.clones) c.update(dt, n.arms, this.fx);
+    this.blur -= dt; if (dt > 0 && this.blur > 0 && (this.wait -= dt) <= 0) { this.wait = this.gap; this.ghost(0.24, 0.42); } for (const g of this.ghosts) g.update(dt); if (n.arms) for (const c of this.clones) c.update(dt, n.arms, this.fx); const s = this.twin; if (s?.root.visible && n.arms) { const u = s.t / s.to, p = s.path(u); s.root.position.copy(p.pos); s.root.rotation.y = p.yaw; this.soulSkin.opacity = 0.82 * Math.min(1, u * 6) * Math.min(1, (1 - u) * 5); s.update(dt, n.arms, this.fx); }
   }
 }

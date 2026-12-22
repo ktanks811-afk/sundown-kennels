@@ -14,9 +14,9 @@ const $ = id => document.getElementById(id);
 export const open = d => { d.show(); $('shade').hidden = false; }, shut = d => { d.close(); $('shade').hidden = !document.querySelector('dialog[open]'); };
 
 export function makeDuel(G) {
-  const { hero, rival, fx, sound, stage, view, touch, calm, motion } = G; const A0 = G.armory; let punch = 0, eyes = -99, hits = 0, orbit = null, wide = 0; let on = false, foe = null, again = false, paused = false, bannerT = 0, shake = 0, clock = 0, word = '', alone = false, grown = [];
+  const { hero, rival, fx, sound, stage, view, touch, calm, motion } = G; const A0 = G.armory; let punch = 0, eyes = -99, hits = 0, orbit = null, wide = 0, high = 0; let on = false, foe = null, again = false, paused = false, bannerT = 0, shake = 0, clock = 0, word = '', alone = false, grown = [];
   const pad = { x: 0, y: 0, guard: false, charge: false }, keys = new Set(), held = new Set(), stick = new THREE.Vector2(), input = { move: new THREE.Vector3(), guard: false, charge: false }, H = ['h0', 'h1'].map(id => ({ name: $(id).querySelector('b'), lag: $(id).querySelector('.lag'), hp: $(id).querySelector('.hp .now'), en: $(id).querySelector('.en .now') }));
-  const say = (t, s = 1.2) => { const b = $('banner').firstElementChild; b.textContent = t; b.classList.add('on'); motion.slam(b); bannerT = s; };
+  const say = (t, s = 1.2, small = false) => { const b = $('banner').firstElementChild; b.textContent = t; b.classList.toggle('trick', small); b.classList.add('on'); motion.slam(b); bannerT = s; };
   const drop = () => { keys.clear(); held.clear(); Object.assign(pad, { x: 0, y: 0, guard: false, charge: false }); stick.set(0, 0); $('stick').firstElementChild.style.transform = ''; document.querySelectorAll('#acts .held').forEach(b => b.classList.remove('held')); };
   const formText = () => { const f = FORMS[G.level - 1]; $('mform').textContent = `Level ${f.rank}. ${f.name}`; };
   const menu = (title, text) => {
@@ -28,7 +28,7 @@ export function makeDuel(G) {
     if (type === 'ready') say('Ready', 1.3); if (type === 'fight') { say('Fight!', 0.8); motion.burst(); } if (type === 'ko') { say('K.O.', 2.2); motion.burst(); punch = 1.6; }
     if (type === 'damage' && d > 4) { motion.jolt(H[who.side].hp.parentNode, Math.min(1.6, 0.4 + d / 60)); punch = Math.max(punch, Math.min(1, d / 70)); }
     if (type === 'special') { say(SIGNATURES[d], 1.1); motion.burst(); } if (type === 'art') { say(d.art, 0.8); motion.burst(who.n.arms.color); } if (type === 'crash') { say('Smash!', 0.6); punch = 0.9; } if (type === 'clash') { say('Clash!', 0.6); punch = 0.8; } if (type === 'dodged' && mine) say('Dodged', 0.5); if (type === 'repel' && mine) say('Repelled!', 0.7);
-    if (type === 'trick') { say(TRICKS[d].name, 0.9); motion.burst(who.colors[1]); punch = Math.max(punch, 0.8); }
+    if (type === 'trick') { say(TRICKS[d].name, 0.9, true); motion.burst(who.colors[1]); punch = Math.max(punch, 0.8); }
     if (type === 'stage' && d.stage === 'burst') { say(d.form.name, 1.3); motion.burst(); stage.tone.set(d.form.glow[0]); }
     if (type === 'skill' && !foe.trial) { if (G.skills.use(d.k, d.n)) { if (!foe.net) fight.hero.ranks = G.skills.ranks(); grown = grown.filter(k => k !== d.k).concat(d.k); $('grow').replaceChildren(Object.assign(document.createElement('b'), { textContent: G.skills.name(d.k) }), Object.assign(document.createElement('span'), { textContent: G.skills.change(d.k) })); $('grow').classList.add('on'); motion.slam($('grow').firstChild); motion.burst(); sound.play('appear'); $('grow').dataset.t = clock + 2.4; } }
     // a rival who has read the player's move, see memory.js
@@ -81,6 +81,8 @@ export function makeDuel(G) {
       // behind the hero and off to one side, pulling back as the fighters separate
       wide += ((T1.busy || T2.busy ? 1 : 0) - wide) * (1 - Math.exp(-dt * 6));
       const back = (tall ? 3.7 : 3.0) + 1.5 * wide + many + A0.weapon.reach * 0.6 + Math.min(2.2, gap * 0.22), near = Math.max(0, 1 - Math.max(0, gap - 1) / 2.5), off = (tall ? 1.35 : 1.9) + near * (tall ? 1.35 : 1.5); f1.copy(A).addScaledVector(line, -back * (1 - 0.18 * near)).addScaledVector(f2, off).setY(1.75 + many * 0.5 + gap * 0.05); const done = !calm && fight.state === 'over' && fight.posed; if (!done) camAt.lerp(f1, 1 - Math.exp(-dt * 4.5)); f1.copy(A).lerp(B, 0.5).setY(1.0 + 0.4 * wide); if (gap > 4) f1.copy(A).addScaledVector(line, 2 + (gap - 4) * 0.4).setY(1.0); if (!done) look.lerp(f1, 1 - Math.exp(-dt * 7));
+      // a ninja who leaps high in a trick stays in the picture
+      high += (Math.max(0, hero.bone('Hips', f2).y - 1.25) - high) * (1 - Math.exp(-dt * 9)); if (!done && high > 0.01) { look.y += high * 0.55 * (1 - Math.exp(-dt * 7)); f1.copy(camAt).sub(look).setY(0).normalize(); camAt.addScaledVector(f1, high * 3.2 * dt); }
       if (!calm) {
         // the round opens on the rival's face, then swings back behind the hero; when it is over the camera circles the winner
         if (fight.state === 'ready' && fight.clock > 0.62) { const u = (1.5 - fight.clock) / 0.88; camAt.copy(B).addScaledVector(line, -1.95 - A0.foe.info.reach * 0.7 + u * 0.35).addScaledVector(f2.set(-line.z, 0, line.x), 0.9 - u * 0.5).setY(1.25 + u * 0.25); look.copy(B).setY(1.42); }
