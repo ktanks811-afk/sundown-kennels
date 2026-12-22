@@ -1,12 +1,12 @@
 // Game controllers (Xbox, PlayStation, Switch and others that report the standard layout). Polled once a frame, before the game steps.
-//   In a fight:    left stick move, X attack, Y heavy, A dodge, B shot, LB guard, RB vanish, LT charge, RT special, d-pad up power, d-pad left or right next weapon, down next item, View the ultimate, Start pause, right stick press the other weapon, in a tag team fight d-pad left swaps and right stick press attacks together, left stick press takes off or lands, right stick up and down in the air, and with LB held X, Y and B use the three powers
+//   In a fight:    left stick move, X attack, Y heavy, A dodge, B shot, LB guard, RB vanish, LT charge, RT special, d-pad up power, d-pad left or right next weapon, down next item, View the ultimate, Start pause, right stick press the other weapon, in a tag team fight d-pad left swaps and right stick press attacks together, left stick press takes off or lands, right stick up and down in the air, and with LB held X, Y and B use the three powers and A lets the fight run by itself (auto.js)
 //   In the world:  left stick move, right stick look, A jump and up, B down, RT or RB boost, X attack, Y special, LB or d-pad up power, d-pad left or right next weapon, View map, Start top buttons
 //   Everywhere else: stick or d-pad picks a button, A presses it, B goes back, right stick scrolls or turns the ninja
 import { shut } from './duel.js';
 const $ = id => document.getElementById(id), A = 0, B = 1, X = 2, Y = 3, LB = 4, RB = 5, LT = 6, RT = 7, VIEW = 8, START = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15, R3 = 11, L3 = 10;
 const FIGHT = { [X]: 'attack', [Y]: 'heavy', [A]: 'dodge', [B]: 'shot', [RB]: 'vanish', [RT]: 'special', [UP]: 'power', [L3]: 'fly', 8: 'ult' };
 const TEAM = { [LEFT]: 'tag', [R3]: 'team' };      // only in a tag team fight
-const TECH = { [X]: 't:0', [Y]: 't:1', [B]: 't:2' };
+const TECH = { [X]: 't:0', [Y]: 't:1', [B]: 't:2', [A]: 'auto' };
 // which buttons can be picked on each screen, and the one to begin on
 const SCREENS = {
   saga: ['#saga button', '#sagaplay:not(:disabled), #sagarow [aria-pressed=true]'], tale: ['#talepick:not([hidden]) button, #talewon.on button', '#talewon.on .go, #talepick button'],

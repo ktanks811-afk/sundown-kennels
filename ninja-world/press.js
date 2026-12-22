@@ -2,7 +2,7 @@
 //   A phone's own taps get lost when the finger slides a little, when a list is redrawn under it, or while the page is busy.
 //   So a touch that starts and ends on a button presses it as the finger lifts. The fight and move buttons act on touch by themselves.
 //   A button with the class "later" is still loading: its press is kept, and carried out by arrived() when the thing is there.
-const OWN = '#acts button, #keys button, #moves button, #air button, #team button, #eat, #beast', SLIP = 24, SCROLL = 10;
+const OWN = '#acts button, #keys button, #moves button, #air button, #team button, #eat, #beast, #auto, #manual', SLIP = 24, SCROLL = 10;
 let wanted = null, last = -1e9, stillFree = () => true;
 const drop = () => { wanted?.classList.remove('wanted'); wanted = null; };
 const scroller = el => { for (let p = el.parentElement; p; p = p.parentElement) { const s = getComputedStyle(p); if (/auto|scroll/.test(s.overflowY) && p.scrollHeight > p.clientHeight + 1 || /auto|scroll/.test(s.overflowX) && p.scrollWidth > p.clientWidth + 1) return p; } return null; };

@@ -102,8 +102,9 @@ export function makeWild(G, fight, say) {
     shift(v) { fx.shift(v); for (const w of out) w.beam?.end.add(v); eye.add(v); aim.add(v); },
     follow(f, dt) { f.wild?.follow(dt); },
     // everything that is only looked at. The camera goes back and up so the beast and the one it fights are both in the picture
-    view(camera, camAt, look, line, dt) {
-      fx.step(dt * (fight.slow || 1)); const S = fight.sky, go = out.size && fight.state === 'fight' && !(S.on && (S.flight || S.glide)); near = damp(near, go ? 1 : 0, go ? 3.2 : 6, dt); if (near < 0.01) { seen = null; return; } const me = fight.hero, W = me.wild, them = fight.rival.wild, H = Math.max(W?.H || 0, them?.H || 0, 5.3), gap = d1.copy(fight.rival.pos).sub(me.pos).setY(0).length(), tall = camera.aspect < 1 ? 1.35 : 1;
+    // film: the auto fight's own camera has the picture, see cinema.js
+    view(camera, camAt, look, line, dt, film = false) {
+      fx.step(dt * (fight.slow || 1)); if (film) { near = 0; seen = null; return; } const S = fight.sky, go = out.size && fight.state === 'fight' && !(S.on && (S.flight || S.glide)); near = damp(near, go ? 1 : 0, go ? 3.2 : 6, dt); if (near < 0.01) { seen = null; return; } const me = fight.hero, W = me.wild, them = fight.rival.wild, H = Math.max(W?.H || 0, them?.H || 0, 5.3), gap = d1.copy(fight.rival.pos).sub(me.pos).setY(0).length(), tall = camera.aspect < 1 ? 1.35 : 1;
       // seen from the side, more than from behind: two giants, or a giant and the one before it, both whole
       const back = ((W ? 1.55 : 0.75) * H + 0.30 * gap) * tall, side = (W ? 1.75 : 1.05) * H * tall, up = (W ? S.on ? 0.62 : 0.98 : S.on ? 0.40 : 0.72) * H; d2.copy(me.pos).addScaledVector(line, -back).add(d1.set(-line.z * side, up, line.x * side)); d1.copy(me.pos).lerp(fight.rival.pos, W ? 0.62 : 0.8); d1.y += (W ? 0.44 : 0.40) * H;
       // the thumbs and buttons lie over the lower corners, so the middle of the fight is a little higher and left of them
