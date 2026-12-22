@@ -47,8 +47,8 @@ export async function loadWorld(onProgress = () => {}) {
 
   // ---------- shared shading
   const sunDir = new THREE.Vector3(...info.sun), group = new THREE.Group();
-  const U = { time: { value: 0 }, sunDir: { value: sunDir }, hor: { value: MOOD[1][0].clone() }, mid: { value: MOOD[1][1].clone() }, top: { value: MOOD[1][2].clone() }, sunCol: { value: MOOD[1][3].clone() }, haze: { value: 0.000165 }, hMap: { value: hTex }, nMap: { value: nTex }, gMap: { value: gTex }, eye: { value: 100 }, shade: { value: new THREE.Vector4(0, 0, 1, 0) }, amb: { value: 1 }, night: { value: 0 } };
-  const common = `precision highp float;precision highp sampler2D;uniform float time,haze,eye,amb,night;uniform vec3 sunDir,hor,mid,top,sunCol;uniform sampler2D nMap,gMap;uniform vec4 shade;const float S=${S.toFixed(1)};
+  const U = { time: { value: 0 }, sunDir: { value: sunDir }, hor: { value: MOOD[1][0].clone() }, mid: { value: MOOD[1][1].clone() }, top: { value: MOOD[1][2].clone() }, sunCol: { value: MOOD[1][3].clone() }, haze: { value: 0.000165 }, hMap: { value: hTex }, nMap: { value: nTex }, gMap: { value: gTex }, eye: { value: 100 }, shade: { value: new THREE.Vector4(0, 0, 1, 0) }, amb: { value: 1 }, night: { value: 0 }, stars: { value: 1 } };
+  const common = `precision highp float;precision highp sampler2D;uniform float time,haze,eye,amb,night,stars;uniform vec3 sunDir,hor,mid,top,sunCol;uniform sampler2D nMap,gMap;uniform vec4 shade;const float S=${S.toFixed(1)};
     float hs(vec2 p){p=fract(p*vec2(.1031,.1137));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*37.);}
     float ns(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
     vec3 fogged(vec3 c,float d){float f=d*haze;return mix(c,hor,1.-exp(-f*f));}`;
@@ -113,8 +113,8 @@ export async function loadWorld(onProgress = () => {}) {
       float front=step(e.y,0.);c=mix(c,vec3(1.,.95,.9),ring*.38*on*(1.-front));c=mix(c,pc,smoothstep(1.,.985,r)*on);c=mix(c,vec3(1.,.96,.92),ring*.42*on*front);
       vec2 g=d.xz/(d.y+.16);float s1=ns(g*vec2(1.2,3.4)+vec2(time*.004,0.)),s2=ns(g*vec2(3.,8.)+s1*2.);float cl=smoothstep(.62,.66,s1*.7+s2*.35)*smoothstep(.10,.30,d.y);c=mix(c,mix(vec3(1.),hor,.3),cl*.42);
       // stars come out at night, behind the planet and the clouds
-      if(night>.01){vec3 a=abs(d);vec2 t=(a.y>max(a.x,a.z)?d.xz/a.y:a.x>a.z?d.zy/a.x+4.:d.xy/a.z+9.)*46.;vec2 id=floor(t),f=fract(t)-.5-(vec2(hs(id+.7),hs(id+5.3))-.5)*.6;float h=hs(id);float tw=.65+.35*sin(time*(1.+3.*hs(id+2.))+h*40.);c+=vec3(.85,.92,1.)*night*(1.-smoothstep(.98,.9,r)*on)*smoothstep(.0,.25,d.y)*step(.72,h)*tw*smoothstep(.05+.09*(h-.72),.02,length(f))*(1.-cl);}
-      float s=dot(d,sunDir);c=mix(c,sunCol,.35*pow(max(s,0.),18.)*(1.-.5*night));float disc=mix(.9984,.9976,night);c=mix(c,mix(vec3(1.,.99,.93),vec3(.93,.96,1.)-.16*smoothstep(.45,.62,ns(d.xz*90.)),night),smoothstep(disc,disc+.0003,s)*smoothstep(.0,.03,d.y));gl_FragColor=vec4(c,1.);
+      if(night>.01){vec3 a=abs(d);vec2 t=(a.y>max(a.x,a.z)?d.xz/a.y:a.x>a.z?d.zy/a.x+4.:d.xy/a.z+9.)*46.;vec2 id=floor(t),f=fract(t)-.5-(vec2(hs(id+.7),hs(id+5.3))-.5)*.6;float h=hs(id);float tw=.65+.35*sin(time*(1.+3.*hs(id+2.))+h*40.);c+=vec3(.85,.92,1.)*night*(1.-smoothstep(.98,.9,r)*on)*smoothstep(.0,.25,d.y)*step(1.-.28*stars,h)*tw*smoothstep(.05+.09*(h-.72),.02,length(f))*(1.-cl);}
+      float s=dot(d,sunDir);c=mix(c,sunCol,.35*pow(max(s,0.),18.)*(1.-.5*night));float disc=mix(.9984,.9976,night)+.01*step(stars,.001)*night;c=mix(c,mix(vec3(1.,.99,.93),vec3(.93,.96,1.)-.16*smoothstep(.45,.62,ns(d.xz*90.)),night),smoothstep(disc,disc+.0003,s)*smoothstep(.0,.03,d.y));gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
       }` })); sky.frustumCulled = false; sky.renderOrder = -10; group.add(sky);
 

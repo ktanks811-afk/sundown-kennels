@@ -51,7 +51,7 @@ export function makeCamps(G, world, rings, hall, shop, kept) {
   const SPOTS = [[0, 2.4, 0], [-2.5, 3.6, 0.5], [2.7, 3.2, -0.5]], ready = () => crew.length === 2;
   const hide = () => { if (!shown) return; shown = null; G.rival?.show(false); for (const n of crew) n.show(false); };
   const api = {
-    list, home, ready, crewIn, hide, read, get shown() { return shown; },
+    list, home, ready, crewIn, hide, read, get shown() { return shown; }, get crew() { return crew; },
     keep: () => ({ camps: LIST.map((_, i) => { const c = list.find(c => c.i === i); return c ? [c.done, c.when] : [0, 0]; }) }),
     sub(c) { const s = strength(Math.min(TOP, c.done)); return home(c) ? `${s.total} bandits, ${['Easy', 'Normal', 'Hard'][s.difficulty]}` : `Cleared, back in ${Math.max(1, Math.ceil((BACK - Date.now() + c.when) / 60000))} min`; },
     step() { for (const c of list) look(c); },
