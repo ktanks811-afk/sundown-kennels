@@ -11,8 +11,8 @@ const PIPE = new THREE.CylinderGeometry(1, 1, 1, 28, 1, true).rotateX(Math.PI / 
 export class BeastFX {
   constructor(scene, calm = false) { this.root = new THREE.Group(); this.calm = calm; this.list = []; scene.add(this.root); }
   add(life, build, tick) { const g = new THREE.Group(); this.root.add(g); const e = { g, life, t: 0, tick, parts: null }; e.parts = build(g, (geo, mat, order = 7) => { const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; g.add(m); return m; }); this.list.push(e); tick(e.parts, 0, 0); return e; }
-  end(e) { e.g.removeFromParent(); e.g.traverse(o => { if (o.isMesh) { o.material.dispose(); if (o.geometry.own) o.geometry.dispose(); } if (o.isInstancedMesh) o.dispose(); }); this.list = this.list.filter(q => q !== e); }
-  step(dt) { for (const e of [...this.list]) { e.t += dt; if (e.t >= e.life) this.end(e); else e.tick(e.parts, e.t / e.life, e.t); } }
+  end(e) { if (!this.list.includes(e)) return; e.g.removeFromParent(); e.g.traverse(o => { if (o.isMesh) { o.material.dispose(); if (o.geometry.own) o.geometry.dispose(); } if (o.isInstancedMesh) o.dispose(); }); this.list = this.list.filter(q => q !== e); }
+  step(dt) { for (const e of [...this.list]) { if (!this.list.includes(e)) continue; e.t += dt; if (e.t >= e.life) this.end(e); else e.tick(e.parts, e.t / e.life, e.t); } }
   // the origin moved: what hangs in the air stays where it was
   shift(v) { for (const e of this.list) if (!e.led) e.g.position.add(v); }
   clear() { for (const e of [...this.list]) this.end(e); }

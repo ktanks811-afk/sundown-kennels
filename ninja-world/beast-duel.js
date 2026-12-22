@@ -43,7 +43,7 @@ export function makeWild(G, fight, say) {
     }
     lands(n) {
       const f = this.f, w = this.facing, H = this.H, front = (k, up = 0.3) => V(f.pos.x + Math.sin(w) * k * H, f.pos.y + up * H, f.pos.z + Math.cos(w) * k * H), S = BLOWS[n];
-      if (n === 'slam') return this.quake(front(0.25, 0), 1); if (!S) { if (n === 'beam' && this.beam) { this.beam.shot = true; sound.play('beam'); roar(200); fx.beam(o => this.mouth(o), o => o.copy(this.beam.end), 0.11 * H, this.glow, (this.beam.K.till - this.beam.K.hits[0]) / 1.25); fight.shake(1); motion.burst(this.glow[0], 0.8); } return; }
+      if (n === 'slam') return this.quake(front(0.25, 0), 1); if (!S) { if (n === 'beam' && this.beam) { this.beam.shot = true; sound.play('beam'); roar(200); const b = this.beam; b.ray = fx.beam(o => this.mouth(o), o => o.copy(b.end), 0.11 * H, this.glow, (this.beam.K.till - this.beam.K.hits[0]) / 1.25); fight.shake(1); motion.burst(this.glow[0], 0.8); } return; }
       fx.claws(front(0.42, 0.36), w, 0.62 * H, n === 'swipeR' ? -1 : 1, this.glow, n === 'bite' ? 2 : 3); this.blow(S, front(0.18, 0), S.reach * H + this.reach); fight.wreck?.swipe?.(front(0.5, 0), V(Math.sin(w), 0, Math.cos(w)));
     }
     quake(p, k) { p.y = this.f.pos.y + 0.05; fx.wave(p, 1.0 * this.H * k, this.glow, 0.8); fx.chips(p, 0.7 * this.H, this.glow, { n: 26, rise: 0.8 }); if (!fight.sky.on) { fight.fx.dust(p, 2.4); fight.wreck?.crater?.(p, 1.6); fight.wreck?.blast?.(p, 0.4 * this.H); } sound.play('impact', { level: 200 }); sound.play('crash'); fight.shake(1.6); motion.burst(this.glow[0], 0.5); this.blow({ ...BLOWS.slam, dmg: BLOWS.slam.dmg * k }, p, BLOWS.slam.reach * 0.6 * this.H * k + this.reach); }
@@ -73,7 +73,7 @@ export function makeWild(G, fight, say) {
     }
     follow(dt) { const o = this.beast.object, q = this.f.n.object; this.t += dt; if (!o.visible) return; if (this.stage === 'rise') { this.stage = 'live'; this.f.n.show(false); o.scale.setScalar(this.H / 2); } this.beast.move.air = true; this.facing = q.rotation.y; o.position.copy(q.position).addScaledVector(d2.set(Math.sin(this.facing), 0, Math.cos(this.facing)), -BACK * this.H); o.rotation.set(q.rotation.x * 0.5, this.facing, 0, 'YXZ'); this.beast.go(2, 0); this.beast.update(dt); }
     breathe(dt) {
-      const b = this.beam, M = this.beast.move, f = this.f; if (M.name !== 'beam' || M.t > b.K.till) { this.beam = null; return; } b.end.lerp(d1.copy(f.foe.chest(d2)).setY(Math.max(f.pos.y + 0.3, d2.y - 0.5)), 1 - Math.exp(-dt * (f.foe.safe > 0 ? 0.5 : 5))); if (!b.shot || (b.tick -= dt) > 0) return; b.tick = 0.13; fight.shake(0.5); const last = M.t > b.K.till - 0.16; this.blow({ dmg: last ? 46 : 22, react: last ? 'KnockDown' : 'HurtLow', freeze: 0.02, special: true, heavy: last }, b.end, 1.3); if (!fight.sky.on) fight.fx.dust(V(b.end.x, 0.05, b.end.z), 1.2);
+      const b = this.beam, M = this.beast.move, f = this.f; if (M.name !== 'beam' || M.t > b.K.till) { if (M.name !== 'beam' && b.ray) fx.end(b.ray); this.beam = null; return; } b.end.lerp(d1.copy(f.foe.chest(d2)).setY(Math.max(f.pos.y + 0.3, d2.y - 0.5)), 1 - Math.exp(-dt * (f.foe.safe > 0 ? 0.5 : 5))); if (!b.shot || (b.tick -= dt) > 0) return; b.tick = 0.13; fight.shake(0.5); const last = M.t > b.K.till - 0.16; this.blow({ dmg: last ? 46 : 22, react: last ? 'KnockDown' : 'HurtLow', freeze: 0.02, special: true, heavy: last }, b.end, 1.3); if (!fight.sky.on) fight.fx.dust(V(b.end.x, 0.05, b.end.z), 1.2);
     }
     // the computer's beast
     mind(dt, d) {
@@ -81,7 +81,7 @@ export function makeWild(G, fight, say) {
       return this.go = d > close * 0.8 ? V().copy(f.foe.pos).sub(f.pos).setY(0).normalize() : V();
     }
     end(quiet = false) {
-      const f = this.f; if (f.wild !== this) return; out.delete(this); f.wild = null; f.big = 1; f.stone = 0; delete f.chest; f.energy = Math.max(0.12, Math.min(f.energy, 0.3)); f.n.object.rotation.y = this.facing; f.n.show(true); if (!f.dead) { f.n.rest = 'Idle'; f.n.play('Idle'); f.safe = 0.5; }
+      const f = this.f; if (f.wild !== this) return; out.delete(this); if (this.beam?.ray) fx.end(this.beam.ray); this.beam = null; f.wild = null; f.big = 1; f.stone = 0; delete f.chest; f.energy = Math.max(0.12, Math.min(f.energy, 0.3)); f.n.object.rotation.y = this.facing; f.n.show(true); if (!f.dead) { f.n.rest = 'Idle'; f.n.play('Idle'); f.safe = 0.5; }
       if (!quiet) { const p = f.pos.clone(); fx.burst(p.clone().setY(p.y + 0.4 * this.H), 0.7 * this.H, this.glow, 0.45); fx.chips(p.clone().setY(p.y + 0.5 * this.H), 0.8 * this.H, this.glow, { n: 34 }); fx.wave(p.setY(p.y + 0.04), 0.6 * this.H, this.glow, 0.6); sound.play('down'); sound.play('appear'); } this.beast.dispose();
     }
   }
