@@ -79,7 +79,7 @@ server.on('upgrade', (q, socket, head) => {
   let from = ''; try { from = new URL(q.headers.origin).host; } catch {} const here = q.headers['x-forwarded-host'] || q.headers.host;
   if (from !== here || people.size > 200) { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return socket.destroy(); }
   wss.handleUpgrade(q, socket, head, ws => {
-    let p = null, n = 0, since = Date.now(); timer ||= setInterval(tick, 100); const late = setTimeout(() => { if (!p) ws.close(); }, 10000);
+    let p = null, n = 0, since = Date.now(); const late = setTimeout(() => { if (!p) ws.close(); }, 10000);
     ws.on('error', () => {});
     const first = isLeader();
     ws.on('message', async data => {
@@ -87,7 +87,7 @@ server.on('upgrade', (q, socket, head) => {
       if (!p) {      // the first message says who this is; someone whose line dropped carries on where they were
         if (m.t !== 'hi' || typeof m.sid !== 'string' || !/^[\w-]{16,64}$/.test(m.sid)) return ws.close(1008); clearTimeout(late); if (!(m.n >= 15) && !people.has(m.sid) && !await first) { ws.send('{"t":"else"}'); return ws.close(4002); } if (p || ws.readyState !== 1) return; const known = people.get(m.sid);
         if (known) { p = known; const old = p.ws; p.ws = ws; old?.close(4001); } else people.set(m.sid, p = { id: ++ids, ws, room: null, me: null, w: null, duel: null, asked: null, busy: false, ready: false, hp: 1000, heard: 0, lost: 0, fresh: false, held: [] });
-        send(p, { t: 'hi', id: p.id, inst, back: !!known && !!p.room, duel: !!p.duel }); for (const h of p.held.splice(0)) send(p, h); if (!p.room) send(p, list()); return;
+        timer ||= setInterval(tick, 100); send(p, { t: 'hi', id: p.id, inst, back: !!known && !!p.room, duel: !!p.duel }); for (const h of p.held.splice(0)) send(p, h); if (!p.room) send(p, list()); return;
       }
       if (p.ws === ws && Object.hasOwn(DO, m.t)) DO[m.t](p, m);
     });
