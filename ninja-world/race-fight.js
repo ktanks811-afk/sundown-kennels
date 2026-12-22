@@ -31,7 +31,7 @@ export function landed(from, to, dmg, guard) {
 }
 // a blow that would end it: a Yureth comes back once
 export function survives(f) {
-  if (!is(f, 'yureth') || f.risen || f.game.practice || f.dead) return false; f.risen = true; f.hp = 130; f.safe = 0.9; const g = f.game, p = f.pos.clone();
+  if (!is(f, 'yureth') || f.risen || f.game.practice || f.dead) return false; f.risen = true; f.hp = 90; f.safe = 0.9; const g = f.game, p = f.pos.clone();
   g.fx.ring(p.clone().setY(0.05), f.colors[0], { size: 3, life: 0.6, width: 0.16 }); g.fx.spray(f.chest(p.clone()), ['#4dffc8', '#eafff8'], { n: 26, speed: 4, gravity: -3, life: 0.9 }); g.sound?.play('roar', { level: 160, depth: 0.7 }); g.slowmo(0.4); g.emit('risen', f); return true;
 }
 // every moment of the fight
