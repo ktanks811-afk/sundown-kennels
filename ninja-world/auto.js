@@ -20,7 +20,7 @@ const SPIRIT = 0.035;
 
 const CSS = `#auto{display:none;position:fixed;left:150px;top:64px;width:62px;height:54px;min-height:0;padding:0;font-size:16px;line-height:1;background:#7a2ad0;border-color:#d9b8ff;touch-action:none}body.fighting #auto:not([hidden]){display:block}#auto:is(.held,:active){background:#fff;color:#1a1238}
 body.tagteam #auto{top:84px;height:44px}body:is(.won,.feasting,.duo,.ultra,.souled) #auto{visibility:hidden}
-#manual{display:none;position:fixed;right:14px;bottom:12px;min-height:50px;padding:0 22px;font-size:18px;background:#1a1238d0;border-color:#ffffffa0;touch-action:none;z-index:3}body.cinema #manual{display:block}#manual:is(.held,:active){background:#fff;color:#1a1238}body.cinema:is(.feasting,.souled,.won) #manual{display:none}
+#manual{display:none;position:fixed;right:14px;bottom:12px;min-height:50px;padding:0 22px;font-size:18px;background:#1a1238d0;border-color:#ffffffa0;touch-action:none;z-index:3}body.cinema #manual:not([hidden]){display:block}#manual:is(.held,:active){background:#fff;color:#1a1238}body.cinema:is(.feasting,.souled,.won) #manual{display:none}
 #film{position:fixed;inset:0;pointer-events:none}#film i{position:absolute;left:calc(-1*var(--l) - 4px);right:calc(-1*var(--r) - 4px);height:36px;background:#0b0718;transition:transform .3s cubic-bezier(.3,.8,.4,1)}#film i:first-child{top:-1px;transform:translateY(-101%)}#film i:last-child{bottom:-1px;transform:translateY(101%)}body.cinema #film i{transform:none}
 body.cinema :is(#pad,#air,#swap,#swapt,#team,#auto,#quit,#grow,#danger){visibility:hidden!important}body.cinema #pad *{visibility:hidden!important}
 body.cinema #hud{top:7px;right:16px}body.cinema .who{grid-template-columns:auto 1fr;align-items:center;gap:10px}body.cinema .who:last-child{grid-template-columns:1fr auto}body.cinema .who:last-child b{order:2}body.cinema .who b{max-width:11em;font-size:15px}body.cinema .who .hp{height:11px}body.cinema .who :is(.en,.mate){display:none}body.cinema .mate{display:none!important}
@@ -37,17 +37,17 @@ export function makeAuto({ G, fight: g, calm, onChange }) {
     get allowed() { return !g.net && !g.practice && !g.spar && g.state !== 'idle'; },
     get byHand() { return live > 0 ? clamp(1 - watched / live, 0, 1) : 1; },
     // a new fight begins with the player in charge
-    reset() { flurry?.drop(); flurry = null; live = watched = 0; api.set(false, true); on.hidden = !api.allowed; },
+    reset() { off.hidden = false; flurry?.drop(); flurry = null; live = watched = 0; api.set(false, true); on.hidden = !api.allowed; },
     set(want, quiet = false) {
       want = !!want && api.allowed && g.state !== 'over'; if (want === api.on) return; api.on = want; document.body.classList.toggle('cinema', want); minds = new Map(); next = { flurry: 4 + R() * 3, fly: 9 + R() * 6, land: 0 }; flurry?.end(); if (g.mind) g.mind.plan = null;
       for (const f of [g.hero, g.rival]) if (f) { f.want = null; f.charging = false; } Object.assign(g.ai || {}, { plan: 'wait', t: 0.2, guard: false, charge: false }); g.sky.input.rise = 0; cinema.cut(); if (!quiet) { g.sound?.play(want ? 'read' : 'appear'); onChange?.(want); }
     },
     toggle() { api.set(!api.on); },
-    // in an ultimate the ring is struck, or braced against, about half the time
-    beat(U) { if (U.asked === undefined && U.time > U.times.BLOW - 0.17) { U.asked = R() < 0.5; if (U.asked) U.press(); } },
+    // in an ultimate the ring is struck, or braced against, about half the time. Its name stands where the button is
+    beat(U) { off.hidden = true; if (U.asked === undefined && U.time > U.times.BLOW - 0.17) { U.asked = R() < 0.5; if (U.asked) U.press(); } },
     // every frame of the fight, before anybody moves
     step(dt) {
-      if (g.state !== 'fight') return; live += dt; if (!api.on) return; watched += dt; g.view = g.view && g.view.kind === 'face' ? null : g.view; if (g.scene) return; const h = g.hero, r = g.rival, S = g.sky, F = S.flight;
+      if (g.state !== 'fight') return; off.hidden = false; live += dt; if (!api.on) return; watched += dt; g.view = g.view && g.view.kind === 'face' ? null : g.view; if (g.scene) return; const h = g.hero, r = g.rival, S = g.sky, F = S.flight;
       for (const k in next) next[k] -= dt;
       // a throw across the land: nearly always chased, now and then caught in time
       if (F && F !== api.seen) { api.seen = F; F.aiChase = R() < 0.85 ? 0.3 + R() * 0.25 : 99; F.aiSave = R() < 0.12 ? 0.3 + R() * 0.2 : 99; }

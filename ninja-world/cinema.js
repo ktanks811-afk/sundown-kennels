@@ -15,6 +15,8 @@ export function makeCinema(g, calm) {
   const dirOf = w => V(Math.sin(w), 0, Math.cos(w)), fit = (hw, hh, f) => { const k = Math.tan(f * RAD / 2); return Math.max(hh / k, hw / (k * Math.min(aspect, 2.1))); };
   const spot = f => f === g.hero ? A : B, other = f => f.foe || (f === g.hero ? g.rival : g.hero), front = f => dirOf(f.n.object.rotation.y), away = f => t0.copy(spot(f)).sub(spot(other(f))).setY(0).lengthSq() > 0.01 ? t0.normalize().clone() : dirOf(axis), cross = d => V(d.z, 0, -d.x).multiplyScalar(side);
   const headOf = f => f.wild ? head.copy(spot(f)).add(t1.set(0, 0.8 * f.wild.H, 0)) : f.n.bone('Head', head);
+  // how much the other one towers over this fighter: a giant beast needs the camera further back
+  const over = f => { const x = tall(other(f)) - tall(f); return x > 1 ? x : 0; };
   // the way to look at both from the side: whichever side the camera is on already
   const flank = (s, off = 0, k = 1.6, dt = 0) => { let want = axis + Math.PI / 2 + off; if (Math.abs(wrap(want - s.yaw)) > Math.PI / 2) want += Math.PI; s.yaw += wrap(want - s.yaw) * ease(k, dt); return dirOf(s.yaw); };
   const pair = (s, f, more = 0) => fit(gap / 2 + 0.75 * H, 0.72 * H, f) + more;
@@ -25,15 +27,15 @@ export function makeCinema(g, calm) {
     low(s, u, dt) { s.fov = 50; s.roll = 0.07 * s.tilt; const d = flank(s, 0.55 * s.tilt, 1.4, dt); p.copy(C).addScaledVector(d, pair(s, 50, 0.7 - 0.5 * u)); p.y += 0.16 * H; l.copy(C); l.y += 0.72 * H; },
     orbit(s, u, dt) { s.fov = 42; s.yaw += dt * 0.55 * s.tilt; p.copy(C).addScaledVector(dirOf(s.yaw), pair(s, 42, 0.7)); p.y += 0.75 * H; l.copy(C); l.y += 0.58 * H; },
     crane(s, u, dt) { s.fov = 44; const d = flank(s, 0.4 * s.tilt, 1, dt), e = smooth(u); p.copy(C).addScaledVector(d, pair(s, 44, 0.6) * lerp(0.75, 1, e)); p.y += H * lerp(2.5, 0.5, e); l.copy(C); l.y += 0.5 * H; },
-    shoulder(s, u, dt) { const f = s.who, o = other(f), h = tall(f), d = away(f); s.fov = 42; p.copy(spot(f)).addScaledVector(d, h * (0.95 + 0.25 * Math.max(0, 1.6 - gap) - 0.12 * u)).addScaledVector(cross(d), 0.42 * h); p.y += h * 0.93; l.copy(spot(o)).lerp(spot(f), 0.15); l.y += tall(o) * 0.62; },
+    shoulder(s, u, dt) { const f = s.who, o = other(f), h = tall(f), d = away(f), x = over(f); s.fov = x ? 54 : 42; p.copy(spot(f)).addScaledVector(d, h * (0.95 + 0.25 * Math.max(0, 1.6 - gap) - 0.12 * u) + 0.75 * x).addScaledVector(cross(d), 0.42 * h + 0.45 * x); p.y += h * (x ? 0.6 : 0.93); l.copy(spot(o)).lerp(spot(f), x ? 0.4 : 0.15); l.y += tall(o) * (x ? 0.5 : 0.62); },
     face(s, u, dt) { const f = s.who, h = tall(f), d = front(f); s.fov = 34; headOf(f); d.applyAxisAngle(t0.set(0, 1, 0), side * (gap < 2.4 && !f.n.transforming ? 0.95 : 0.45)); p.copy(head).addScaledVector(d, h * (1.05 - 0.22 * u)); p.y -= 0.07 * h; l.copy(head); l.y -= 0.03 * h; },
     // somebody gathers power: low in front, coming closer
     cast(s, u, dt) { const f = s.who, h = tall(f), d = front(f); s.fov = 46; s.roll = -0.05 * side; p.copy(spot(f)).addScaledVector(d, h * (1.75 - 0.45 * u)).addScaledVector(cross(d), h * 0.9); p.y += 0.28 * h; l.copy(spot(f)); l.y += 0.66 * h; },
     // along the beam, from behind whoever fired it
     beam(s, u, dt) { const f = s.who, h = tall(f), d = away(f); s.fov = 54; s.roll = 0.05 * side; p.copy(spot(f)).addScaledVector(d, h * (1.5 + 0.4 * u)).addScaledVector(cross(d), h * 1.05); p.y += 0.5 * h; l.copy(spot(f)).lerp(spot(other(f)), 0.6); l.y += 0.6 * h; },
-    impact(s, u, dt) { const f = s.who, h = tall(f), d = away(f); s.fov = 42; s.roll = 0.09 * s.tilt; p.copy(spot(f)).addScaledVector(cross(d), h * 1.9).addScaledVector(d, h * 0.8); p.y += 0.36 * h; l.copy(spot(f)); l.y += 0.5 * h; },
+    impact(s, u, dt) { const f = s.who, h = tall(f) + 0.45 * over(f), d = away(f); s.fov = 42; s.roll = 0.09 * s.tilt; p.copy(spot(f)).addScaledVector(cross(d), h * 1.9).addScaledVector(d, h * 0.8); p.y += 0.36 * h; l.copy(spot(f)); l.y += 0.5 * h; },
     // from the ground beside the one who fell, up at the one who did it
-    fallen(s, u, dt) { const f = s.who, o = other(f), h = tall(f), d = away(f); s.fov = 46; s.roll = 0.06 * s.tilt; p.copy(spot(f)).addScaledVector(d, h * 0.95).addScaledVector(cross(d), 0.55 * h); p.y += 0.2 * h; l.copy(spot(o)); l.y += tall(o) * 0.6; },
+    fallen(s, u, dt) { const f = s.who, o = other(f), h = tall(f), d = away(f); s.fov = 46; s.roll = 0.06 * s.tilt; p.copy(spot(f)).addScaledVector(d, h * 0.95 + 0.9 * over(f)).addScaledVector(cross(d), 0.55 * h); p.y += 0.2 * h; l.copy(spot(o)); l.y += tall(o) * 0.6; },
     // coming at the camera
     charge(s, u, dt) { const f = s.who, o = other(f), h = tall(f), d = away(f).negate(); s.fov = 56; p.copy(spot(o)).addScaledVector(d, tall(o) * 0.75).addScaledVector(cross(d), 0.5 * h); p.y += 0.4 * h; l.copy(spot(f)); l.y += 0.55 * h; },
     // from below, in the air only
