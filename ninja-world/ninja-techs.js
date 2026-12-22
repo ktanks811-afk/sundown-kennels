@@ -136,7 +136,7 @@ const curse = {}; export function techStats(f, s) {
 
 // ---------- the copy eye: remembers the last great move used against its owner
 export function witness(type, who, data) {
-  const o = who?.foe; if (!o || who.copying) return; if (type === 'special') o.saw = { kind: 'sig', el: data }; else if (type === 'art') o.saw = { kind: 'art', id: data.id, color: data.color }; else if (type === 'tech' && !/cursed|copy|fuse/.test(data)) o.saw = { kind: 'tech', id: data, color: tone(who)[0] }; else if (type === 'tech' && data === 'fuse') o.saw = { kind: 'sig', el: who.fuse?.els[0] || element(who) }; else return;
+  const o = who?.foe; if (!o || who.copying) return; if (type === 'special') o.saw = { kind: 'sig', el: String(data).split('+')[0] }; else if (type === 'art') o.saw = { kind: 'art', id: data.id, color: data.color }; else if (type === 'tech' && !/cursed|copy|fuse/.test(data)) o.saw = { kind: 'tech', id: data, color: tone(who)[0] }; else if (type === 'tech' && data === 'fuse') o.saw = { kind: 'sig', el: who.fuse?.els[0] || element(who) }; else return;
   o.copies = rank(o, 'copy') >= 5 ? 2 : 1;
 }
 function replay(f) {

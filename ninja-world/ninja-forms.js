@@ -75,11 +75,11 @@ float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(ha
 const VIEW = 'gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);';
 
 function auraMaterial(f, layer) {
-  const A = f.aura, smoke = A.kind === 6;
+  const A = f.aura.kinds ? { ...f.aura, kind: f.aura.kinds[layer % 2] } : f.aura, smoke = A.kind === 6;
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: smoke && layer === 0 ? THREE.NormalBlending : THREE.AdditiveBlending,
     uniforms: { time: { value: 0 }, power: { value: 0 }, c1: { value: new THREE.Color(smoke && layer === 0 ? f.hair[0] : f.glow[0]) }, c2: { value: new THREE.Color(f.glow[1]) }, seed: { value: f.level * 1.37 + layer * 7.3 }, strength: { value: A.strength * [1, 0.55, 0.4][layer] }, detail: { value: A.detail }, twist: { value: A.twist } },
-    defines: { KIND: A.kind },
+    defines: { KIND: A.kind, DUO: f.duo ? 1 : 0 },
     vertexShader: `uniform float time,seed,power;varying vec2 vUv;varying vec3 vN,vV;${NOISE}
       void main(){vUv=uv;float a=uv.x*6.28318;vec2 c=vec2(cos(a),sin(a))*1.6+seed;
       #if KIND==3||KIND==5
@@ -88,7 +88,14 @@ function auraMaterial(f, layer) {
       float w=noise(vec2(c.x*1.4+c.y,uv.y*4.-time*3.));vec3 p=position;p.xz*=(.74+.5*w)*(.55+.45*power);p.y*=(.7+.3*power)*(1.+.2*noise(c*2.+time*2.)*uv.y);
       vec4 m=modelViewMatrix*vec4(p,1.);vN=normalMatrix*normal;vV=-m.xyz;gl_Position=projectionMatrix*m;}`,
     fragmentShader: `uniform float time,power,seed,strength,detail,twist;uniform vec3 c1,c2;varying vec2 vUv;varying vec3 vN,vV;${NOISE}
-      void main(){float rim=1.-abs(dot(normalize(vN),normalize(vV)));float a=vUv.x*6.28318+twist*vUv.y*2.;vec2 c=vec2(cos(a),sin(a))*2.2+seed;float y=vUv.y,k=detail;
+      void main(){vec3 k1=c1,k2=c2;
+#define c1 k1
+#define c2 k2
+float rim=1.-abs(dot(normalize(vN),normalize(vV)));float a=vUv.x*6.28318+twist*vUv.y*2.;
+      #if DUO==1
+        c1=mix(c1,c2,smoothstep(-.12,.12,sin(vUv.x*12.56636+vUv.y*7.-time*2.5)));c2=mix(c1,vec3(1.),.55);
+      #endif
+      vec2 c=vec2(cos(a),sin(a))*2.2+seed;float y=vUv.y,k=detail;
       float n=noise(vec2(c.x*2.+c.y*1.3,y*7.*k-time*5.))*.65+noise(vec2(c.y*4.-c.x*2.,y*15.*k-time*9.))*.35;float f;
       #if KIND==0
         f=smoothstep(.30,.95,rim+n*.45-.22);f=f*.4+step(.5,f)*.35;
@@ -112,7 +119,7 @@ function auraMaterial(f, layer) {
 }
 function bitsMaterial(f) {
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: f.element === 'Void' ? THREE.NormalBlending : THREE.AdditiveBlending, defines: { SHAPE: f.bits.shape, MOVE: f.bits.move },
+    transparent: true, depthWrite: false, blending: f.element === 'Void' ? THREE.NormalBlending : THREE.AdditiveBlending, defines: { SHAPE: f.bits.shape, MOVE: f.bits.move, DUO: f.duo ? 1 : 0 },
     uniforms: { time: { value: 0 }, amount: { value: 0 }, pull: { value: 0 }, size: { value: f.bits.size }, scale: { value: 600 }, c1: { value: new THREE.Color(f.glow[0]) }, c2: { value: new THREE.Color(f.glow[1]) } },
     vertexShader: `attribute vec4 r;uniform float time,amount,pull,size,scale;varying float vA,vR;varying float vT;
       void main(){float t=fract(time*(.18+.22*r.z)+r.w);float a=r.x*6.28318,d=.45+.75*r.y,y;
@@ -154,7 +161,7 @@ function bitsMaterial(f) {
       #else
         f=smoothstep(.14,.0,abs(d-.72));
       #endif
-      gl_FragColor=vec4(mix(c1,c2,vT),min(1.,f*vA));}`,
+      gl_FragColor=vec4(mix(c1,c2,DUO==1?step(.5,vT):vT),min(1.,f*vA));}`,
   });
 }
 const sigilMaterial = f => new THREE.ShaderMaterial({

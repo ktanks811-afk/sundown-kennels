@@ -22,6 +22,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `fusion.js` two or three elements fused into one power: the names, the screen, the scene and how it grows
 - `races.js` the ten races and their 300 forms (add races only at the end: form numbers count by position); `lineage.js` the Race screen, what a race gives, body evolution, light and dark path, rebirth
 - `race-gear.js` tails, horns, wings and marks; `race-moves.js`, `race-arts.js` each race's awakening and special; `race-fight.js`, `race-tricks.js` what a race and its forms do in a fight
+- `soul.js` hybrids: a form, special, tricks and tails melted out of two races and two elements, with the colours of both. The form numbers stay the same; the soul travels beside them as `kin.soul` and `ninja.soul`. `feast.js` the scene in which a beaten opponent's soul is eaten (`fight.feast` while it plays); the souls are kept in `lineage.js` (test: `tests/soul.cjs`)
 - `memory.js` rivals remember the player's favourite moves and answer them; `cutin.js` the strip with their eyes and what they say
 - `events.js` meteors, village raids, a trader and revenge, one at a time near the player; `trader.js` the tortoise shop and its charms
 - `camps.js` bandit camps: where they are, how strong, what they pay (add camps only at the end); `gang.js` fighting several at once

@@ -115,7 +115,8 @@ Object.assign(SPECIALS, {
 for (const r of RACES) SIGNATURES[r.id] = r.art;
 
 const VOICE = { kitsora: ['Ember', 'Solar'], onikai: ['Crimson', 'Stone'], ryuuka: ['Dragon', 'Dragon'], tengari: ['Gale', 'Crimson'], volfen: ['Storm', 'Storm'], gorum: ['Stone', 'Stone'], abyssan: ['Tide', 'Tide'], kumora: ['Crystal', 'Crimson'], novan: ['Solar', 'Solar'], yureth: ['Spirit', 'Void'] };
-export const artSound = (race, part) => VOICE[race]?.[part === 'cast' ? 0 : 1];
+// a hybrid's special casts with its own voice and lands with the soul's
+export const artSound = (id, part) => { const L = id.split('+'), el = part === 'cast' ? L[0] : L.at(-1); return VOICE[el]?.[part === 'cast' ? 0 : 1] || el; };
 
 // k grows with the rank: a first tail cracks the floor, the last form breaks the arena
 export function erupt(fx, at, form, calm = false) {

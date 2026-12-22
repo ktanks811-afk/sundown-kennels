@@ -41,7 +41,7 @@ export function makeFusion(G, kept) {
   const $ = id => document.getElementById(id), { hero, sound, motion, fx, stage: scene } = G, gift = new Set(), el = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids); return e; };
   let els = null, mix = {}, seen = {}, free = null, sel = [], on = false, balls = [], one = null, clock = 0, show = 0, banged = false, told = '';
   const read = s => { if (!s) return; if (good(s.els)) els = [...s.els]; if (ELS.includes(s.free)) free = s.free; for (const [from, to] of [[s.mix, mix], [s.seen, seen]]) for (const [k, v] of Object.entries(from || {})) if (/^\d+-\d+$/.test(k) && +v > 0) to[k] = Math.max(to[k] || 0, Math.round(+v)); }; read(kept);
-  const has = e => e === G.power || e === free || gift.has(e) || G.beaten.has(ELS.indexOf(e)), stage = L => stageOf(mix[keyOf(L)] || 0), made = L => seen[keyOf(L)] > 0, same = L => !!els && L.join() === els.join();
+  const has = e => e === G.power || e === free || gift.has(e) || G.kin.known(e) || G.beaten.has(ELS.indexOf(e)), stage = L => stageOf(mix[keyOf(L)] || 0), made = L => seen[keyOf(L)] > 0, same = L => !!els && L.join() === els.join();
   hero.learn('Fusing', clip(hero), { loop: false, hold: true });
 
   // ---------- what floats round the ninja: the chosen powers, or the fused one

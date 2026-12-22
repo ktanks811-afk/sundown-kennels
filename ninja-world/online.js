@@ -72,6 +72,7 @@ export function makeOnline(G, enter) {
     go() { if (duel) begin(); },
     s(m) { if (duel) G.duel.fight.hear(m.s); },
     clash(m) { if (duel) G.duel.fight.clash(+m.s?.[0]); },
+    eat() { if (duel?.shown) G.duel.devoured(); },
     stagger() { if (duel) G.duel.fight.told('stagger'); },
     over(m) { if (!duel) return; duel.done = true; duel.why = m.why; if (m.why !== 'ko' && m.why !== 'time' && performance.now() - duel.at < 10000) duel.foe.worth = duel.foe.purse = [0, 0, 0]; const go = () => G.duel.fight.finish(!!m.won); if (duel.up) go(); else duel.late = go; },
     gone() { if (!duel) return; if (!duel.shown) { const n = duel.o.me.name; duel = null; G.busy(`${n} left`, 2.5); return; } duel.gone = true; G.duel.gone(leftWord(duel)); },

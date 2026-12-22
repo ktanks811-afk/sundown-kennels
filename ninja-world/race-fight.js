@@ -1,19 +1,21 @@
 // What a race, its forms, the path and rebirth do in a fight. ninja-fight.js calls these; a fighter without a race is not changed by any of it.
 //   fighter.kin = { race: 'kitsora', rank: 7, path: 1, tier: 2, born: 1 }     rank: its best race form, path: 0 none 1 light 2 dark, tier 0 to 3, born: times reborn
 // Online everybody decides about their own health and energy, so each effect is worked out on the phone of the ninja whose bar it moves.
-import { awakened, raceOf } from './races.js';
+import { RACES, awakened, raceOf } from './races.js';
 import { erupt } from './race-arts.js';
+import { cleanSoul } from './soul.js';
 export const AWAKEN = 30, TIERS = [3, 6, 10], BORN = 5;
 export const tierOf = n => TIERS.filter(t => n >= t).length;
-export const cleanKin = k => { const n = (v, hi) => Math.min(hi, Math.max(0, Math.round(+v) || 0)); return raceOf(k?.race) ? { race: k.race, rank: n(k.rank, 30) || 1, path: n(k.path, 2), tier: n(k.tier, 3), born: n(k.born, BORN) } : null; };
+export const cleanKin = k => { const n = (v, hi) => Math.min(hi, Math.max(0, Math.round(+v) || 0)); return raceOf(k?.race) ? { race: k.race, rank: n(k.rank, 30) || 1, path: n(k.path, 2), tier: n(k.tier, 3), born: n(k.born, BORN), soul: cleanSoul(k.soul) } : null; };
 // kin written as a short text for the line, and back
-export const packKin = (k, stage = 0) => k ? [k.race, k.rank, k.path, k.tier, k.born, stage].join('.') : '', readKin = s => { const [race, rank, path, tier, born, stage] = String(s || '').split('.'), k = cleanKin({ race, rank, path, tier, born }); return k && { ...k, stage: Math.min(5, Math.max(0, Math.round(+stage) || 0)) }; };
+export const packKin = (k, stage = 0) => k ? [k.race, k.rank, k.path, k.tier, k.born, stage, ...(k.soul ? [RACES.findIndex(r => r.id === k.soul.race), k.soul.el] : [])].join('.') : '', readKin = s => { const [race, rank, path, tier, born, stage, eaten, el] = String(s || '').split('.'), k = cleanKin({ race, rank, path, tier, born, soul: el !== undefined ? { race: RACES[+eaten]?.id, el } : null }); return k && { ...k, stage: Math.min(5, Math.max(0, Math.round(+stage) || 0)) }; };
 
-const is = (f, race) => f.kin?.race === race, low = f => 1 - Math.max(0, f.hp) / (f.full || 1000);
+// a hybrid has the blood of both races
+const is = (f, race) => f.kin?.race === race || f.kin?.soul?.race === race, low = f => 1 - Math.max(0, f.hp) / (f.full || 1000);
 const heal = (f, n) => { if (f.dead || f.puppet || !(n > 0)) return; f.hp = Math.min(f.full || 1000, f.hp + n); f.shown = Math.max(f.shown, f.hp); };
 // strength after race, race form and rebirth
 export function blood(f, s) {
-  const k = f.kin; if (!k) return s; const b = f.n.form?.boost, up = 1 + 0.04 * k.born, novan = k.race === 'novan' ? 1 + 0.22 * low(f) : 1, quick = k.race === 'volfen' ? 1.06 : 1;
+  const k = f.kin; if (!k) return s; const b = f.n.form?.boost, up = 1 + 0.04 * k.born, novan = is(f, 'novan') ? 1 + 0.22 * low(f) : 1, quick = is(f, 'volfen') ? 1.06 : 1;
   return { power: s.power * (b?.power || 1) * up * novan, speed: s.speed * (b?.speed || 1) * quick, tough: s.tough * (b?.tough || 1) * up, drain: s.drain * (b?.drain || 1) };
 }
 // the race form this one awakens into from the form it is in, or 0
@@ -26,8 +28,8 @@ export function meet(from, to, dmg, S) {
 }
 // after it has landed
 export function landed(from, to, dmg, guard) {
-  if (guard) return; const g = from.game, k = from.kin; if (!k || g.state !== 'fight') return; const part = (k.race === 'onikai' ? 0.07 : 0) + (k.path === 2 ? 0.015 * k.tier : 0);
-  if (part && !(g.practice && from.side)) heal(from, dmg * part); if (k.race === 'kumora' && !to.puppet) to.energy = Math.max(0, to.energy - 0.014);
+  if (guard) return; const g = from.game, k = from.kin; if (!k || g.state !== 'fight') return; const part = (is(from, 'onikai') ? 0.07 : 0) + (k.path === 2 ? 0.015 * k.tier : 0);
+  if (part && !(g.practice && from.side)) heal(from, dmg * part); if (is(from, 'kumora') && !to.puppet) to.energy = Math.max(0, to.energy - 0.014);
 }
 // a blow that would end it: a Yureth comes back once
 export function survives(f) {
@@ -36,8 +38,8 @@ export function survives(f) {
 }
 // every moment of the fight
 export function live(f, dt) {
-  f.dashed = Math.max(0, (f.dashed || 0) - dt); f.stone = Math.max(0, (f.stone || 0) - dt); const k = f.kin; if (!k || f.dead || f.game.state !== 'fight') return; if (k.race === 'kitsora') f.gain(dt * 0.011); if (k.path === 1) f.gain(dt * 0.003 * k.tier);
-  if (k.race === 'abyssan' && (f.charging || f.n.current === 'Guard') && f.hp < (f.full || 1000) && f.fed < 240) { const n = dt * 13; f.fed += n; heal(f, n); }
+  f.dashed = Math.max(0, (f.dashed || 0) - dt); f.stone = Math.max(0, (f.stone || 0) - dt); const k = f.kin; if (!k || f.dead || f.game.state !== 'fight') return; if (is(f, 'kitsora')) f.gain(dt * 0.011); if (k.path === 1) f.gain(dt * 0.003 * k.tier);
+  if (is(f, 'abyssan') && (f.charging || f.n.current === 'Guard') && f.hp < (f.full || 1000) && f.fed < 240) { const n = dt * 13; f.fed += n; heal(f, n); }
 }
 // the burst of a race form
 export function burst(f, form) { if (form.race) erupt(f.game.fx, f.pos.clone(), form); if (f.kin?.path === 1) heal(f, 20 * f.kin.tier); }
