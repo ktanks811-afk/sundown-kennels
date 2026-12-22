@@ -2,6 +2,8 @@
 // A form has its own name, colours, hairstyle, aura, effects and gear, and its own four-part transformation:
 // Gather, Strain, Burst, Finish. Ten of each exist and no two forms share more than two of their four parts.
 import * as THREE from 'three';
+import { raceForm, isRaceId, readId } from './races.js';
+import { buildGear, Shell, idol } from './race-gear.js';
 
 const pick = (r, a) => a[Math.floor(r() * a.length) % a.length];
 const random = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -60,6 +62,12 @@ function makeForm(level) {
   };
 }
 export const FORMS = Array.from({ length: 300 }, (_, i) => makeForm(i + 1));
+// Any form by its number: 1 to 300 are the element forms, from 1000 on they are race forms (races.js).
+const raceForms = new Map();
+export function formOf(id) {
+  if (!isRaceId(id)) return FORMS[Math.min(FORMS.length, Math.max(1, Math.round(id) || 1)) - 1];
+  if (!raceForms.has(id)) raceForms.set(id, raceForm(id, FORMS[readId(id).el * 20 + 7])); return raceForms.get(id);
+}
 
 const NOISE = `
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -205,14 +213,21 @@ const ease = t => 1 - (1 - t) ** 3, pop = t => t <= 0 ? 0 : t >= 1 ? 1 : 1 + 2.2
 // Everything drawn around the body for the current form. The body itself is recoloured by ninja-fighter.js.
 export class FormFX {
   constructor(object, bones) {
-    this.root = new THREE.Group(); object.add(this.root); this.bones = bones; this.form = null; this.gear = []; this.waves = []; this.time = 0; this.dim = 1;       // dim below 1 thins the aura so it does not hide a fight
+    this.root = new THREE.Group(); object.add(this.root); this.bones = bones; this.form = null; this.gear = []; this.waves = []; this.time = 0; this.dim = 1; this.shells = []; this.skins = null; this.flow = 0; this.punch = 0;        // dim below 1 thins the aura so it does not hide a fight
     const n = 130, r = new Float32Array(n * 4), rnd = random(5); for (let i = 0; i < n * 4; i++) r[i] = rnd(); for (let i = 0; i < n; i++) r[i * 4 + 3] = (i + 0.5) / n;
     this.bitsGeo = new THREE.BufferGeometry(); this.bitsGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); this.bitsGeo.setAttribute('r', new THREE.BufferAttribute(r, 4));
     this.max = n; this.level = { aura: 0, sigil: 0, pull: 0, bits: 0, gear: 0 }; this.want = { aura: 0, sigil: 0, pull: 0, bits: 0, gear: 0 };
   }
   clear() {
-    for (const g of this.gear) { g.obj.removeFromParent(); g.obj.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); } this.gear = [];
+    for (const g of this.gear) { g.obj.removeFromParent(); g.obj.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); } this.gear = []; this.unshell();
     this.root.traverse(o => { if (o !== this.root) { if (o.geometry !== this.bitsGeo) o.geometry?.dispose(); o.material?.dispose(); } }); this.root.clear(); this.waves = []; this.auras = []; this.bits = this.sigil = this.bolts = null;
+  }
+  // the energy cloak and the giant spirit of a race form. Built again when the clothes change
+  unshell() { for (const s of this.shells) s.drop(); this.shells = []; if (this.idol) { this.idol.g.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.idol.g.removeFromParent(); this.idol = null; } }
+  reskin() {
+    this.unshell(); const G = this.form?.gear, meshes = this.skins?.(); if (!G || !meshes) return; const object = this.root.parent;
+    if (G.cloak) this.shells.push(new Shell(meshes, this.form, false, Math.min(1, G.cloak))); if (!G.giant) return;
+    this.shells.push(new Shell(meshes, this.form, true, Math.min(1, G.giant))); const g = idol(this.form); g.matrixAutoUpdate = false; object.add(g); const H = this.bones.Head, at = new THREE.Matrix4(); this.idol = { g, H, at, fix: new THREE.Matrix4().makeRotationFromQuaternion(H.bind.clone().invert()) };
   }
   // Gear is built hidden, so it can grow in at the burst.
   load(f) {
@@ -226,6 +241,7 @@ export class FormFX {
     this.sigil = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), sigilMaterial(f)); this.sigil.position.y = 0.012; this.sigil.scale.setScalar(f.sigil.size); this.sigil.renderOrder = 1; this.root.add(this.sigil);
     if (f.bolts) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(f.bolts * 8 * 18), 3)); this.bolts = new THREE.Mesh(g, glowMat(c2, 0.95)); this.bolts.frustumCulled = false; this.bolts.renderOrder = 8; this.bolts.userData = { next: 0 }; this.root.add(this.bolts); }
     const at = (bone, x, y, z, obj, tick) => { const B = this.bones[bone], h = new THREE.Group(); h.quaternion.copy(B.bind).invert(); h.position.copy(new THREE.Vector3(x, y, z).applyQuaternion(h.quaternion)); h.add(obj); B.bone.add(h); obj.scale.setScalar(1e-3); this.gear.push({ obj: h, inner: obj, tick }); };
+    this.ctx = { flow: this.flow, colors: f.glow }; if (f.gear) buildGear(f.gear, at, this.ctx); this.reskin();
     if (f.horns) for (let p = 0; p < f.horns.pairs; p++) for (const s of [1, -1]) {
       const g = new THREE.Group(), z = f.horns.size * (1 - 0.28 * p), mats = [glowMat(f.cloth[2]), glowMat(c1)];
       if (f.horns.kind === 'antler') { g.add(new THREE.Mesh(taper([[0, 0, 0], [0.05, 0.08, -0.03], [0.07, 0.18, -0.05], [0.05, 0.30, -0.04]], 0.015), mats[0])); g.add(new THREE.Mesh(taper([[0.055, 0.09, -0.03], [0.12, 0.13, 0], [0.13, 0.20, 0.01]], 0.010, 8), mats[1])); g.add(new THREE.Mesh(taper([[0.07, 0.18, -0.05], [0.13, 0.22, -0.07], [0.15, 0.29, -0.06]], 0.008, 8), mats[1])); }
@@ -264,7 +280,7 @@ export class FormFX {
     const w = this.want;
     if (s === 0) Object.assign(w, { aura: 0.12, sigil: 1, pull: 1, bits: 0.6, gear: 0 });
     if (s === 1) Object.assign(w, { aura: 0.55, sigil: 1, pull: 0.55, bits: 1, gear: 0 });
-    if (s === 2) { Object.assign(w, { aura: 1.25, sigil: 1, pull: 0, bits: 1, gear: 1 }); this.wave(this.form.burst[0], 0.10); this.wave(this.form.burst[1], 0.20); }
+    if (s === 2) { this.punch = 1; Object.assign(w, { aura: 1.25, sigil: 1, pull: 0, bits: 1, gear: 1 }); this.wave(this.form.burst[0], 0.10); this.wave(this.form.burst[1], 0.20); }
     if (s === 3) Object.assign(w, { aura: 1, sigil: 0, pull: 0, bits: 1, gear: 1 });
     if (s < 0) Object.assign(w, { aura: 0, sigil: 0, pull: 0, bits: 0, gear: 0 });
   }
@@ -274,6 +290,12 @@ export class FormFX {
     for (const m of this.auras) { const u = m.material.uniforms; u.time.value = t * f.aura.speed; u.strength.value = m.userData.strength * this.dim; u.power.value = L.aura * (0.94 + 0.06 * Math.sin(t * 29)); m.visible = L.aura > 0.01; }
     const b = this.bits.material.uniforms; b.time.value = t * f.bits.speed; b.amount.value = L.bits * f.bits.count / this.max; b.pull.value = L.pull; this.bits.visible = L.bits > 0.02;
     const s = this.sigil.material.uniforms; s.time.value = t; s.show.value = L.sigil; this.sigil.visible = L.sigil > 0.01;
+    this.punch *= Math.exp(-dt * 3.2); if (this.ctx) this.ctx.flow += (this.flow - this.ctx.flow) * (1 - Math.exp(-dt * 6));
+    for (const s of this.shells) s.update(dt, Math.min(1, (s.giant ? L.gear * 0.9 : L.gear * 0.8 + L.aura * 0.2)) * (0.35 + 0.65 * L.gear), this.punch, s.giant ? 0.55 + 0.45 * this.dim : 0.5 + 0.5 * this.dim);
+    if (this.idol) {                                               // the spirit's face rides on the ninja's own head, as big as the spirit
+      const { g, H, at, fix } = this.idol, S = this.shells.find(s => s.giant), k = S.k, z = S.u.big.value * (0.72 + 0.28 * k) * (1 + 0.06 * this.punch), o = this.root.parent; g.visible = k > 0.02;
+      if (g.visible) { H.bone.updateWorldMatrix(true, false); at.copy(o.matrixWorld).invert().multiply(H.bone.matrixWorld).multiply(fix); g.matrix.makeTranslation(0, 0.05 - 0.25 * z, -0.62).scale(new THREE.Vector3(z, z, z)).multiply(at); g.matrixWorldNeedsUpdate = true; g.traverse(m => { if (m.material) m.material.opacity = m.userData.o * k * S.strength * (0.55 + 0.45 * this.dim); }); }
+    }
     this.gear.forEach((g, i) => { const k = pop(L.gear * 1.6 - Math.min(0.6, i * 0.07)); g.obj.visible = k > 0.002; if (!g.obj.visible) return; g.inner.scale.setScalar(Math.max(k, 1e-3)); g.tick?.(t, dt, 1 - Math.min(1, L.gear)); });
     if (this.bolts) {
       this.bolts.visible = L.aura > 0.3; const u = this.bolts.userData; u.next -= dt;

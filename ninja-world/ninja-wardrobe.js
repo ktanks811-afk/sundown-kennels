@@ -4,6 +4,7 @@
 //   ninja.dress(wardrobe.build(outfit));      // ninja comes from loadNinja(); ninja.dress(null) puts the original look back
 //   wardrobe.items('head')                    // every piece in a slot;  randomOutfit(wardrobe) makes a new look
 // An outfit is plain JSON, so it can be saved, copied or sent to another player as it is.
+import { MARKS } from './race-gear.js';
 import * as THREE from 'three';
 export const SLOTS = [['head', 'Headwear'], ['face', 'Masks'], ['neck', 'Neck'], ['top', 'Tops'], ['shoulder', 'Shoulders'], ['arms', 'Arms'], ['belt', 'Belts'], ['legs', 'Legs'], ['feet', 'Footwear'], ['back', 'Back']];
 export const NEEDED = { top: 'Chest bindings', legs: 'Ninja trousers' };           // these two can be changed but never empty
@@ -241,7 +242,7 @@ export function suitMaterial(ramp, u) {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
     s.vertexShader = 'attribute float zone,pat,shade;varying float vShade;attribute vec3 dye2;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone=zone;vShade=shade;vPat=pat;vDye2=dye2;vRest=position;vRestN=normal;');
-    s.fragmentShader = `${WEAR}uniform vec3 cloth0,cloth1,cloth2,glowC;uniform float wornBy;varying float vShade;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;
+    s.fragmentShader = `${WEAR}${MARKS}uniform vec3 cloth0,cloth1,cloth2,glowC;uniform float wornBy;varying float vShade;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 float ed(float d){return smoothstep(-1.,1.,d/max(fwidth(d),1e-5));}
@@ -263,9 +264,10 @@ float pattern(int k,vec2 p){
 ` + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
     { int z=int(vZone+.5);vec3 an=abs(vRestN);vec2 q=vec2(an.z>=an.x?vRest.x:vRest.z,vRest.y);if(an.y>max(an.x,an.z)*1.6)q=vRest.xz;float k=vPat>.5?pattern(int(vPat+.5),q):0.;
       vec3 second=vDye2;vec3 form=z==0?cloth0:z==1?cloth1:cloth2;
-      diffuseColor.rgb=mix(diffuseColor.rgb,second,k*.85);if(z<3)diffuseColor.rgb=mix(diffuseColor.rgb,mix(form,cloth1,k*.85)*vShade,wornBy);if(z!=${GLOW}&&z!=${IRIS})diffuseColor.rgb=battered(diffuseColor.rgb,vRest,vRestN,z<3?1.:0.,vShade); }`)
+      diffuseColor.rgb=mix(diffuseColor.rgb,second,k*.85);if(z<3)diffuseColor.rgb=mix(diffuseColor.rgb,mix(form,cloth1,k*.85)*vShade,wornBy);if(z!=${GLOW}&&z!=${IRIS})diffuseColor.rgb=battered(diffuseColor.rgb,vRest,vRestN,z<3?1.:0.,vShade);
+      if(z==${SKIN})diffuseColor.rgb=mix(diffuseColor.rgb,tintC*(.55+.45*vShade),tintK);if(z<6||z==${SKIN})diffuseColor.rgb=mix(diffuseColor.rgb,markC,marks(vRest,vRestN)*.85); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-    { int z=int(vZone+.5);if(z==${GLOW}||z==${IRIS})totalEmissiveRadiance+=mix(vColor.rgb,glowC,wornBy*.8)*.75; }`);
+    { int z=int(vZone+.5);if(z==${GLOW}||z==${IRIS})totalEmissiveRadiance+=mix(vColor.rgb,glowC,wornBy*.8)*.75;if(z<6||z==${SKIN})totalEmissiveRadiance+=markC*marks(vRest,vRestN)*.55; }`);
   };
   return m;
 }
