@@ -19,9 +19,23 @@ export const POSES = [
   { id: 'aura', name: 'Power roar', aura: true, make() { const c = { ...STAND, hip: [0, -0.24, 0], lean: 20, nod: 20, fl: [0.30, 0.04, 26, 0, 0], fr: [-0.30, 0, -26, 0, 0], r: [-0.18, 1.06, 0.30], l: [0.18, 1.06, 0.30], w: [0.3, 0.9, 0.2] }, o = { ...c, hip: [0, -0.10, 0], lean: -16, nod: -30, r: [-0.50, 1.06, -0.04], l: [0.50, 1.06, -0.04], w: [-0.7, 0.6, 0.3] }; return [k(0), k(0.4, c), end(0.75, c, { hip: [0, -0.30, 0] }), k(0.92, o), end(1.2, o), end(2.0, o, { nod: -34 }), end(2.6, o)]; } },
   { id: 'turn', name: 'Walk away', make() { const e = { ...STAND, ...HANG, spin: 180, look: -54, nod: -4, lean: -3, fl: [0.12, 0.08, 10, 0, 0], fr: [-0.12, -0.06, -12, 0, 0], l: [0.30, 1.52, 0.18] }; return [k(0), k(0.4, STAND, HANG, { spin: 40 }), k(0.75, STAND, HANG, { spin: 150, fl: [0.12, 0.10, 0, 0.08, 20] }), end(1.0, STAND, HANG, { spin: 180 }), k(1.25, e, { l: [0.24, 1.72, 0.14] }), end(1.5, e), end(2.6, e)]; } },
 ];
+// ---------- dances for the open world, see social.js. 120 beats a minute, a new pose on every beat and a bounce in between
+const FEET = { fl: [0.20, 0.04, 16, 0, 0], fr: [-0.20, 0.04, -16, 0, 0] }, BEAT = 0.5, DANCE = 5;
+const DANCES = {
+  // from side to side with one arm up; in the middle a turn
+  D_groove() {
+    const side = (m, t) => k(t, { ...STAND, ...FEET, hip: [0.13 * m, -0.06, 0], roll: -5 * m, yaw: 16 * m, twist: -14 * m, look: 8 * m, nod: 6, [m > 0 ? 'l' : 'r']: [0.30 * m, 1.72, 0.22], [m > 0 ? 'r' : 'l']: [-0.30 * m, 1.02, 0.26], w: [0, 0.9, 0.3], [m > 0 ? 'fr' : 'fl']: [-0.22 * m, 0.02, -24 * m, 0, 38] }), low = t => k(t, { ...STAND, ...FEET, hip: [0, -0.17, 0], nod: 14, r: [-0.28, 1.12, 0.34], l: [0.28, 1.12, 0.34], w: [0, 0.9, 0.3] }), L = [k(0)];
+    for (let i = 0; i < 9; i++) { const t = 0.35 + i * BEAT, m = i % 2 ? -1 : 1; if (i === 4) { L.push(k(t, { ...STAND, ...air(0), hip: [0, 0.12, 0], spin: 200, r: [-0.5, 1.4, 0.05], l: [0.5, 1.4, 0.05], w: [-1, 0.2, 0] }), { ...low(t + BEAT / 2), spin: 360 }); continue; } const q = i > 4 ? 360 : 0; L.push({ ...side(m, t), spin: q }, { ...low(t + BEAT / 2), spin: q }); } return [...L, end(DANCE, { ...STAND, ...FEET, ...HANG, spin: 360 })];
+  },
+  // running on the spot, knees high, arms pumping, and a freeze to end on
+  D_shuffle() {
+    const step = (m, t) => { const up = [0.13 * m, 0.24, 6 * m, 0.34, 20], down = [-0.13 * m, -0.20, -14 * m, 0, 30]; return k(t, { ...STAND, hip: [0, 0.02, 0], lean: 12, yaw: 10 * m, twist: -18 * m, nod: -4, fl: m > 0 ? up : down, fr: m > 0 ? down : up, r: m > 0 ? [-0.24, 1.42, 0.40] : [-0.34, 1.0, -0.10], l: m > 0 ? [0.34, 1.0, -0.10] : [0.24, 1.42, 0.40], w: [0, 0.8, 0.6] }); }, slide = (m, t) => k(t, { ...STAND, hip: [0, -0.13, 0.03], lean: 4, fl: [0.15, m > 0 ? -0.24 : 0.24, 8, 0, m > 0 ? 24 : 0], fr: [-0.15, m > 0 ? 0.24 : -0.24, -8, 0, m > 0 ? 0 : 24], r: [-0.32, 1.12, 0.2], l: [0.32, 1.12, 0.2], w: [0, 0.8, 0.6] }), L = [k(0)];
+    for (let i = 0; i < 8; i++) { const t = 0.3 + i * BEAT, m = i % 2 ? -1 : 1; L.push(step(m, t), slide(m, t + BEAT / 2)); } const e = { ...STAND, yaw: 22, twist: 10, look: -16, hip: [0, -0.16, 0], lean: -6, fl: [0.30, 0.20, 24, 0, 0], fr: [-0.26, -0.12, -40, 0, 0], r: [-0.52, 1.78, 0.10], l: [0.24, 1.14, 0.30], w: [-0.5, 0.9, 0.1] }; return [...L, end(4.4, e), end(DANCE, e)];
+  },
+};
 const cache = {}, of = id => POSES.find(p => p.id === id) || POSES[0];
 export const winMove = id => `Win_${of(id).id}`, WIN = 2.6;
-export function teach(ninja) { const P = new Poser(ninja); for (const p of POSES) ninja.learn(winMove(p.id), cache[p.id] ||= P.clip(winMove(p.id), p.make(), WIN), { loop: false, hold: true }); }
+export function teach(ninja) { const P = new Poser(ninja); for (const p of POSES) ninja.learn(winMove(p.id), cache[p.id] ||= P.clip(winMove(p.id), p.make(), WIN), { loop: false, hold: true }); for (const d in DANCES) ninja.learn(d, cache[d] ||= P.clip(d, DANCES[d](), DANCE), { loop: false, hold: true }); }
 // the light around a pose, at the moment it is struck
 export const cheer = (fx, n, id, colors) => { const at = n.object.position.clone(), big = of(id).aura ? 1.8 : 1; fx.ring(at.clone().setY(0.05), colors[0], { size: 2.2 * big, life: 0.7 }); fx.spray(at.clone().setY(1.2), colors, { n: Math.round(18 * big), speed: 4 * big }); if (of(id).aura) { fx.ring(at.clone().setY(0.1), colors[1], { size: 5, life: 0.9, width: 0.2 }); fx.flash(at.clone().setY(1.2), colors[1], 1.6); } };
 

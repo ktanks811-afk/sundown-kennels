@@ -3,7 +3,7 @@
 //   arrive()         before the game reads its saves: puts the right player's save in place, with what another phone did since
 //   makeAccount(G)   the button and the login screen; start() keeps the save online while the game runs
 // The player who is in has their save in the game's usual places. Everyone else's waits in the account list until they log in, so the game plays the same without a connection.
-// The database side is server/accounts.sql. The key is made to be public: it only opens the seven functions named there. The mail with a code for a forgotten password comes from server/nw-mail/index.ts.
+// The database side is server/accounts.sql. The key is made to be public: it only opens the functions named there and in server/social.sql. The mail with a code for a forgotten password comes from server/nw-mail/index.ts.
 import { PerspectiveCamera } from 'three';
 import { FORMS } from './ninja-fighter.js';
 import { open, shut } from './duel.js';
@@ -28,7 +28,7 @@ export async function arrive() {
   } catch (e) { console.warn('Playing on the save kept here:', e.message); }
 }
 
-const call = async (name, body, { wait = 12000, leaving = false } = {}) => {
+export const call = async (name, body, { wait = 12000, leaving = false } = {}) => {
   const text = JSON.stringify(body), r = await fetch(HOST + (name === 'nw-mail' ? 'functions/v1/' : 'rest/v1/rpc/') + name, { method: 'POST', headers: { apikey: PUBLIC_KEY, 'content-type': 'application/json' }, body: text, keepalive: leaving && text.length < 60000, signal: AbortSignal.timeout(wait) });
   if (!r.ok) throw new Error(`${name} ${r.status}`); return r.json();
 };
@@ -178,5 +178,5 @@ export function makeAccount(G, { bundle, absorb, calm }) {
   $('acname').onblur = $('acpass').onblur = $('accodein').onblur = $('acmail').onblur = () => scrollTo(0, 0);
   label(); if (G.fresh && !all.on) start(); if (G.fresh && all.on && !$('firstname').value) $('firstname').value = all.on;
   const away = () => { if (!over) sync(true); };
-  return { start() { if (!ON) return; sync(); setInterval(() => { if (!document.hidden) sync(); }, 20000); addEventListener('pagehide', away); addEventListener('online', () => sync()); document.addEventListener('visibilitychange', () => { if (document.hidden) away(); }); }, greet() { if (swapped && all.on && !G.fresh) { swapped = false; G.dojo.title(`Welcome back, ${all.on}`, 2.6); G.motion.burst(); } } };
+  return { session() { const me = all.on && find(all.on); return ON && me?.online && me.token ? { name: me.name, token: me.token } : null; }, start() { if (!ON) return; sync(); setInterval(() => { if (!document.hidden) sync(); }, 20000); addEventListener('pagehide', away); addEventListener('online', () => sync()); document.addEventListener('visibilitychange', () => { if (document.hidden) away(); }); }, greet() { if (swapped && all.on && !G.fresh) { swapped = false; G.dojo.title(`Welcome back, ${all.on}`, 2.6); G.motion.burst(); } } };
 }

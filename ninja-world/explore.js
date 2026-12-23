@@ -27,7 +27,7 @@ const $ = id => document.getElementById(id), FISTS = { id: 'fists' }, KEY = 'nin
 export async function makeExplore(G, saved) {
   const A = G.armory, { hero, sound, fx, stage, view, camera: near, renderer, touch, calm } = G, canvas = renderer.domElement, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.8, 30000);
   const world = await loadWorld(), sky = makeSky({ world, scene, sound, calm }); scene.add(world.group); scene.fog = world.fog; await G.breathe(); const places = buildPlaces(world, scene); await G.breathe(); const rings = buildRivals(world), hall = buildHall(world), shop = buildShop(world, hall), market = makeMarket(G), camps = makeCamps(G, world, rings, hall, shop, G.campsKept), S = world.size, P = world.info.places;
-  let active = false, play = null, stood = null; const duel = () => G.duel?.on, busyScreen = () => market.on || !!play || !!document.querySelector('dialog[open]') || $('atlas').classList.contains('on'), usable = () => active && !duel() && !busyScreen();
+  let emoting = '', active = false, play = null, stood = null; const duel = () => G.duel?.on, busyScreen = () => market.on || !!play || !!document.querySelector('dialog[open]') || $('atlas').classList.contains('on'), usable = () => active && !duel() && !busyScreen();
 
   // ---------- what the player has found is kept on this device
   let store = {}; try { store = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {} if (saved?.found) store = saved;
@@ -115,6 +115,8 @@ export async function makeExplore(G, saved) {
     // turn the body toward where it is going
     if (flat > 1.2) { const t = Math.atan2(vel.x, vel.z), d = Math.atan2(Math.sin(t - facing), Math.cos(t - facing)); facing += d * (1 - Math.exp(-dt * 9)); roll = damp(roll, flying ? clamp(-d * 2.2, -0.7, 0.7) : 0, 6, dt); } else roll = damp(roll, 0, 6, dt);
     const upright = busy(); lean = damp(lean, !upright && flying && speed > 6 ? -Math.asin(clamp(vel.y / speed, -1, 1)) * 0.85 + (boosting ? 0.35 : 0) : 0, 7, dt); if (flying || !leaping || (hop > 0.25 && air < 0.3)) act(flying ? (speed > 9 ? 'Fly' : 'Idle') : flat > 1.6 ? 'Run' : 'Idle');
+    // a taunt or a dance (social.js) ends by itself, or when the player walks on
+    if (emoting && (hero.current !== emoting || up || down || Math.hypot(ix, iy) > 0.2 || hero.time > (emoting[0] === 'D' ? 4.9 : 2.5))) { if (hero.current === emoting) { acting = false; hero.rest = 'Idle'; hero.play('Idle'); } emoting = ''; }
     // spray over water, dust when sprinting
     wake -= dt; if (wake < 0 && speed > 26 && air < 9) { const s = pos.y - air < 0.1; if (s || !flying || air < 5) { wake = 0.035; for (const q of [-1, 1]) puff(pos.x + side.x * q * 1.4, Math.max(0, pos.y - air) + 0.3, pos.z + side.z * q * 1.4, s ? 1.3 : 0.5, s ? 7 : 4, s ? '#ffffff' : DUST[world.biomeAt(pos.x, pos.z)]); } }
     far = air;
@@ -181,6 +183,7 @@ export async function makeExplore(G, saved) {
     stood ||= { pos: pos.toArray(), yaw, flying }; if (!play) { letGo(); beast.end(true); A.solo.end(); vel.set(0, 0, 0); casting = speed = lean = roll = 0; acting = leaping = boosting = false; slide.set(0, 0, 0); aura.visible = lines.visible = false; queue = []; cardT = 0; card.classList.remove('on'); }
     play = scene; for (const q of rings) q.beam.visible = false; for (const s of places.scrolls) s.o.visible = false; camps.hide(); base.set(r.x, r.y, r.z); pos.copy(base); seat.set(0, 0, 0); world.uniforms.shade.value.w = 0;
   };
+  const emote = n => { if (!usable() || busy() || titans.on || beast.on || casting > 0 || speed > 20) return false; vel.set(0, 0, 0); leaping = false; acting = true; hero.rest = 'Idle'; hero.speed = 1; hero.play(n); emoting = n; return true; };
   const versus = (r, foe) => { letGo(); vel.set(0, 0, 0); const { onLeave } = foe; G.duel.versus({ ...foe, look: r.look || lookOf(world.biomeAt(r.x, r.z)), onStart: () => mount(r), onLeave() { dismount(r); worn = null; onLeave(); } }); };
   const meet = dt => {
     let best = 1e9; closest = null; for (const r of rings) { const d = Math.hypot(r.x - pos.x, r.z - pos.z); if (!out(r)) { if (d < 20 && declined !== r && speed < 60) { declined = r; banner(r.name, 'Comes at night'); } } else if (d < best) { best = d; closest = r; } if (d > 26 && declined === r) declined = null; }
@@ -299,7 +302,7 @@ export async function makeExplore(G, saved) {
   return {
     land: world.group, crowd, grounds,
     calm: () => !beast.on && usable() && !flying && !dueling && speed < 1 && casting <= 0,
-    get seen() { return [found.size, P.length, got.size, places.scrolls.length]; }, beast, world, scars, places, rings, airOf, camps, titans, raid, sparks, sky, versus, cast, get playing() { return play; }, join, banner, hall, shop, market, gps, trade, puff, scene, camera, pos, vel, stick, hold, pad: joy, atlas, visit, state, save, size, ACT, events, challenge, halt(p) { letGo(); vel.set(0, 0, 0); speed = 0; if (p) { facing = yaw = Math.atan2(p.x - pos.x, p.z - pos.z); pitch = -0.02; } }, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
+    get seen() { return [found.size, P.length, got.size, places.scrolls.length]; }, beast, world, scars, places, rings, airOf, camps, titans, raid, sparks, sky, versus, cast, emote, get playing() { return play; }, join, banner, hall, shop, market, gps, trade, puff, scene, camera, pos, vel, stick, hold, pad: joy, atlas, visit, state, save, size, ACT, events, challenge, halt(p) { letGo(); vel.set(0, 0, 0); speed = 0; if (p) { facing = yaw = Math.atan2(p.x - pos.x, p.z - pos.z); pitch = -0.02; } }, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
     enter() { active = true; document.body.classList.add('world'); hero.show(true); hero.aura.dim = 0.7; if (hero.form) hero.powerDown(); acting = leaping = false; casting = 0; seat.set(0, 0, 0); hero.rest = 'Idle'; hero.play('Idle'); hook(); count(); A.refresh(); worn = null; left = away() < 5; world.resetMood(); },
     exit() { beast.end(true); sky.quiet(); crowd.leave(); camps.hide(); market.close(); A.solo.end(); if (A.foe?.chain) A.foe.chain.root.position.set(0, 0, 0); G.online?.quit(); if (dueling) G.duel.leave(); events.leave(); titans.leave(); scars.finish(); save(); letGo(); shutMap(); active = false; fx.clear(); document.body.classList.remove('world'); hero.aura.dim = 1; if (hero.form) hero.powerDown(); },
     refresh() { count(); paintBeams(); },
