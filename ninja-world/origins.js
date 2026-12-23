@@ -1,5 +1,5 @@
 // Origins: everything about the player's ninja on one screen, with the way to change each thing, and the settings.
-//   G.origins.show('gear')     opens it on a page: ninja, powers, gear, record or set. From the world it goes to the dojo first (game.js)
+//   G.origins.show('gear')     opens it on a page: dna (the build, see dna.js), ninja, powers, gear, record or set. From the world it goes to the dojo first (game.js)
 //   G.origins.close()          back to where it was opened: the home screen or the world
 // It only shows and chooses what the ninja already has. Earning things stays where it was: training, fights, the shop.
 // The other screens (Race, Forms, Fusion, the creator ...) open on top. It waits behind them, and is there again, up to date, when they close.
@@ -18,13 +18,14 @@ import { POSES } from './poses.js';
 import { TITLES } from './bounty.js';
 import { TOP } from './train.js';
 import { finalName, trioOf } from './final.js';
+import { makeDna } from './dna.js';
 const $ = id => document.getElementById(id), el = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids.filter(k => k !== null && k !== false && k !== undefined)); return e; };
 const MINCHO = '"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif';
 const ICON = {
   hair: 'M3 14 1 8l4 1-1-5 5 3 2-6 3 5 5-4-1 6 5 1-4 4 2 5-5-3c-2-2-6-2-8 0l-1 8Z', face: 'M2 8c7-3 13-3 20 0l-2 7-7 6h-2l-7-6Zm3 2 1 3 5 1Zm14 0-6 4 5-1Z', clothes: 'M8 2h8l6 4-2 6-3-1v11H7V11l-3 1-2-6Zm1 2 3 5 3-5Z', body: 'M12 1a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7ZM5 9h14l2 7-3 1-2-4v10h-3v-6h-2v6H8V13l-2 4-3-1Z', pose: 'M12 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM18 0h3v7l-5 5v11h-3v-6h-2v6H8V13l-4 4-2-2 6-6h5l5-4Z', path: 'M12 1a11 11 0 1 1 0 22 11 11 0 0 1 0-22Zm0 2a4.500 4.500 0 0 0 0 9 4.500 4.500 0 0 1 0 9 9 9 0 0 0 0-18Z',
   ult: 'm12 0 3 7 8-3-4 7 5 5-8 0-1 8-4-6-7 4 2-8-6-4 8-2Z', fuse: TECHS.fuse.icon,
 };
-const PAGES = [['ninja', 'Ninja'], ['powers', 'Powers'], ['gear', 'Weapons'], ['record', 'Record'], ['set', 'Settings']], BUSY = ['making', 'racing', 'posing', 'fighting', 'first', 'saga', 'taling', 'world'];
+const PAGES = [['dna', 'DNA'], ['ninja', 'Ninja'], ['powers', 'Powers'], ['gear', 'Weapons'], ['record', 'Record'], ['set', 'Settings']], BUSY = ['making', 'racing', 'posing', 'fighting', 'first', 'saga', 'taling', 'world'];
 const CSS = `#origins{display:none;position:fixed;inset:0;pointer-events:none;--a:#ff7a1f;--b:#ffe08a}body.origins #origins{display:block}body.origins :is(#home0,#dock,#side,#card){display:none!important}body.origins:is(${BUSY.map(c => '.' + c).join()}) #origins{display:none}
 #origins button{pointer-events:auto}#ormark{position:absolute;left:1%;bottom:-9%;font:900 min(54cqh,240px)/1 ${MINCHO};color:var(--a);opacity:.28;animation:markin .5s backwards}
 #orwho{position:absolute;left:20px;top:12px;width:33cqw;max-width:340px}#orpen{position:absolute;left:0;top:9px;width:44px;height:44px;min-height:0;padding:9px;border:0;background:none}#orpen svg{display:block;width:100%;height:100%;fill:#fff;stroke:#1a1238;stroke-width:4px;paint-order:stroke}#orname:focus+#orpen{visibility:hidden}#orname{pointer-events:auto;display:block;max-width:100%;height:58px;padding:0;border:0;background:none;color:#fff;font:400 50px/1.1 Bangers,Impact,sans-serif;letter-spacing:.02em;-webkit-text-stroke:7px #1a1238;paint-order:stroke fill;transform:rotate(-3deg);transform-origin:0 100%;-webkit-user-select:text;user-select:text;text-overflow:ellipsis;animation:slamin .34s cubic-bezier(.3,.8,.4,1) backwards}#orname.long{font-size:36px}#orname.longer{font-size:28px}#orname:focus{outline:0;border-bottom:4px solid var(--a)}
@@ -54,7 +55,7 @@ export function makeOrigins(G, { toWorld, press }) {
   const { hero, sound, motion, training: T, armory: A, kin: K, grind: R } = G; document.head.append(el('style', { textContent: CSS }));
   const mark = el('div', { id: 'ormark', ariaHidden: 'true' }), input = el('input', { id: 'orname', maxLength: 16, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done', ariaLabel: 'Name' }), pen = el('button', { id: 'orpen', ariaLabel: 'Change the name' }), say = el('div', { id: 'orsay', ariaLive: 'polite' }), title = el('b'), line = el('span'), coins = el('div', { className: 'coins soft' }, el('i'), el('span')), tabs = el('div', { id: 'ortabs', role: 'tablist' }), page = el('div', { id: 'orpage' });
   const root = el('div', { id: 'origins' }, mark, el('div', { id: 'orwho', className: 'soft' }, input, pen, title, line, coins), say, el('div', { id: 'orbox' }, tabs, page)); root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Origins'); G.game.insertBefore(root, $('load'));
-  let on = false, from = '', tab = 'ninja', was = false, dialog = false, looked = ''; const ruler = document.createElement('canvas').getContext('2d');
+  let on = false, from = '', tab = 'dna', was = false, dialog = false, looked = ''; const ruler = document.createElement('canvas').getContext('2d');
 
   // ---------- pieces of the pages
   const svg = d => { const s = el('span'); s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="${d}"/></svg>`; return s.firstChild; };
@@ -106,32 +107,34 @@ export function makeOrigins(G, { toWorld, press }) {
       el('div', { className: 'oset' }, b('bounties', 'Bounties', tap('#hboard', false)), b('skills', 'Powers', () => G.skills.show()), b('story', 'Story', () => press('hstory'), undefined, true), b('training', 'Dojo training', () => press('drills'), undefined, true), b('shop', 'Weapon shop', () => press('toshop'), undefined, true), b('practice', 'Practice fight', () => press('fight'), undefined, true), ...(getComputedStyle($('wnet')).display === 'none' ? [] : [b('online', 'Play online', () => press('online'), undefined, true)]), b('map', 'World map', () => press('enter', () => $('mini').click()), undefined, true))];
   };
 
+  const D = makeDna(G, { el, tile, row, press, paint: f => paint(f), turn: k => turn(k) }); P.dna = D.page; root.insertBefore(D.corner, say.nextSibling);
+
   // ---------- the screen itself
   // the pencil stands right behind the name
   const fitName = () => { const s = getComputedStyle(input); ruler.font = `400 ${s.fontSize} Bangers, Impact, sans-serif`; const w = Math.ceil(ruler.measureText(input.value).width + input.value.length * parseFloat(s.fontSize) * 0.02) + 8; input.style.width = `${w}px`; pen.style.left = `min(${w}px, 100% - 26px)`; };
   const head = () => {
     const r = raceOf(K.race), c = r ? r.glow : G.glow, name = G.maker.name; root.style.setProperty('--a', c[0]); root.style.setProperty('--b', c[1]); mark.textContent = r?.mark || MARK[T.element] || ''; if (document.activeElement !== input) input.value = name; input.className = name.length > 12 ? 'longer' : name.length > 8 ? 'long' : ''; fitName(); title.textContent = G.hunt.title; line.textContent = [K.race && hybridName(K.race, K.soul), `${T.element} level ${T.level}`].filter(Boolean).join(', '); coins.lastChild.textContent = A.coins;
   };
-  const paint = (fresh = false) => { const y = page.scrollTop, at = document.activeElement?.closest?.('#orpage') ? [...page.querySelectorAll('button')].indexOf(document.activeElement) : -1; page.classList.toggle('calm', !fresh); page.replaceChildren(...P[tab]()); page.scrollTop = fresh ? 0 : y; if (at >= 0) page.querySelectorAll('button')[at]?.focus({ preventScroll: true }); for (const b of tabs.children) if (b.dataset.tab) b.setAttribute('aria-selected', b.dataset.tab === tab); };
-  const turn = k => { if (tab === k) return; tab = k; looked = say.textContent = ''; sound.play('dodge'); paint(true); };
+  const paint = (fresh = false) => { root.classList.toggle('dna', tab === 'dna'); const y = page.scrollTop, at = document.activeElement?.closest?.('#orpage') ? [...page.querySelectorAll('button')].indexOf(document.activeElement) : -1; page.classList.toggle('calm', !fresh); page.replaceChildren(...P[tab]()); page.scrollTop = fresh ? 0 : y; if (at >= 0) page.querySelectorAll('button')[at]?.focus({ preventScroll: true }); for (const b of tabs.children) if (b.dataset.tab) b.setAttribute('aria-selected', b.dataset.tab === tab); };
+  const turn = k => { if (tab === k) return; tab = k; looked = say.textContent = ''; sound.play('dodge'); paint(true); frame(); };
   const out = el('button', { id: 'orout', textContent: '\u00d7', ariaLabel: 'Close' }); tabs.append(...PAGES.map(([k, t]) => { const b = el('button', { textContent: t }); b.dataset.tab = k; b.setAttribute('role', 'tab'); b.onclick = () => turn(k); return b; }), out);
   pen.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 2l6 6L9 21l-7 1 1-7Z"/></svg>'; pen.onclick = () => { input.focus(); input.select(); }; input.onfocus = () => { input.style.width = '100%'; };
   input.onchange = () => { G.maker.rename(input.value); head(); }; input.onblur = () => { input.value = G.maker.name; head(); scrollTo(0, 0); }; input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') input.blur(); }; input.onkeyup = e => e.stopPropagation();
-  const frame = () => { G.framing = 0.27; G.dojo.home(); }, tidy = () => { G.framing = 0; G.dojo.lean(null); G.dojo.home(); };
+  const frame = () => { G.framing = tab === 'dna' ? 0.31 : 0.27; G.dojo.home(); }, tidy = () => { G.framing = 0; G.dojo.lean(null); G.dojo.home(); };
   const busy = () => !!G.trying || !!G.duel?.on || BUSY.some(c => document.body.classList.contains(c));
-  const gone = () => { on = false; document.body.classList.remove('origins'); G.framing = 0; };
+  const gone = () => { on = false; D.close(); G.build.paint(); document.body.classList.remove('origins'); G.framing = 0; };
   const leave = () => { if (!on) return; if (from === 'world') return toWorld(gone); gone(); tidy(); };
   out.onclick = () => leave();
 
   const api = {
     get on() { return on; }, get tab() { return tab; },
-    show(page_ = tab, where = '') { if (!G.power) return $('gift').click(); from = where; tab = P[page_] ? page_ : 'ninja'; looked = say.textContent = ''; on = true; was = busy(); dialog = false; document.body.classList.add('origins'); if (!was) { frame(); if (!hero.transforming) { hero.rest = 'Idle'; hero.play(A.armed ? 'Flourish' : 'Idle'); } } head(); paint(true); sound.play('bigswing'); },
+    show(page_ = tab, where = '') { if (!G.power) return $('gift').click(); from = where; tab = P[page_] ? page_ : 'dna'; looked = say.textContent = ''; on = true; G.build.begin(); was = busy(); dialog = false; document.body.classList.add('origins'); if (!was) { frame(); if (!hero.transforming) { hero.rest = 'Idle'; hero.play(A.armed ? 'Flourish' : 'Idle'); } } head(); paint(true); sound.play('bigswing'); },
     close: () => leave(),
     // another screen has opened or closed over this one
-    step() {
+    step(dt = 0) {
       if (!on) return; if (document.body.classList.contains('world')) return gone(); const b = busy(), d = !!document.querySelector('dialog[open]');
-      if (b !== was) { was = b; if (b) { if (G.duel?.on && G.framing) { G.framing = 0; G.dojo.place(); } } else { frame(); head(); paint(true); } } else if (dialog && !d && !b) { head(); paint(); } dialog = d;
-    },
+      if (b !== was) { was = b; if (b) { if (G.duel?.on && G.framing) { G.framing = 0; G.dojo.place(); } } else { frame(); head(); paint(true); } } else if (dialog && !d && !b) { head(); paint(); } dialog = d; D.step(dt, tab === 'dna' && !b && !d);
+    }, dna: D,
   };
-  $('orgo').onclick = () => api.show('ninja'); return api;
+  $('orgo').onclick = () => api.show('dna'); G.build.paint(); return api;
 }

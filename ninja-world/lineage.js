@@ -160,7 +160,7 @@ export function makeLineage(G, kept) {
       const n = Math.max(0, Math.round(points)), before = shownStage; if (S.race && n) { const was = rankOf(S.race); S.points[S.race] = (S.points[S.race] || 0) + n; const now = rankOf(S.race); if (now > was) G.grind.risen(was, now, true); if (now > was) told.push([formName(S.race, now, path()), `${raceOf(S.race).name} level ${now}`]); }
       const now = stage(); if (now > before) { S.top = now; shownStage = now; pending = { t: 0 }; told.push(['Your body evolves', `Stage ${now} of 4`]); }
     },
-    news() { const n = [...told, ...G.grind.news()]; told = []; return n; },
+    news() { const n = [...told, ...G.grind.news(), ...(G.build?.news() || [])]; told = []; return n; },
     fate(way) { const was = tier(), before = path(); S[way === 1 ? 'light' : 'dark']++; const w = path(), t = tier(); G.save(); if (w !== before || t !== was) pending ||= { t: 0 }; return w && (t > was || w !== before && t) ? `${WAY[w].name} path: ${WAY[w].does[t - 1]}.` : way === 1 ? 'They will remember your mercy.' : 'Their power is yours.'; },
     // an evolution waits until nothing else is going on, then happens in front of the player
     step(dt, quiet) {
