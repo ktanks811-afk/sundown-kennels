@@ -45,6 +45,10 @@ export function makeScars(G, W) {
 
   // ---------- the height map, worked out again from the untouched one wherever something has changed
   const span = s => { const q = s.r * (s.k ? 2.1 : 1.85) + CELL * 2; return [Math.min(s.x, s.x2) - q, Math.min(s.z, s.z2) - q, Math.max(s.x, s.x2) + q, Math.max(s.z, s.z2) + q]; }, cell = v => clamp(Math.floor((v + HALF) / CELL), 0, N - 1);
+  // The graphics chip gets only the changed rows, but only once it has the whole map. Before that, rows alone would leave the rest of the land at 0, level with the sea.
+  // A phone can also take the graphics away and give them back empty: then everything is sent again
+  const sent = new Set(); for (const t of [L.hTex, L.nTex]) t.onUpdate = () => sent.add(t);
+  G.renderer.domElement.addEventListener('webglcontextrestored', () => { sent.clear(); for (const t of [L.hTex, L.nTex]) { t.clearUpdateRanges(); t.needsUpdate = true; } });
   const carve = ([x0, z0, x1, z1]) => {
     const i0 = cell(x0), i1 = cell(x1), j0 = cell(z0), j1 = cell(z1), here = list.filter(s => { const q = span(s); return q[0] < x1 && q[2] > x0 && q[1] < z1 && q[3] > z0; });
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
@@ -57,7 +61,7 @@ export function makeScars(G, W) {
     }
     const k0 = Math.max(0, i0 - 1), k1 = Math.min(N - 1, i1 + 1), l0 = Math.max(0, j0 - 1), l1 = Math.min(N - 1, j1 + 1), T = L.texel;
     for (let j = l0; j <= l1; j++) { for (let i = k0; i <= k1; i++) { const n = j * N + i, gx = (T(i + 1, j) - T(i - 1, j)) / (2 * CELL), gz = (T(i, j + 1) - T(i, j - 1)) / (2 * CELL), l = 1 / Math.hypot(gx, 1, gz); SL[n] = Math.hypot(gx, gz); nd[n * 4] = (-gx * l * 0.5 + 0.5) * 255; nd[n * 4 + 1] = (-gz * l * 0.5 + 0.5) * 255; nd[n * 4 + 3] = clamp((H[n] + 40) / 50, 0, 1) * 255; }
-      for (const t of [L.hTex, L.nTex]) t.addUpdateRange((j * N + k0) * 4, (k1 - k0 + 1) * 4); }      // three.js counts four numbers to a texel here, also where there is one
+      for (const t of sent) t.addUpdateRange((j * N + k0) * 4, (k1 - k0 + 1) * 4); }      // three.js counts four numbers to a texel here, also where there is one
     L.hTex.needsUpdate = L.nTex.needsUpdate = true;
     // lowest and highest ground in every square, for skipping what is out of sight
     for (let l = 0; l < L.LEVELS; l++) { const n = 128 >> l, k = N / n, B = L.bounds[l]; for (let j = Math.floor(l0 / k); j <= Math.floor(l1 / k); j++) for (let i = Math.floor(k0 / k); i <= Math.floor(k1 / k); i++) { let lo = 1e9, up = -1e9; if (!l) for (let p = -1; p <= k; p++) for (let q = -1; q <= k; q++) { const h = T(i * k + q, j * k + p); lo = Math.min(lo, h); up = Math.max(up, h); } else for (const o of [0, 1, n * 2, n * 2 + 1]) { const q = (j * 2 * n * 2 + i * 2 + o) * 2; lo = Math.min(lo, L.bounds[l - 1][q]); up = Math.max(up, L.bounds[l - 1][q + 1]); } B[(j * n + i) * 2] = lo; B[(j * n + i) * 2 + 1] = up; } }
