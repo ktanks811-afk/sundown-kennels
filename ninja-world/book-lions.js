@@ -18,7 +18,7 @@ export const LIONS = [
       { say: ['temba', 'And if they don\u2019t?'], cam: face('temba', { a: -20, d: 1.9, fov: 22 }) },
       { say: ['saya', 'Then hit him harder, little brother.'], cam: face('saya', { a: 24, d: 1.9, fov: 22 }), on(S) { S.a.saya.play('S_fist'); } },
       { d: 1.8, solid: 0.6, cam: two('temba', 'boro', { d: 2.8, h: 0.5, fov: 36, turn: -14 }), on(S) { S.a.temba.put(-0.2, -1.6, 0).play('PowerUp'); S.a.boro.put(0, 1.8, 180).play('PowerUp'); S.a.saya.show(false); S.sfx('roar', { depth: 0.8, level: 160 }); S.lines(GOLD[0]); S.cut('temba', GOLD[0]); S.shake(1); } }] }) },
-    { fight: () => ({ who: 'boro', off: -2, line: 'Smile, cub. It\u2019s your last show.', task: { kind: 'hype', need: 100, time: 80, slam: 'Win the crowd!', lost: 'They walked out' } }) },
+    { fight: () => ({ who: 'boro', off: -3, line: 'Smile, cub. It\u2019s your last show.', task: { kind: 'hype', need: 90, time: 80, slam: 'Win the crowd!', lost: 'They walked out' } }) },
     { scene: () => ({ cast: { temba: 'hero', kiba: 'rival', saya: 0, boro: 1 }, sky: [0.5, 0], score: 'hope', air: { light: 0.8 }, begin(S) { S.a.temba.put(-0.9, 0, 90).play('S_raise'); S.a.boro.put(1.1, 0.2, -90).play('S_beaten'); S.a.kiba.put(0, 7, 180).show(false); S.a.saya.put(-3.4, -2.4, 50); }, shots: [
       { d: 2.8, solid: 0.8, cam: body('temba', { a: 200, d: 4.6, h: 0.15, look: 1.6, push: 1.1, turn: 30, fov: 40 }), at: [[0.2, S => crowd(S, 2)], [1.3, S => crowd(S)]] },
       { say: ['boro', 'You hear that? That\u2019s your name. Nine years down here, and they never even asked for mine.'], cam: face('boro', { a: 28, d: 2.4, up: 0.1, fov: 25 }), on(S) { S.a.boro.play('S_kneel'); } },
@@ -81,7 +81,7 @@ export const LIONS = [
       { say: ['temba', 'I\u2019m not here for the title.'], cam: face('temba', { a: 20, d: 1.9, fov: 21 }) },
       { say: ['temba', 'I\u2019m here for the belt.'], cam: face('temba', { a: -8, d: 1.5, fov: 18, push: 0.35 }), at: [[0.9, S => { S.a.temba.play('PowerUp'); S.sfx('roar', { depth: 1, level: 280 }); S.lines(GOLD[0]); S.cut('temba', GOLD[0]); S.shake(1.6); S.flash(GOLD[1], 0.25); }]] },
       { d: 1.6, solid: 0.6, cam: two('temba', 'kiba', { d: 3.2, h: 0.35, fov: 38, turn: -16 }), on(S) { S.a.kiba.play('PowerUp'); S.cut('kiba', GOLD[0]); } }] }) },
-    { fight: () => ({ who: 'kiba', off: 0, final: true, sky: [0.9, 0], line: 'The crowd needs a king, cub.', task: { kind: 'steal', n: 3, floor: 430, thing: 'The belt', color: '#ffd23f', slam: 'Break the belt!', done: 'Now finish it!' } }) },
+    { fight: () => ({ who: 'kiba', off: -1, final: true, sky: [0.9, 0], line: 'The crowd needs a king, cub.', task: { kind: 'steal', n: 3, floor: 430, thing: 'The belt', color: '#ffd23f', slam: 'Break the belt!', done: 'Now finish it!' } }) },
     { scene: () => ({ cast: { temba: 'hero', kiba: 'rival', saya: 0, boro: 1 }, sky: [0.98, 0], score: 'hope', air: { light: 1 }, begin(S) { S.a.temba.put(-0.8, 0, 90); S.a.kiba.put(1.2, 0.2, -90).play('S_beaten'); S.a.saya.put(-3.0, -2.8, 45).show(false); S.a.boro.put(3.2, -2.8, -45).show(false); S.carry('temba', S.sky.lamp(S.bone('temba'), 0.7, '#ffd23f')); }, shots: [
       { d: 2.2, solid: 0.7, cam: body('kiba', { a: -24, d: 3.6, h: 0.8, look: 0.9, push: 0.7, fov: 32 }) },
       { say: ['kiba', 'Go on, then. Put it on. You\u2019ll sit where I sat. They always do.'], cam: face('kiba', { a: 22, d: 2.2, up: 0.1, fov: 24 }), on(S) { S.a.kiba.play('S_kneel'); } },

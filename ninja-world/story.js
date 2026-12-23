@@ -159,6 +159,8 @@ export function makeStory(G, { enter, home }, kept) {
     singing: false, racing: false, books: BOOKS, tunes, shelf, get race() { return race; }, get state() { return now(); }, get book() { return B; }, set book(id) { B = BOOKS.find(b => b.id === id) || B; }, get on() { return !!run; }, get run() { return run; }, get scene() { return scene; }, open, shut, play, stop,
     get where() { if (document.body.classList.contains('saga')) return 'saga'; if (!run) return ''; if (!pick.hidden || won.classList.contains('on')) return 'tale'; return document.body.classList.contains('taling') ? 'scene' : ''; },
     press() { if (scene && !busy) scene.press(); }, skip() { if (scene && !busy && !scene.over) { sound.play('dodge'); scene.skip(); } },
+    // to any step of the episode at once, for tests
+    jump(k) { endScene(); endRace(); run.k = k - 1; stepOn(); },
     // Escape and the controller's B: leaves a screen, or skips
     back() { const w = story.where; if (w === 'saga') { if ($('songs')) tunes.close(); else if ($('sagarow')) shelf(); else shut(); return true; } if (w === 'scene') { story.skip(); return true; } if (w === 'tale' && won.classList.contains('on')) { stop(); return true; } return !!w; },
     leave() { if (!run) return; run = null; busy = false; tidy(); },

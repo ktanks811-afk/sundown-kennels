@@ -36,7 +36,7 @@ export const HOUSE = [
       { d: 1.5, cam: body('pip', { a: 170, d: 3.6, h: 0.4, look: 0.8, fov: 40 }), on(S) { S.a.pip.to(-6, 7, { clip: 'Run', v: 5 }); S.sfx('dash'); } },
       { say: ['vask', 'You had a commander once, guard. You knelt when he spoke.'], cam: body('vask', { a: -20, d: 4.2, h: -0.1, look: 1.4, push: 0.8, fov: 34, roll: 4 }), on(S) { S.a.pip.show(false); S.a.oren.turn(0); S.a.vask.show(true).put(0, 6.5, 180).to(0, 3.2, { v: 1.3 }); } },
       { say: ['oren', 'My knees aren\u2019t what they were.'], cam: face('oren', { a: 14, d: 1.7, up: -0.06, fov: 19, push: 0.35 }), at: [[1.5, S => { S.a.oren.play('PowerUp'); S.sfx('roar', { depth: 1, level: 200 }); S.lines(STEEL[0]); S.cut('oren', STEEL[0]); S.shake(1.1); }]] }] }) },
-    { fight: () => ({ who: 'vask', off: 1, sky: [0.9, 0.5], line: 'I have all night.', task: { kind: 'hold', time: 60, slam: 'Buy time!' } }) },
+    { fight: () => ({ who: 'vask', off: -1, sky: [0.9, 0.5], line: 'I have all night.', task: { kind: 'hold', time: 60, slam: 'Buy time!' } }) },
     { scene: () => ({ cast: { oren: 'hero', vask: 'rival', masked: 0 }, sky: [0.92, 0.2], score: 'hope', air: { ember: 0.7 }, begin(S) { S.a.oren.put(0, -1.4, 0).play('S_kneel'); S.a.vask.put(0, 2.6, 180); S.a.masked.show(false); }, shots: [
       { d: 3.0, solid: 1.0, cam: free([-1.5, 0.9, -6], [-1.2, 0.8, -6.4], [0, 3, 8], [0, 17, 34], { fov: 48 }), at: [[0.8, S => { S.bag.fire = S.sky.lamp(S.at(0, 26, 44), 16, '#ff9a3c'); S.sfx('burst', { level: 220 }); S.flash('#ffd98a', 0.6); S.shake(1.2); S.sfx('bell', { at: 0.4 }); }]] },
       { say: ['oren', 'Short legs. Good lungs.'], cam: face('oren', { a: 20, d: 2.1, up: 0.05, fov: 23 }) },
@@ -44,7 +44,7 @@ export const HOUSE = [
       { d: 2.4, solid: 0.8, cam: free([1.8, 1.1, -2.6], [1.3, 1.1, -2.0], [-1.6, 1.4, 3.4], [-1.5, 1.4, 3.2], { fov: 36 }), on(S) { S.come('masked', -1.5, 3.0, 180, 0, '#cfe0ff'); S.a.masked.play('S_stand'); S.sfx('freeze'); } },
       { d: 1.8, cam: face('oren', { a: -10, d: 1.5, up: 0.02, fov: 17, push: 0.3 }), on(S) { S.a.oren.play('S_stand'); S.sfx('eye'); S.music('sad'); } },
       { say: ['oren', 'Mirae?'], cam: face('oren', { a: -10, d: 1.3, fov: 16, push: 0.1 }) },
-      { say: ['vask', 'She doesn\u2019t remember the name. She doesn\u2019t remember yours, either. I\u2019m told it\u2019s peaceful.'], cam: two('masked', 'vask', { d: 2.6, h: 0.9, look: 1.3, fov: 33 }), on(S) { S.a.vask.play('S_laugh'); } },
+      { say: ['vask', 'She doesn\u2019t remember the name. She doesn\u2019t remember yours, either. I\u2019m told it\u2019s peaceful.'], cam: two('vask', 'masked', { d: 2.6, h: 0.9, look: 1.3, fov: 33 }), on(S) { S.a.vask.play('S_laugh'); } },
       { d: 2.0, cam: body('oren', { a: 26, d: 3.4, h: 0.7, look: 1.0, push: 0.5, fov: 32 }), on(S) { S.a.oren.play('S_beaten'); }, at: [[0.4, S => { S.gone('masked', '#cfe0ff'); S.gone('vask', RED[0]); }]] }] }) },
   ] },
   // ------------------------------------------------------------ 3
@@ -80,7 +80,7 @@ export const HOUSE = [
       { say: ['vask', 'Enough. I\u2019ll do it myself.'], cam: face('vask', { a: 16, d: 2.0, up: -0.15, fov: 21, push: 0.4 }) },
       { say: ['oren', 'You should have knocked.'], cam: face('oren', { a: -12, d: 1.6, up: -0.08, fov: 18, push: 0.3 }), at: [[0.9, S => { S.lines(STEEL[0]); S.cut('oren', STEEL[0]); S.sfx('burst', { level: 240 }); S.shake(1.3); S.a.vask.play('PowerUp'); }]] }] }) },
     { fight: () => ({ who: 'vask', off: 0, final: true, sky: [0.94, 0], air2: { ember: 1 }, line: 'Kneel, guard.' }) },
-    { scene: () => ({ cast: { oren: 'hero', mirae: 'rival', pip: 0 }, sky: [0.05, 0], score: 'hope', air: { light: 1 }, begin(S) { S.a.oren.put(0.2, -0.4, 180); S.a.mirae.put(1.5, -0.2, 200).play('S_stand'); S.a.pip.put(-6, -6, 45).show(false); }, shots: [
+    { scene: () => ({ cast: { oren: 'hero', mirae: 'rival', pip: 0 }, sky: [0.975, 0], score: 'hope', air: { light: 1 }, begin(S) { S.a.oren.put(0.2, -0.4, 180); S.a.mirae.put(1.5, -0.2, 200).play('S_stand'); S.a.pip.put(-6, -6, 45).show(false); }, shots: [
       { d: 3.4, cam: free([0, 1.6, -9], [0, 1.4, -5.4], [0, 1.8, 2], [0.4, 1.3, 0], { fov: 40 }) },
       { say: ['pip', 'They came! All of them! There\u2019s like a hundred people, and somebody brought soup!'], cam: free([-2.6, 1.0, -4.4], [-2.2, 1.0, -4.0], [-4, 0.8, -4], [-1.2, 0.8, -1.4], { fov: 38 }), on(S) { S.a.pip.show(true).to(-1.1, -1.2, { clip: 'Run', v: 5 }); S.a.oren.look([-2, -2]); } },
       { say: ['mirae', 'Good. Then he won\u2019t have to cook.'], cam: face('mirae', { a: 20, d: 1.9, fov: 22 }), on(S) { S.a.mirae.look('oren').play('S_talk'); } },

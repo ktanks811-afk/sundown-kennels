@@ -61,7 +61,7 @@ export function makeShows(G, { others, send, look, bodyOf, paletteOf, stepsOf, m
   const tonesOf = F => (F.winner?.foe?.colors || ['#8ff0ff', '#ffffff']).slice(0, 2).map(c => '#' + new THREE.Color(c).getHexString());
   const report = dt => {
     // two players against each other: only one of them tells the others
-    const F = fight(), D = G.duel, rival = D?.on && D.foe?.net?.id, live = !!F && D.on && !!X().dueling && F.state !== 'idle' && !(rival && mine() > rival) && others.size > (rival ? 1 : 0);
+    const F = fight(), D = G.duel, rival = D?.on && D.foe?.net?.id, live = !!F && !G.story?.on && D.on && !!X().dueling && F.state !== 'idle' && !(rival && mine() > rival) && others.size > (rival ? 1 : 0);
     if (!live) { if (on) { on = false; told = ''; events.length = 0; send({ t: 'v', k: 'off' }); } return; }
     F.tap = tap; since += dt; check += dt; const now = F.all.map(f => f.n.starts).join(); if (!on || check > 0.6) { check = 0; on = true; const c = cast(F), j = JSON.stringify(c); if (j !== told) { told = j; send({ t: 'v', k: 'on', c }); } }
     if (F.feast && last !== F.feast) events.push(['feast', F.all.indexOf(F.winner), ...tonesOf(F)]); last = F.feast; for (const e of events.splice(0)) send({ t: 'v', k: 'e', e });
