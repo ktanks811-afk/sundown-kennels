@@ -1,21 +1,42 @@
-// All sound is made live with the browser's audio engine, so there are no audio files to load.
+// Hits, cuts, blocks and swings are recordings (hits.js). Everything else is made live with the browser's audio engine; until the recordings are there, so are the hits.
+import { SIZES, RATE, FILE, REAL, FEEL } from './hits.js';
 //   const sound = new Sound();  sound.unlock();            // call unlock() from a tap or key press; browsers require it
-//   sound.play('hit');  sound.special('Frost', 'cast');  sound.special('Frost', 'land');
+//   sound.play('hit');  sound.strike(contact(from, foe, S, guard));  sound.special('Frost', 'cast');  sound.special('Frost', 'land');
 //   sound.charge(true); sound.charge(false);  sound.muted = true;
 const LOUD = { slowin: 2, xray: 2.4, bone: 2, gush: 2.4, swing: 5, bigswing: 4, hit: 2.8, heavy: 1.6, guard: 3.2, dodge: 4, dash: 2.6, vanish: 3.4, appear: 3.6, shot: 2.6, thud: 1.8, down: 2, empty: 3, slash: 4, cut: 2.6, clang: 2.2, kiswing: 3, chain: 3, throw: 4, eat: 3, draw: 2.6, ready: 2.6, read: 3, catch: 2.4, shatter: 1.8, bell: 2.4 };
 export class Sound {
-  constructor(ctx = null) { this.ctx = ctx; this.muted = false; this.last = {}; this.boost = 1; if (ctx) this.build(); }
+  constructor(ctx = null) { this.ctx = ctx; this.muted = false; this.last = {}; this.was = {}; this.boost = 1; if (ctx) this.build(); }
   unlock() { if (!this.ctx) { const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) return; this.ctx = new C(); this.build(); } if (this.ctx.state !== 'running') this.ctx.resume?.()?.catch?.(() => {}); }
   sleep() { this.charge(false); this.rain(0); if (this.ctx?.state === 'running') this.ctx.suspend().catch(() => {}); }
   build() {
     const c = this.ctx, comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 6; comp.attack.value = 0.002; comp.release.value = 0.16;
-    this.out = c.createGain(); this.out.gain.value = 0.75; this.out.connect(comp); comp.connect(c.destination);
+    this.out = c.createGain(); this.out.gain.value = 0.75; this.out.connect(comp); 
+    // everything ends here: untouched up to 0.8, rounded off above, so a storm of blows does not crackle
+    const end = c.createWaveShaper(), soft = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = i / 1024 - 1, k = Math.abs(x); soft[i] = Math.sign(x) * (k < 0.8 ? k : 0.8 + 0.18 * Math.tanh((k - 0.8) / 0.18)); } end.curve = soft; end.connect(c.destination); comp.connect(end);
     const n = c.sampleRate * 2, w = this.white = c.createBuffer(1, n, c.sampleRate), d = w.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     // a short canyon echo shared by the big sounds
     const m = Math.floor(c.sampleRate * 1.3), ir = c.createBuffer(2, m, c.sampleRate); for (let k = 0; k < 2; k++) { const x = ir.getChannelData(k); for (let i = 0; i < m; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / m) ** 3.2; }
     this.room = c.createConvolver(); this.room.buffer = ir; const wet = c.createGain(); wet.gain.value = 0.35; this.room.connect(wet); wet.connect(this.out);
+    // the recorded hits go past the compressor above, which would take their punch away, into a limiter of their own
+    const lim = c.createDynamicsCompressor(); lim.threshold.value = -5; lim.knee.value = 4; lim.ratio.value = 14; lim.attack.value = 0.001; lim.release.value = 0.07; this.hits = c.createGain(); this.hits.gain.value = 0.9; this.hits.connect(lim); lim.connect(end); this.loaded = this.load();
     const s = this.shaper = new Float32Array(257); for (let i = 0; i < 257; i++) { const x = i / 128 - 1; s[i] = Math.tanh(x * 3); }
   }
+  async load() {
+    try {
+      const r = await fetch(new URL(FILE, import.meta.url)); if (!r.ok) return; const d = new Int16Array(await r.arrayBuffer()), bank = {}; let at = 0;
+      for (const k in SIZES) bank[k] = SIZES[k].map(n => { const b = this.ctx.createBuffer(1, n, RATE), x = b.getChannelData(0); for (let i = 0; i < n; i++) x[i] = d[at + i] / 32768; at += n; return b; });
+      if (at === d.length) this.bank = bank;
+    } catch { /* the made up sounds stay */ }
+  }
+  // One recorded sound: never the same version twice in a row, and never quite the same pitch or loudness
+  real(kind, { gain = 1, rate = 1, at = 0 } = {}) {
+    const L = this.bank?.[kind]; if (!L) return false; const c = this.ctx, t = c.currentTime + 0.002 + at, { room = 0, sub = 0 } = FEEL[kind] || {}; let i = Math.floor(Math.random() * (L.length - 1)); if (i >= (this.was[kind] ?? 9)) i++; this.was[kind] = i;
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = L[i]; s.playbackRate.value = rate * (0.95 + Math.random() * 0.1); g.gain.value = 1.5 * gain * (0.88 + Math.random() * 0.24); s.connect(g); g.connect(this.hits); if (room) { const w = c.createGain(); w.gain.value = room; g.connect(w); w.connect(this.room); } s.start(t);
+    if (sub) { const o = c.createOscillator(), e = c.createGain(); o.frequency.setValueAtTime(92, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.22); e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(sub * gain, t + 0.006); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.26); o.connect(e); e.connect(this.hits); o.start(t); o.stop(t + 0.3); }
+    return true;
+  }
+  // A blow, as told by contact, meeting or dummy in hits.js. other is the made up sound for energy, and for when the recordings are missing
+  strike(list, other = 'hit') { if (!list || !this.bank) return this.play(other, { energy: true }); if (this.ready(list[0][0])) for (const [k, o] of list) this.real(k, o); }
   env(t, a, peak, len) { peak *= this.boost; const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + len); return g; }
   wire(node, big) { node.connect(this.out); if (big) node.connect(this.room); }
   // filtered noise: f0 to f1 is the filter sweep
@@ -30,8 +51,8 @@ export class Sound {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + len * 0.25); g.gain.setValueAtTime(vol, t + len * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + len); this.wire(g, true);
   }
   ready(name, gap = 0.03) { if (!this.ctx || this.muted || (this.ctx.state !== 'running' && !this.ctx.startRendering)) return false; const now = this.ctx.currentTime; if (now - (this.last[name] ?? -9) < gap && !this.ctx.startRendering) return false; this.last[name] = now; return true; }
-  play(name, { at = 0, depth = 0.3, level = 0 } = {}) {
-    if (!this.ready(name)) return; const t = this.ctx.currentTime + 0.002 + at, r = 0.92 + Math.random() * 0.16, m = level > 300 ? 1 : level / 300; this.boost = LOUD[name] || 1;      // short sounds need more level to be heard next to the big ones
+  play(name, { at = 0, depth = 0.3, level = 0, energy = false } = {}) {
+    if (!this.ready(name)) return; if (!energy && REAL[name] && this.real(REAL[name], { at })) return; const t = this.ctx.currentTime + 0.002 + at, r = 0.92 + Math.random() * 0.16, m = level > 300 ? 1 : level / 300; this.boost = LOUD[name] || 1;      // short sounds need more level to be heard next to the big ones
     switch (name) {
       case 'swing': this.noise(t, 0.20, 0.30, 700 * r, 2600 * r, { q: 1.4, attack: 0.04 }); break;
       case 'bigswing': this.noise(t, 0.32, 0.42, 350 * r, 1700 * r, { q: 1.2, attack: 0.07 }); break;
