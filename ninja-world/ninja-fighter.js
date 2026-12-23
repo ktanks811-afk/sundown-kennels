@@ -312,6 +312,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     worn: { paint: palette, src: null, look: '' },      // what was put on last, in a form that fits through a wire: show.js tells other phones
     get into() { return seq?.form.level || 0; },       // the form it is changing into right now
     dna: null,       // its final form, see final.js
+    layer: null,
     soul: null,      // the soul this ninja has eaten, see soul.js: every form is then melted with it
     evolve(look) { api.worn.look = look?.src || ''; api.soul = look?.soul || null; api.dna = look?.dna || null; evo = { k: 0, eye: 0, aura: 0, shape: {}, marks: null, ...look }; if (evo.hair) { paint.evoA.value.set(evo.hair[0]); paint.evoB.value.set(evo.hair[1]); } evoGlow.set(evo.glow || '#ffffff'); if (quiet) { quiet.removeFromParent(); quiet.geometry.dispose(); quiet.material.dispose(); quiet = null; } if (evo.aura) { quiet = calmAura([evo.glow, evo.tip || '#ffffff'], evo.aura); object.add(quiet); } traits.set(evo.gear, evo.colors); if (!form) { fromHair = hair.morphTargetInfluences.slice(); shaped = 0; } }, traits,
     setPowered(on) { if (on) api.transform(1); else api.powerDown(); },
@@ -344,6 +345,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
       const own = paint.evoK.value; hair.material.emissive.copy(paint.ends.value).lerp(evoB, own * (1 - worn)); hair.material.emissiveIntensity = Math.max(0, flick * 0.30 * (palette || outfit ? worn : 1)) + own * 0.22;
       if (suit && !outfit) suit.material.emissive.copy(baseEye).lerp(glow, worn * 0.8);
       light.intensity = flick * 6; if (Math.abs(power) < 0.01 && !form && !seq) { if (fx.form && fx.level.aura < 0.02) { fx.clear(); fx.form = null; } } fx.update(dt, seq ? seq.form.pace : 1);
+      api.layer?.step(dt);      // blood, scars and worse, see horror-body.js
       const t = current === 'Blast' ? actions.Blast.time : -1, on = t > 0.25 && t < 1.66;
       ball.visible = on; beam.visible = t > 0.88 && t < 1.62;
       if (on) {

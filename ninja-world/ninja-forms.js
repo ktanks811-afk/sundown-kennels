@@ -261,11 +261,11 @@ export class FormFX {
       const g = new THREE.Group(), z = f.horns.size * (1 - 0.28 * p), mats = [glowMat(f.cloth[2]), glowMat(c1)];
       if (f.horns.kind === 'antler') { g.add(new THREE.Mesh(taper([[0, 0, 0], [0.05, 0.08, -0.03], [0.07, 0.18, -0.05], [0.05, 0.30, -0.04]], 0.015), mats[0])); g.add(new THREE.Mesh(taper([[0.055, 0.09, -0.03], [0.12, 0.13, 0], [0.13, 0.20, 0.01]], 0.010, 8), mats[1])); g.add(new THREE.Mesh(taper([[0.07, 0.18, -0.05], [0.13, 0.22, -0.07], [0.15, 0.29, -0.06]], 0.008, 8), mats[1])); }
       else g.add(new THREE.Mesh(taper(HORNS[f.horns.kind], 0.021), mats[p % 2]));
-      const hold = new THREE.Group(); g.scale.set(s * z, z, z); hold.add(g); at('Head', s * (0.075 + 0.022 * p), 0.185 - 0.045 * p, 0.045 - 0.05 * p, hold);
+      const hold = new THREE.Group(); g.scale.set(s * z, z, z); hold.add(g); hold.userData.snap = 'horn'; at('Head', s * (0.075 + 0.022 * p), 0.185 - 0.045 * p, 0.045 - 0.05 * p, hold);
     }
     if (f.halo) { const h = haloMesh(f.halo, c1, c2), w = new THREE.Group(); w.add(h); if (!f.halo.behind) w.rotation.x = -1.35; at('Head', 0, f.halo.behind ? 0.20 : 0.50, f.halo.behind ? -0.24 : -0.02, w, t => { h.rotation.z = t * 0.5; h.position.z = 0.012 * Math.sin(t * 2); }); }
     if (f.wings) for (let p = 0; p < f.wings.pairs; p++) for (const s of [1, -1]) {
-      const w = wingSide(f.wings.kind, f.wings.span * (1 - 0.22 * p), f.wings.blades, c1, c2), side = new THREE.Group(), hold = new THREE.Group(); side.add(w); side.scale.x = s; hold.add(side);
+      const w = wingSide(f.wings.kind, f.wings.span * (1 - 0.22 * p), f.wings.blades, c1, c2), side = new THREE.Group(), hold = new THREE.Group(); side.add(w); side.scale.x = s; hold.add(side); hold.userData.snap = 'wing';
       at('Chest', s * 0.07, 0.17 - 0.12 * p, -0.17 - 0.03 * p, hold, (t, dt, go) => { const beat = Math.sin(t * 2.1 - p * 0.5) * 0.16 + 0.5 * go; side.rotation.set(0, s * (0.42 + beat), s * (-0.10 - 0.55 * p + 0.06 * Math.sin(t * 2.1 - 0.6))); });
     }
     if (f.orbit) {

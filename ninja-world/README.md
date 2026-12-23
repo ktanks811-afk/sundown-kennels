@@ -13,6 +13,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `game.js` starts the game and switches between the dojo and the world
 - `song.js` the loading song (`song.m4a`, made by Kimari; without the file the game starts in silence): from opening the game until the player is in the world. The loading picture is `loading.jpg`; `game.js` takes it away once everything is loaded and has been drawn once
 - `form-tricks.js` each element's trick and each level's twist in words; `form-fight.js` how a trick opens, plays and lands; `forms-screen.js` the Forms screen with "Try it" (test: `tests/forms.cjs`)
+- `radio.js` the radio of the open world: Kimari's songs while roaming and through the fights there, in three stations (test: `tests/radio.cjs`)
 - `dojo.js` home screen, forms and character creator; `explore.js` open world
 - `duel.js`, `rivals.js` the fights and the 15 rivals (add rivals only at the end: saves count by position)
 - `first.js` the first start: name, clothes, and the free scroll with its odds
@@ -46,8 +47,11 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `ninja-weapons.js` weapon and item models and numbers; `ninja-poses.js` and `ninja-arms.js` how they are held and swung; `ninja-armfx.js` cuts, throws and weapon specials; `ninja-tricks.js` afterimages, clones and flash steps. A weapon's moves replace the bare-hand moves of the same name, so the fight rules stay the same
 - `motion.js` scene wipes, speed lines and pops; the slants and entrances are at the end of the styles in `index.html`; the living home screen is in `dojo.js` and `stage.js`
 - `pad.js` game controllers: which button does what, and moving through menus
+- `build.js` The build: twelve attributes from 40 to 99 that change how the player's ninja fights, what each race and soul is born good and bad at, the DNA points (earned by playing, counted from the best ever reached, so old saves have theirs and nothing is lost) and what the numbers do in a fight. 40 changes nothing. In a duel online both phones know both builds; more health counts as less damage there, because the server counts to 1000. `dna.js` is the first page of Origins: five DNA sheets (Build, Blood, Genes, Body, Points), the turning strand and the helix around the ninja. Test: `tests/build.cjs`.
 - `origins.js` Origins: everything about the ninja on one screen (looks, race, souls, powers, weapons, record, settings) and the way to change it. It shows and chooses what is there already and hands nothing out. Race, Forms, Fusion, the creator and the others open on top of it, and it is back when they close; from the world it borrows the dojo and leads back to the same spot. The home buttons it replaced are still in the page, hidden, because it presses them (test: `tests/origins.cjs`)
-- `account.js` sign up and log in: accounts kept on the device, each with its own ninja and progress
+- `account.js` sign up and log in: online accounts that follow the player from phone to phone (`ON`; without it accounts stay on the device), each with its own ninja and progress
+- `server/accounts.sql` the database side of the accounts
+- `server/nw-mail/index.ts` the mailer for a forgotten password: a Supabase edge function (JWT check off) that sends the code through Brevo. Its secrets are `NW_MAIL_KEY` and `NW_MAIL_FROM`
 - `online.js` playing online: server list, other players in the world, challenges, and the line a duel runs over; `api/online.js` the servers, one Vercel function over WebSockets with nothing stored. In a duel each phone decides what happens to its own ninja (`ninja-fight.js`)
 - `app.js`, `sw.js`, `manifest.webmanifest` the installable app
 
@@ -69,6 +73,6 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
     TOUCH=1 node tests/run.cjs tests/tag.cjs 844 390     # tag team, moment by moment (tagfight.cjs: whole fights, win rates)
     TOUCH=1 node tests/run.cjs tests/watch.cjs 844 390   # auto fight: the button and taking over (auto.cjs: whole fights, win rates, what the camera shows)
     TOUCH=1 node tests/run.cjs tests/sounds.cjs 844 390   # recorded hits (screams.cjs: the yell while powering up); where they come from: tools/sounds/README.md
-    TOUCH=1 node tests/run.cjs tests/account.cjs 844 390   # accounts
+    TOUCH=1 node tests/run.cjs tests/account.cjs 844 390   # accounts on the device; account-online.cjs and accounts.sql test the online ones against a local database
     node tests/online.cjs                       # two players: servers, challenges, duels, a dropped line (npm install first; SITE_URL=... tests a live site)
     node tests/app.cjs <a copy of this folder>       # offline play and updating

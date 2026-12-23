@@ -2,7 +2,7 @@
 //   const arms = new Arms(ninja, scene);   arms.equip('katana');   arms.equip('fists');
 // Each weapon replaces the moves of the same name (Idle, Run, Guard, Jab ... Kick, Special), so the fight rules and the rival's thinking work unchanged.
 import * as THREE from 'three';
-import { WEAPONS, buildWeapon, buildChain, lifeOf } from './ninja-weapons.js';
+import { WEAPONS, BONE_BLADE, buildWeapon, buildChain, lifeOf } from './ninja-weapons.js';
 import { Shine, LEGEND } from './forge.js';
 import { Poser, REST } from './ninja-poses.js';
 import { weaponCombo, isFinal } from './combo.js';
@@ -192,9 +192,9 @@ export class Arms {
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).sub(K0); const u = v.dot(d); if (u > -0.05 && u < 0.235 && v.addScaledVector(d, -u).length() < 0.062) { out[i] = 1; n++; } } if (n < 30) return null; const I = m.geometry.index.array, less = []; for (let i = 0; i < I.length; i += 3) if (!(out[I[i]] && out[I[i + 1]] && out[I[i + 2]])) less.push(I[i], I[i + 1], I[i + 2]); return { g: m.geometry, full: m.geometry.index, less: new THREE.BufferAttribute(I.constructor.from(less), 1) };
   }
   equip(id, { quiet = false } = {}) {
-    if (id === this.id) { this.restep(); if (id !== 'living' || this.shape === this.stage) return; } const n = this.n, W = WEAPONS.find(w => w.id === id); if (this.model) { for (const k of ['right', 'left']) this.model[k]?.removeFromParent(); this.chain?.root.removeFromParent(); } this.chain = null; this.id = id; this.info = W; this.restep(); this.away = false; const born = id === 'living' ? this.stage : 1; this.shape = born; if (id === 'living') this.info = lifeOf(born); this.model = id === 'fists' ? null : (this.kept ||= {})[id + (born > 1 ? born : '')] ||= buildWeapon(id, born); this.C.scale.x = 0;
+    if (id === this.id) { this.restep(); if (id !== 'living' || this.shape === this.stage) return; } const n = this.n, W = id === 'bone' ? BONE_BLADE : WEAPONS.find(w => w.id === id); if (this.model) { for (const k of ['right', 'left']) this.model[k]?.removeFromParent(); this.chain?.root.removeFromParent(); } this.chain = null; this.id = id; this.info = W; this.restep(); this.away = false; const born = id === 'living' ? this.stage : 1; this.shape = born; if (id === 'living') this.info = lifeOf(born); this.model = id === 'fists' ? null : (this.kept ||= {})[id + (born > 1 ? born : '')] ||= buildWeapon(id, born); this.C.scale.x = 0;
     if (this.model) { this.R.add(this.model.right); if (this.model.left) this.L.add(this.model.left); const c = this.model.chain; if (c) { this.chain = (this.chains ||= {})[id] ||= buildChain(c); this.scene.add(this.chain.root); this.chain.p = null; } } if (this.hidden && this.hero) this.hidden.g.setIndex(id === 'katana' ? this.hidden.less : this.hidden.full);
-    n.arm(id === 'fists' ? bare(n) : library(id, n)); this.pop = 0; this.sheen = 0; this.show(this.shown !== false); if (!quiet && id !== 'fists') n.play('Flourish');
+    n.arm(id === 'fists' ? bare(n) : library(W.like || id, n)); this.pop = 0; this.sheen = 0; this.show(this.shown !== false); if (!quiet && id !== 'fists') n.play('Flourish');
   }
   // how far each weapon was forged, by id: steps(id) gives 0 to 3
   restep() { this.step = this.id === 'fists' ? 0 : Math.min(3, this.steps?.(this.id) || 0); }

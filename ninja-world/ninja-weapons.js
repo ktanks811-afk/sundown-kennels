@@ -16,6 +16,8 @@ export const WEAPONS = [
   { id: 'living', name: 'Living sword', power: 1.08, speed: 1.04, reach: 0.40, art: 'Devour', color: '#ff2f6a', edge: true },
   { id: 'shuriken', name: 'Giant shuriken', power: 1.22, speed: 0.96, reach: 0.50, art: 'Star step', color: '#ffb52e', edge: true },
 ];
+// Not for sale: a blade pulled out of one's own arm in the middle of a fight, see horror.js. It moves like the weapon named in `like`
+export const BONE_BLADE = { id: 'bone', name: 'Bone blade', power: 2.35, speed: 0.98, reach: 0.52, art: 'Marrow moon', color: '#ff4a5e', edge: true, like: 'katana' };
 // The living sword grows by fighting: 20 levels, and a new body every fourth. LIFE[stage - 1]
 export const LIFE = [
   { name: 'Living sword', power: 1.08, reach: 0.40, speed: 1.04 }, { name: 'Waking fang', power: 1.20, reach: 0.47, speed: 1.05, color: '#ff4d3d' }, { name: 'Hungry fang', power: 1.32, reach: 0.55, speed: 1.05, color: '#ff7a1a' }, { name: 'Beast blade', power: 1.44, reach: 0.64, speed: 1.02, color: '#c44dff' }, { name: 'Soul devourer', power: 1.60, reach: 0.75, speed: 1.0, color: '#35f0ff' },
@@ -165,6 +167,11 @@ const MAKE = {
   },
 };
 // stage: how far the living sword has grown, 1 to 5
+MAKE.bone = () => {
+  const F = new Forge(); F.turn([[-0.20, 0.004], [-0.17, 0.030], [-0.12, 0.024], [-0.05, 0.016], [0.04, 0.017], [0.10, 0.030], [0.14, 0.026]], (i, j) => j % 3 ? '#efe4c8' : '#d8c6a0', { n: 9 }); F.blade(0.12, 1.06, u => -0.16 * u * u - 0.034 + 0.05 * sm(u, 0.90, 1) + 0.010 * Math.sin(u * 40), u => -0.16 * u * u + 0.036 - 0.016 * sm(u, 0.85, 1), 0.0135, { wave: 1, line: 0.55, body: '#e9dcc0', back: '#b39b74' });
+  for (let i = 0; i < 4; i++) { const y = 0.26 + i * 0.18, z = -0.16 * ((y - 0.12) / 0.94) ** 2 - 0.03; F.tube([V(0, y, z), V(0, y + 0.03, z - 0.05), V(0, y + 0.09, z - 0.085)], u => 0.016 * (1 - u) + 0.001, i % 2 ? '#d8c6a0' : '#efe4c8', 6); } F.tube([V(0.012, 0.13, 0.02), V(0.016, 0.42, -0.005), V(0.012, 0.74, -0.06)], 0.005, '#c81434', 5);
+  return { right: F.mesh(), from: V(0, 0.22, 0.02), to: V(0, 1.05, -0.12) };
+};
 export const buildWeapon = (id, stage = 1) => MAKE[id] ? MAKE[id](stage) : null;
 
 // ---------- a chain that swings, with something heavy on its end
