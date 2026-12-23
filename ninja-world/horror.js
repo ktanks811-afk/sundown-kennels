@@ -150,9 +150,10 @@ export function makeHorror(G, g, say) {
   };
 
   const api = {
+    off: false,      // for tests of something else
     get still() { return !!S; }, get scene() { return S?.id || ''; }, get mob() { return mob; }, prepare, get allowed() { return allowed; }, able, force(k) { ({ bite, turnFull, draw, regrow, berserk, shed, heart })[k](); }, loseArm: f => loseArm(f, f.foe), breakOff,
     begin(foe) {
-      allowed = !foe.net && !foe.trial && !foe.me && !foe.task && !foe.tale && !foe.trying && !G.online?.joined; queue = []; spent = brutal = false; armT = -99; scarred(G.rival, foe.net?.scars); biteAt = allowed && (G.grind.all || !K.bit || R() < 0.4) ? 9 + R() * 12 : 0; if (allowed) prepare(); teachDemon(me.n);
+      allowed = !api.off && !foe.net && !foe.trial && !foe.me && !foe.task && !foe.tale && !foe.trying && !G.online?.joined; queue = []; spent = brutal = false; armT = -99; scarred(G.rival, foe.net?.scars); biteAt = allowed && (G.grind.all || !K.bit || R() < 0.4) ? 9 + R() * 12 : 0; if (allowed) prepare(); teachDemon(me.n);
     },
     reset(f) { if (f === me) { if (S) { S.i = 1e9; S.hid?.forEach(o => { o.visible = true; }); S.heart?.removeFromParent(); S = null; body('horrid', false); } rearm(); body('wildly', false); hideMob(); shot = null; } f.hx = { power: 1, speed: 1, tough: 1, turn: 0, blood: 0, arm: 0, armT: 0, horn: 0, wild: 0, weapon: null }; if (f.n.layer) f.n.layer.reset(); touched.add(f); },
     clear() { for (const f of touched) { api.reset(f); f.hx = null; } touched.clear(); allowed = false; for (const q of [boneBtn, box]) q.hidden = true; red.style.opacity = 0; },
