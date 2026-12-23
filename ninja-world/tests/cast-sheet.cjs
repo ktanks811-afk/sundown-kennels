@@ -1,0 +1,8 @@
+// WHO=temba,saya,kiba,boro TOUCH=1 node tests/run.cjs tests/cast-sheet.cjs   four people of the stories side by side, to look at their clothes
+module.exports=async({p,run,shot})=>{const all=(process.env.WHO||'temba,saya,kiba,boro,nix,morrow,dealer,hound,oren,pip,mirae,masked,vask,soldier,thug,cub').split(',');await run(2);
+ await p.evaluate(async()=>{const G=__g.G,X=G.explore,{act,openCloset}=await import('./story-cast.js');openCloset(G);__g.setMode(X);await X.camps.crewIn();for(const n of [G.hero,G.rival,...X.camps.crew])await act(n)});
+ for(let i=0;i<all.length;i+=4){const bad=await p.evaluate(async w=>{const G=__g.G,X=G.explore,{dress,CAST}=await import('./story-cast.js'),N=[G.hero,G.rival,...X.camps.crew],W=G.maker.wardrobe(),bad=[];X.sky.hold(0.4,0);
+   for(const id of w)for(const[s,q]of Object.entries(CAST[id].outfit?.slots||{}))if(!W.items(s).some(i=>i.n===q.n))bad.push(id+' '+s+' '+q.n);w.forEach((id,k)=>{const n=N[k];dress(n,id,10);n.show(true);n.rest='S_stand';n.play('S_stand')});
+   X.cast(X.rings.find(r=>r.i===14),{step(dt,c){N.forEach((n,k)=>{n.travel=false;n.update(dt);n.object.position.set((k-1.5)*1.35,0,0);n.object.rotation.set(0,Math.PI+(1.5-k)*.12,0)});c.position.set(0,1.35,-5.2);c.up.set(0,1,0);c.lookAt(0,1.0,0);c.fov=38;c.updateProjectionMatrix()}});for(let k=0;k<12;k++)__g.step(1/30);__g.draw();__g.draw();return bad},all.slice(i,i+4));
+  if(bad.length)console.log('FAIL not in the wardrobe:',bad.join('; '));await p.addStyleTag({content:'#whud,#keys,#moves,#mini,#wcard{display:none!important}'});await shot('cast'+i);await p.evaluate(async w=>{const{undress}=await import('./story-cast.js');const G=__g.G;for(const n of [G.hero,G.rival,...G.explore.camps.crew])undress(n)},0);}
+};

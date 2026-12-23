@@ -366,7 +366,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   }
   let bones53 = null, dressed = null;
   // New everyday colours for a fighter loaded with a palette: { cloth: [3 colours], hair: [root, tips], glow }.
-  api.repaint = p => { [...p.cloth, ...p.hair].forEach((c, i) => ownCols[i].set(c)); baseGlow.set(p.glow); baseEye.set(p.glow); if (!form) { tint(baseGlow); if (suit && !outfit) suit.material.emissive.copy(baseEye); } };
+  api.repaint = p => { [...p.cloth, ...p.hair].forEach((c, i) => ownCols[i].set(c)); baseGlow.set(p.glow); baseEye.set(p.eye || p.glow); if (!form) { tint(baseGlow); if (suit && !outfit) suit.material.emissive.copy(baseEye); } };
   api.dress = look => {
     if (dressed) { for (const m of dressed) { m.parent.remove(m); if (m.geometry) m.geometry.dispose(); m.material.dispose(); } dressed = null; }
     for (const m of [...skins, ...lines]) m.visible = !look; outfit = look; drape.fresh = true; cloths.length = 4; object.scale.setScalar(size * (look ? look.height : 1)); model.position.y = look ? look.lift : 0;

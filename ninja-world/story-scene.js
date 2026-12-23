@@ -65,6 +65,8 @@ export class Scene {
     for (const n of [G.rival, ...G.explore.camps.crew]) if (!Object.values(this.a).some(A => A.n === n)) n.show(false);
     G.armory.hold('fists'); G.hero.aura.dim = 1; if (o.sky) G.explore.sky.hold(...o.sky); this.stars(o.stars ?? 1, true); G.explore.world.resetMood(); for (const [k, v] of Object.entries(o.air || {})) this.sky.drift(k, v); if (o.score !== undefined) this.music(o.score); o.begin?.(this); this.next();
   }
+  // which person of story-cast.js a part of this scene is
+  who(id) { return this.o.wear?.[id] || id; }
   at(x, y, z, out = V()) { const c = Math.cos(this.north), s = Math.sin(this.north); return out.set(z * s - x * c, y, x * s + z * c); }
   // ---------- what scripts call
   sfx(name, o) { if (!this.quiet) this.G.sound.play(name, o); }
@@ -74,7 +76,7 @@ export class Scene {
   shake(k) { if (!this.G.calm && !this.quiet) this.jolt = Math.max(this.jolt, k); }
   flash(color = '#fff', s = 0.35) { if (!this.quiet) this.ui.flash(color, s); }
   lines(color = '#fff', k = 0.8) { if (!this.quiet) this.G.motion.burst(color, k); }
-  cut(who, color) { if (!this.quiet) this.G.cutin.show(this.a[who].n, color || CAST[who].color); }
+  cut(who, color) { if (!this.quiet) this.G.cutin.show(this.a[who].n, color || CAST[this.who(who)].color); }
   // the picture stops dead for a blow
   freeze(s = 0.12) { if (!this.quiet && !this.G.calm) this.stop = s; }
   bone(who, name = 'RightFingers1', out = V()) { return this.a[who].n.bone(name, out); }
@@ -99,7 +101,7 @@ export class Scene {
   flush() { this.quiet = true; for (const [, f] of this.cues || []) f(this); this.cues = []; this.quiet = !!this.fast; }
   next() {
     this.flush(); this.stop = 0; const s = this.shot = this.shots[++this.i]; if (!s) { this.finish(); return; } this.t = 0; this.c.fresh = true; this.slow = s.slow || 1; this.cues = (s.at || []).map(c => [...c]); s.on?.(this);
-    const text = typeof s.say?.[1] === 'function' ? s.say[1](this) : s.say?.[1]; this.d = Math.max(s.d || 0, text ? 1.15 + text.length * 0.056 : 0) || 2; if (s.wipe && !this.quiet) this.ui.cutTo(); this.ui.say(text ? s.say[0] : null, text); if (s.choice) this.ui.choose(s.choice, way => { this.o.chose?.(way); const more = s.pick?.(this, way) || []; this.shots.splice(this.i + 1, 0, ...more); this.chosen = true; this.next(); });
+    const text = typeof s.say?.[1] === 'function' ? s.say[1](this) : s.say?.[1]; this.d = Math.max(s.d || 0, text ? 1.15 + text.length * 0.056 : 0) || 2; if (s.wipe && !this.quiet) this.ui.cutTo(); this.ui.say(text ? this.who(s.say[0]) : null, text); if (s.choice) this.ui.choose(s.choice, way => { this.o.chose?.(way); const more = s.pick?.(this, way) || []; this.shots.splice(this.i + 1, 0, ...more); this.chosen = true; this.next(); });
   }
   // a press goes on to the next picture; the first press of a long line only finishes writing it
   press() { if (this.over || this.shot?.choice || this.t < 0.22) return; if (this.ui.finishLine() && this.t < 0.9) return; if (this.shot?.solid && this.t < this.shot.solid) return; this.next(); }

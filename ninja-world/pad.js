@@ -9,7 +9,7 @@ const TEAM = { [LEFT]: 'tag', [R3]: 'team' };      // only in a tag team fight
 const TECH = { [X]: 't:0', [Y]: 't:1', [B]: 't:2', [A]: 'auto' };
 // which buttons can be picked on each screen, and the one to begin on
 const SCREENS = {
-  saga: ['#saga button', '#sagaplay:not(:disabled), #sagarow [aria-pressed=true]'], tale: ['#talepick:not([hidden]) button, #talewon.on button', '#talewon.on .go, #talepick button'],
+  saga: ['#saga:not(:has(#songs)) button, #songs button', '#songs [aria-pressed=true], #sagaplay:not(:disabled), #sagarow [aria-pressed=true], #shelf button'], tale: ['#talepick:not([hidden]) button, #talewon.on button', '#talewon.on .go, #talepick button'],
   titan: ['#titan button', '#titango:not([hidden]), #titanno'],
   race: ['#race button', '#racetabs [aria-selected=true]'],
   all: ['#all button', '#list [aria-current=true]'], bring: ['#bring button', '#nobring'], getapp: ['#getapp button', '#gotapp'], account: ['#account button, #account input', '#acgo, #acback'], net: ['#net button', '#netlist .go'], ultimate: ['#ultimate button', '#ultgrid [aria-pressed=true]'], fusion: ['#fusion button', '#fuseit, #elements [aria-pressed=true]'], poses: ['#poses button', '#poselist [aria-pressed=true]'], bounties: ['#bounties button', '#chest.full, #boardout'], skills: ['#skills button', '#skillgrid [aria-pressed=true]'], asked: ['#asked button', '#askyes'], trader: ['#trader button', '#stock button'], menu: ['#menu button', '#begin'],

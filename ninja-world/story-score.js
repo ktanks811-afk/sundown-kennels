@@ -16,10 +16,11 @@ export function makeScore(S) {
   const note = (t, f, len, vol, type, cut, attack = 0.01) => { const c = S.ctx, o = c.createOscillator(), g = c.createGain(), l = c.createBiquadFilter(); o.type = type; o.frequency.value = f; l.type = 'lowpass'; l.frequency.setValueAtTime(cut, t); l.frequency.exponentialRampToValueAtTime(Math.max(200, cut * 0.35), t + len); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(l); l.connect(g); g.connect(bus); o.start(t); o.stop(t + len + 0.05); };
   const drum = (t, vol, f = 96) => { const c = S.ctx, o = c.createOscillator(), g = c.createGain(), n = c.createBufferSource(), ng = c.createGain(), l = c.createBiquadFilter(); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 0.42, t + 0.22); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.42); o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.45); n.buffer = S.white; l.type = 'lowpass'; l.frequency.value = 900; ng.gain.setValueAtTime(vol * 0.5, t); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.07); n.connect(l); l.connect(ng); ng.connect(bus); n.start(t, Math.random()); n.stop(t + 0.1); };
   return {
+    hush: false,      // true while a song plays instead, see tunes.js
     get now() { return mood; },
     mood(m) { if (m === mood) return; mood = m; step = 0; next = 0; if (S.ctx) end(); },
     step() {
-      const c = S.ctx; if (!c) return; while (gone.length && gone[0][1] < c.currentTime) gone.shift()[0].disconnect(); const M = MOODS[mood]; if (!M || S.muted || c.state !== 'running') { if (bus) end(); return; }
+      const c = S.ctx; if (!c) return; while (gone.length && gone[0][1] < c.currentTime) gone.shift()[0].disconnect(); const M = MOODS[mood]; if (!M || this.hush || S.muted || c.state !== 'running') { if (bus) end(); return; }
       if (!bus) { bus = c.createGain(); bus.gain.setValueAtTime(0.0001, c.currentTime); bus.gain.setTargetAtTime(1, c.currentTime, 0.5); bus.connect(S.out); const wet = c.createGain(); wet.gain.value = 0.7; bus.connect(wet); wet.connect(S.room); step = 0; } if (next < c.currentTime) next = c.currentTime + 0.06;
       while (next < c.currentTime + 0.35) {
         const i = step % M.bars, bar = Math.floor(step / M.bars), ch = M.chords[bar % M.chords.length], long = M.beat * M.bars;

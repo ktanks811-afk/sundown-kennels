@@ -16,7 +16,8 @@ addEventListener('install', e => e.waitUntil((async () => { const c = await cach
 addEventListener('activate', e => e.waitUntil((async () => { const c = await caches.open(STORE), now = new Set(Object.keys(FILES).map(key)); for (const r of await c.keys()) if (!now.has(r.url)) await c.delete(r); await clients.claim(); })()));
 
 let filling = null;
-const fill = async () => { const c = await caches.open(STORE); for (const f of Object.keys(FILES)) await keep(f, c); };
+// The songs of the story are big: each is kept when it is first played, not before.
+const fill = async () => { const c = await caches.open(STORE); for (const f of Object.keys(FILES)) if (!f.startsWith('songs/')) await keep(f, c); };
 addEventListener('message', e => { if (e.data === 'update') skipWaiting(); if (e.data === 'fill') e.waitUntil(filling ||= fill().catch(() => {}).finally(() => { filling = null; })); });
 
 // Safari asks for sound in pieces and plays nothing if it gets the whole file instead.

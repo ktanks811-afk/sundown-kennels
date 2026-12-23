@@ -14,7 +14,7 @@ const hop = (S, who, x, z, face) => { S.gone(who); S.later(0.16, () => S.come(wh
 
 export const EPISODES = [
   // ------------------------------------------------------------ 1
-  { title: 'The night a star fell', mark: '星', ring: 0, stars: 1, steps: [
+  { title: 'The night a star fell', mark: '星', songs: { fight: 'perfect' }, ring: 0, stars: 1, steps: [
     { scene: () => ({ cast: { hero: 'hero', kaji: 'rival' }, sky: [0.8, 0], score: 'calm', air: { light: 0.7 }, begin(S) { S.a.hero.put(-0.75, 0.6, 0).play('S_look'); S.a.kaji.put(0.75, 0.6, 0).play('S_look'); S.bag.lamp = S.sky.lamp(S.at(26, 62, 150), 9); }, shots: [
       { d: 4.6, cam: free([0, 3, -9], [0, 1.5, -7.5], [2, 34, 60], [0, 8, 30], { fov: 46 }) },
       { say: ['kaji', 'My gran says every star up there is a promise somebody kept.'], cam: around([0, 1.5, 0.6], { a: 172, d: 5.2, h: 0.55, turn: 14, fov: 38 }) },
@@ -43,7 +43,7 @@ export const EPISODES = [
       { d: 3.2, cam: free([0, 1.2, -4.6], [0, 2.6, -8.5], [0.4, 1.6, 4], [2, 20, 60], { fov: 42 }), on(S) { S.a.hero.play('S_look').turn(0); S.a.kaji.play('S_look').turn(0); } }] }) },
   ] },
   // ------------------------------------------------------------ 2
-  { title: 'Nobody\u2019s bandits', mark: '岩', ring: 5, stars: 0.6, steps: [
+  { title: 'Nobody\u2019s bandits', mark: '岩', songs: { fight: 'cuh' }, ring: 5, stars: 0.6, steps: [
     { scene: () => ({ cast: { hero: 'hero', garan: 'rival', raider: 0, digger: 1 }, sky: [0.5, 0], score: 'dread', air: { ash: 0.6 }, begin(S) { S.a.hero.put(0, -9, 0).to(0, -2.2, { v: 1.35 }); S.a.garan.put(0, 5.4, 180).play('S_cross'); S.a.raider.put(-2.4, 3.6, 165).play('S_stand'); S.a.digger.put(2.4, 3.6, -165).play('S_stand'); }, shots: [
       { d: 4.4, cam: free([5, 9, -15], [3, 5, -11], [0, 6, 20], [0, 2, 8], { fov: 46 }) },
       { say: ['raider', 'Turn round. The boss doesn\u2019t want your money.'], cam: face('raider', { a: -28, d: 2.3, up: -0.15, fov: 26 }) },
@@ -65,7 +65,7 @@ export const EPISODES = [
       { say: ['kaji', 'Right. Next time I go first. Promise?'], cam: face('kaji', { a: -20, d: 2.1, up: 0, fov: 24, push: 0.35 }), on(S) { S.a.kaji.look('hero'); } }] }) },
   ] },
   // ------------------------------------------------------------ 3
-  { title: 'The frozen song', mark: '氷', ring: 3, stars: 0.6, steps: [
+  { title: 'The frozen song', mark: '氷', songs: { scene: 'wrongs', fight: 'love' }, ring: 3, stars: 0.6, steps: [
     { scene: () => ({ cast: { hero: 'hero', shiori: 'rival', zaon: 0 }, sky: [0.68, 0], score: 'sad', begin(S) { S.a.hero.put(0, -8.6, 0).to(0, -2.4, { v: 1.15 }); S.a.shiori.put(0, 3.2, 0).play('S_look'); S.a.zaon.show(false); }, shots: [
       { d: 4.8, cam: free([-9, 6, -12], [-5, 3.4, -10], [0, 4, 14], [0, 1.6, 4], { fov: 44 }), on(S) { for (let i = 0; i < 4; i++) S.later(0.6 + i * 0.95, () => S.sfx('bell')); } },
       { say: ['shiori', 'It used to answer me. The star above this roof. I sang, and it rang.'], cam: face('shiori', { a: 148, d: 2.8, up: 0.1, turn: -22, fov: 26 }) },
@@ -89,7 +89,7 @@ export const EPISODES = [
       { d: 3.0, cam: free([0, 2, -6], [0, 4.5, -10], [0, 1.4, 2], [0, 9, 20], { fov: 42 }), on(S) { S.a.hero.turn(0).play('S_look'); } }] }) },
   ] },
   // ------------------------------------------------------------ 4
-  { title: 'The mountain wakes', mark: '山', ring: 1, stars: 0.6, steps: [
+  { title: 'The mountain wakes', mark: '山', songs: { scene: 'wild', fight: 'uh' }, ring: 1, stars: 0.6, steps: [
     { scene: () => ({ cast: { hero: 'hero', kaji: 'rival', garan: 0, zaon: 1 }, wear: {}, sky: [0.42, 0.25], score: 'dread', air: { ash: 0.8 }, begin(S) { S.a.hero.put(-0.8, -0.4, 60); S.a.kaji.put(0.9, 0.4, -90).play('S_talk'); S.a.garan.put(4.6, -6, -40).show(false); S.a.zaon.put(0, 12, 180, 9).show(false); pieces(S.a.garan.n).star.visible = false; }, shots: [
       { d: 3.4, cam: free([-4, 1.0, -8], [-3, 1.6, -6.5], [2, 6, 30], [0, 1.6, 4], { fov: 44 }) },
       { say: ['kaji', 'Everybody\u2019s packing up. The whole outpost. The ground\u2019s been humming since dawn.'], cam: face('kaji', { a: -28, d: 2.3, fov: 25 }) },
@@ -113,7 +113,7 @@ export const EPISODES = [
       { d: 3.2, solid: 1.0, cam: face('kaji', { a: 0, d: 1.9, up: 0, fov: 24, push: 0.6 }), at: [[0.8, S => { S.sfx('curse'); S.sfx('eye'); S.flash('#1a0f34', 0.9); S.shake(1.4); S.stars(0.42); S.dye('kaji', 'fallen'); }], [1.3, S => { S.a.kaji.play('S_stand'); S.cut('kaji', '#8f7bff'); }]] }] }) },
   ] },
   // ------------------------------------------------------------ 5
-  { title: 'The friend who fell', mark: '影', ring: 7, stars: 0.4, steps: [
+  { title: 'The friend who fell', mark: '影', songs: { scene: 'wrongs', fight: 'runnin' }, ring: 7, stars: 0.4, steps: [
     { scene: () => ({ cast: { hero: 'hero', kaji: 'rival' }, wear: { kaji: 'fallen' }, sky: [0.66, 1], score: 'sad', air: { petal: 1 }, begin(S) { S.a.hero.put(0, -8.4, 0).to(0, -2.4, { v: 1.2 }); S.a.kaji.put(0, 3, 0).play('S_stand'); }, shots: [
       { d: 4.4, cam: free([-6, 1.2, -12], [-3.5, 1.4, -9.5], [0, 3, 10], [0, 1.6, 3], { fov: 42 }) },
       { say: ['kaji', 'We used to race here. A thousand gates. You always won.'], cam: face('kaji', { a: 155, d: 2.9, up: 0.05, turn: -18, fov: 26 }) },
@@ -137,7 +137,7 @@ export const EPISODES = [
       { d: 3.0, cam: free([-0.8, 1.2, -6], [-1.6, 3.4, -10], [0, 1.3, 1], [0, 7, 16], { fov: 42 }), on(S) { S.a.hero.play('S_look').turn(0); } }] }) },
   ] },
   // ------------------------------------------------------------ 6
-  { title: 'Two fighters met here once', mark: '絆', ring: 10, stars: 0.35, steps: [
+  { title: 'Two fighters met here once', mark: '絆', songs: { scene: 'love', fight: 'kobe' }, ring: 10, stars: 0.35, steps: [
     { scene: () => ({ cast: { hero: 'hero', kuro: 'rival' }, sky: [0.8, 0], score: 'dread', begin(S) { S.a.hero.put(0, -8, 0).to(0, -2.3, { v: 1.2 }); S.a.kuro.put(0, 2.8, 0).play('S_look'); }, shots: [
       { d: 4.6, cam: free([9, 7, -14], [5, 4, -10], [0, 8, 24], [0, 2, 5], { fov: 46 }) },
       { say: ['kuro', 'Two fighters met here once. I was one.'], cam: face('kuro', { a: 150, d: 2.9, up: 0.05, turn: -20, fov: 26 }) },
@@ -164,7 +164,7 @@ export const EPISODES = [
       { d: 3.0, solid: 0.8, cam: free([0, 0.9, -5], [0, 0.7, -5.4], [0, 2, 4], [0, 22, 60], { fov: 44 }), on(S) { S.a.hero.play('S_look').turn(0); S.a.kuro.play('S_look').turn(0); S.sfx('curse'); }, at: [[1.1, S => { S.stars(0.2); S.sfx('thunder', { level: 200 }); S.sky.blackSun(S.at(60, 90, 220), 34, 0).grow(1, 1.2); S.shake(1.4); }]] }] }) },
   ] },
   // ------------------------------------------------------------ 7
-  { title: 'Crimson sky', mark: '紅', ring: 12, stars: 0.18, sun: [[0, 200, 255], 84], steps: [
+  { title: 'Crimson sky', mark: '紅', songs: { scene: 'runnin', fight: 'exotic' }, ring: 12, stars: 0.18, sun: [[0, 200, 255], 84], steps: [
     { scene: () => ({ cast: { hero: 'hero', yomi: 'rival' }, sky: [0.67, 0.35], score: 'dread', air: { ember: 1 }, begin(S) { S.a.hero.put(0, -8, 0).to(0, -2.4, { v: 1.4 }); S.a.yomi.put(0, 3.4, 180).play('S_laugh'); S.sky.blackSun(S.at(0, 200, 255), 84); }, shots: [
       { d: 4.6, cam: free([-10, 2, -13], [-6, 1.6, -11], [0, 46, 70], [0, 18, 40], { fov: 52 }), on(S) { S.sfx('curse'); } },
       { say: ['yomi', 'No more morning! No more counting days! Do you know how HUNGRY the dark is? It\u2019s wonderful!'], cam: body('yomi', { a: 24, d: 3.8, h: 0.15, look: 1.3, fov: 36, roll: -6 }) },
@@ -186,7 +186,7 @@ export const EPISODES = [
       { say: ['zaon', 'Come to where it started. Nobody should be alone at the end.'], cam: face('zaon', { a: 8, d: 2.0, up: -0.12, fov: 21 }), on(S) { S.a.zaon.play('S_float'); S.music('sad'); } }] }) },
   ] },
   // ------------------------------------------------------------ 8
-  { title: 'Starless', mark: '無', ring: 10, stars: 0, sun: [[0, 120, 230], 110], steps: [
+  { title: 'Starless', mark: '無', songs: { fight: 'lions' }, ring: 10, stars: 0, sun: [[0, 120, 230], 110], steps: [
     { scene: ctx => ({ cast: { hero: 'hero', zaon: 'rival', kaji: 0 }, sky: [0.8, 0], score: 'dread', air: { ash: 0.7 }, begin(S) { S.a.hero.put(0, -9, 0).to(0, -2.6, { v: 1.2 }); S.a.zaon.put(0, 3.4, 0).play('S_look'); S.a.kaji.put(1.6, -10, 0).to(1.5, -5, { v: 1.1 }); S.sky.blackSun(S.at(0, 120, 230), 110); }, shots: [
       { d: 5.0, cam: free([-7, 1.4, -13], [-4, 1.2, -10.5], [0, 40, 80], [0, 14, 40], { fov: 54 }) },
       { say: ['kaji', () => ctx.kept[5] === 2 ? 'I can\u2019t fight. You\u2019ve got my fire. I came anyway. Somebody should see this.' : 'You first this time. I\u2019ll be right here. Look back whenever you like.'], cam: face('kaji', { a: 24, d: 2.2, fov: 23 }) },
