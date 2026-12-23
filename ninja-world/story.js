@@ -92,7 +92,7 @@ export function makeStory(G, { enter, home }, kept) {
     first ? go() : cut(go);
   }
   // who the player is in this story, when it is not their own ninja: as strong as the training so far, with this person's element, blood and weapon
-  const self = () => { const id = B.hero; if (!id) return null; const c = CAST[id], rank = G.training.level, level = levelOf(id, rank), e = FORMS[level - 1].element; return { name: c.name, level, stats: statsFor(e, G.training.might(rank, e)), kin: kinOf(id, Math.round(rank * 1.25)), ranks: G.skills.ranks(), techs: rivalTechs(level), ult: rivalUlt(c.name, e), tint: FORMS[c.el * 20].glow, weapon: c.weapon }; };
+  const self = () => { const id = B.hero; if (!id) return null; const c = CAST[id], rank = G.training.level, level = levelOf(id, rank), e = FORMS[level - 1].element; return { name: c.name, level, stats: statsFor(e, G.training.might(rank, e)), kin: kinOf(id, Math.round(rank * 1.25)), ranks: G.skills.ranks(), techs: c.techs || rivalTechs(level), ult: rivalUlt(c.name, e), tint: FORMS[c.el * 20].glow, weapon: c.weapon }; };
   const GANG = { who: ['raider', 'digger'], name: 'Bandit', hp: 210, boss: 620, more: 0 };
   const fight = f => {
     telling(false); document.body.classList.remove('taling'); score.mood('battle'); tunes.fight(key(run.i), f.song || run.E.songs?.fight); const c = CAST[f.who], r = ring(), E = run.E, rank = G.training.level + (f.off || 0), level = levelOf(f.who, rank), mine = run, me = self(), blood = me ? me.kin && c.race : f.form || G.kin.race; X().cast(null); if (me) dress(G.hero, B.hero, G.training.level); dress(G.rival, f.who, rank);

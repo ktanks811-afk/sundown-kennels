@@ -38,7 +38,7 @@ const DOWNED = new Set(['KnockDown', 'Launch', 'JuggleA', 'JuggleB', 'GetUp', 'K
 const turnTo = (o, yaw, k) => { let d = yaw - o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.rotation.y += d * k; };
 
 const PLAIN = { power: 1, speed: 1, tough: 1, drain: 0 };
-class Fighter {
+export class Fighter {
   constructor(game, ninja, side) { this.game = game; this.n = ninja; this.side = side; this.glow = ninja.color; }
   reset(z, level) {
     this.lift = 0; this.fell = false; this.dropD = null; this.climb = 0;
@@ -164,15 +164,15 @@ class Fighter {
   }
 
   // ---------- another player's ninja: shows what their phone says, and its strikes are played out here against this player
-  get puppet() { return !!this.side && !!this.game.net; }
-  // play a reaction before their phone has confirmed it
-  expect(name) { this.n.play(name); if (DOWNED.has(name)) { this.n.rest = 'GetUp'; note(this.foe, 'felled'); } this.guess = name; this.hold = 0.35; }
+  get puppet() { const net = this.game.net; return !!net && (!!this.side || !!net.show); }
+  // play a reaction before their phone has confirmed it. Somebody who only watches (show.js) gets both sides from the same phone and waits for it
+  expect(name) { if (this.game.net?.show) return; this.n.play(name); if (DOWNED.has(name)) { this.n.rest = 'GetUp'; note(this.foe, 'felled'); } this.guess = name; this.hold = 0.35; }
   // [hp, energy, x, z, yaw, count of moves started, move, pace, form, flags, weapon, item]   flags: 1 out of reach, 2 out of sight, 4 transforming, 8 charging, the rest in ninja-techs.js
   state() { const n = this.n, o = n.object, r = v => Math.round(v * 1000) / 1000; return [Math.round(this.hp * 10) / 10, r(this.energy), r(o.position.x), r(o.position.z), r(Math.atan2(Math.sin(o.rotation.y), Math.cos(o.rotation.y))), n.starts, n.current, r(this.pace), n.transforming ? this.into || this.level : n.form?.level || 0, (this.safe > 0 ? 1 : 0) | (this.away ? 2 : 0) | (n.transforming ? 4 : 0) | (this.charging ? 8 : 0) | T.techFlags(this), this.weapon?.id || 'fists', this.tool?.id || '', ...(this.game.lock ? [this.tapped] : [])]; }
   // both players see themselves at the same end of the ring, so everything about the other one is turned half round
   hear(s) {
-    const g = this.game, n = this.n; if (!Array.isArray(s) || ![0, 1, 2, 3, 4, 5, 7, 8, 9].every(i => Number.isFinite(s[i]))) return; const hp = Math.min(HP, Math.max(0, s[0])), lost = this.hp - hp; this.hp = hp; if (lost > 0.5) { this.chip = 0.5; g.emit('damage', this, lost); } else if (hp > this.shown) this.shown = hp;
-    this.energy = Math.min(1, Math.max(0, s[1])); (this.goal ||= V()).set(-s[2], 0, -s[3]).clampLength(0, ARENA); this.goalYaw = s[4] + Math.PI; this.pace = Math.min(3, Math.max(0.3, s[7])); if (s[9] & 1) this.safe = Math.max(this.safe, 0.12); this.charging = !!(s[9] & 8); T.techHear(this, s); if (g.lock) return;
+    const g = this.game, n = this.n; if (!Array.isArray(s) || ![0, 1, 2, 3, 4, 5, 7, 8, 9].every(i => Number.isFinite(s[i]))) return; const S = g.net.show, m = S ? 1 : -1, hp = Math.min(this.full || HP, Math.max(0, s[0])), lost = this.hp - hp; this.hp = hp; if (lost > 0.5) { this.chip = 0.5; g.emit('damage', this, lost); } else if (hp > this.shown) this.shown = hp;
+    this.energy = Math.min(1, Math.max(0, s[1])); (this.goal ||= V()).set(m * s[2], 0, m * s[3]).clampLength(0, S ? 700 : ARENA); this.goalYaw = s[4] + (S ? 0 : Math.PI); this.pace = Math.min(3, Math.max(S ? 0.001 : 0.3, s[7])); if (s[9] & 1) this.safe = Math.max(this.safe, 0.12); this.charging = !!(s[9] & 8); T.techHear(this, s); if (g.lock) return;
     if (g.state === 'over' || this.dead) return; if (s[10] !== this.weapon?.id) n.arms?.equip(g.net.weapon(s[10]), { quiet: true }); if (s[11] !== (this.tool?.id || '')) this.tool = g.net.tool(s[11]);
     const into = isRaceId(s[8]) ? s[8] : Math.min(300, Math.max(0, Math.round(s[8]))); if (s[9] & 4) { if (into && !n.transforming && n.form?.level !== into) { n.transform(into); if (isRaceId(into)) g.emit('awaken', this, into); } } else if (n.form && !into && !n.transforming) { n.powerDown(); g.sound?.play('down'); } else if (into && !n.transforming && n.form?.level !== into) n.transform(into, { instant: true });
     if (this.away && !(s[9] & 2)) { this.away = 0; this.pos.copy(this.goal); n.show(true); this.arrive(); }
@@ -195,7 +195,7 @@ class Fighter {
     if (this.away) { this.away += dt; return void n.update(0); }
     if (this.reel > 0) { this.reel -= dt; b.copy(this.pos).sub(foe.pos).setY(0); if (b.length() > 1.2) foe.pos.addScaledVector(b.normalize(), dt * 9); }
     if (this.charging && (this.spark -= dt) < 0) { this.spark = 0.09; g.fx.charge(this.pos.clone(), this.colors[0]); }
-    if (this.goal && !this.dead) { const flash = n.current === 'Art' && n.arms?.tricks?.busy, far = this.pos.distanceTo(this.goal); if (far > 2.6 && !flash) this.pos.copy(this.goal); else this.pos.lerp(this.goal, 1 - Math.exp(-dt * (flash ? 6 : 16))); if (!flash) turnTo(n.object, this.goalYaw, 1 - Math.exp(-dt * 16)); }
+    if (this.goal && !this.dead) { const flash = n.current === 'Art' && n.arms?.tricks?.busy, far = this.pos.distanceTo(this.goal); if (far > (g.net.show ? 60 : 2.6) && !flash) this.pos.copy(this.goal); else this.pos.lerp(this.goal, 1 - Math.exp(-dt * (flash ? 6 : 16))); if (!flash) turnTo(n.object, this.goalYaw, 1 - Math.exp(-dt * 16)); }
     n.speed = this.beatTime(dt, g.state === 'over' ? 1 : this.pace); n.travel = false; n.update(dt); this.pos.y = 0;
   }
 
@@ -240,7 +240,7 @@ class Fighter {
 
 export class Fight {
   constructor({ hero, rival, fx, sound = null, wreck = null, onEvent = null, onShake = null }) { this.wreck = wreck; this.fx = fx; this.sound = sound; this.onEvent = onEvent; this.onShake = onShake; this.sky = new Sky(this); this.hero = this.player = new Fighter(this, hero, 0); this.team = this.duo = null; this.rival = this.first = new Fighter(this, rival, 1); this.gang = null; this.hero.foe = this.rival; this.rival.foe = this.hero; this.state = 'idle'; this.time = 0; T.teachTechs(hero); T.teachTechs(rival); teachCombo(hero); teachCombo(rival); }
-  emit(type, who, data) { if (type === 'dodged' && this.state === 'fight') trick(who, 'dodge'); T.witness(type, who, data); if (type === 'dodged') note(who, 'dodged'); if (type === 'dodged' && this.state === 'fight') { who.practise('dodge', 3); const r = who.rank('dodge'); if (r >= 3 && !who.puppet) { who.gain(r >= 5 ? 0.16 : 0.08); this.fx.ring(who.pos.clone().setY(0.05), who.colors[0], { size: 1.5, life: 0.35 }); } } this.onEvent?.(type, who, data); }
+  emit(type, who, data) { this.tap?.(type, who, data); if (type === 'dodged' && this.state === 'fight') trick(who, 'dodge'); T.witness(type, who, data); if (type === 'dodged') note(who, 'dodged'); if (type === 'dodged' && this.state === 'fight') { who.practise('dodge', 3); const r = who.rank('dodge'); if (r >= 3 && !who.puppet) { who.gain(r >= 5 ? 0.16 : 0.08); this.fx.ring(who.pos.clone().setY(0.05), who.colors[0], { size: 1.5, life: 0.35 }); } } this.onEvent?.(type, who, data); }
   shake(k) { this.onShake?.(k); }
   slowmo(t) { if (!this.net) this.bullet = Math.max(this.bullet || 0, t); }                       // a moment of slow motion, in real seconds
   start({ level = 1, difficulty = 1, rivalLevel = null, stats = null, practice = false, spar = null, net = null, ranks = null, rivalRanks = null, poses = [], gang = null, kins = [], techs = [], fusion = null, second = null, team = null, ultimates = [] } = {}) { this.ultra?.end(true); T.techStop(this); [this.player.ultimate, this.first.ultimate] = ultimates; [this.player.victory, this.first.victory] = poses; this.practice = practice; this.spar = spar; this.mind = null; this.net = net; this.sent = -1; this.since = 0; this.scene = null; this.seen = new Set();
