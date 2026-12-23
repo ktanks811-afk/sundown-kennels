@@ -5,8 +5,10 @@
 //   { kind: 'steal', n: 3, thing, floor }      a knockdown, or enough hits, makes the rival drop a piece, which has to be picked up before they take it back, and gives some health. floor: health they keep until then; with it the fight goes on to the knockout, without it the last piece ends it
 //   { kind: 'spare', need: 100 }               somebody who must not be hurt: guarding, dodging and staying close fill the bar, hitting them empties it. Each of these gives some health
 //   { kind: 'guard', who: ninja, name, hp }    somebody to protect while a gang goes for them (gang.js); with time: until then, without: until all are beaten
+//   { kind: 'trap', weak: 0.45 }                 silver, salt and soulfire lie in three places: walking over them draws the circle in the middle. The first of the gang cannot be beaten by hand; worn down to `weak` they are caught as soon as they step into it
 // slam: the two or three words at the start. lost: what the result says when it goes wrong. endless: do not count how many of the gang are left.
 import * as THREE from 'three';
+import { Snare, STUFFS } from './story-snare.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), $ = id => document.getElementById(id), el = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids); return e; }, clock = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`;
 const CSS = `#goal{position:fixed;left:50%;top:72px;translate:-50% 0;width:min(250px,30cqw);pointer-events:none;display:none;justify-items:center;gap:3px;z-index:2;color:#fff}#goal.on{display:grid}#goal b{font:400 clamp(20px,6cqh,27px)/1 Bangers,Impact,sans-serif;letter-spacing:.04em;-webkit-text-stroke:5px #1a1238;paint-order:stroke fill}#goal b.late{color:#ff5a4a;animation:cue2 .5s infinite alternate}@keyframes cue2{to{scale:1.18}}
 #goal div{width:100%;height:13px;background:#1a1238d9;border:3px solid #1a1238;transform:skewX(-18deg);overflow:hidden}#goal i{display:block;height:100%;transform-origin:0 50%;background:linear-gradient(90deg,var(--a),var(--b));transition:transform .18s}#goal div[hidden]{display:none}#goal span{display:flex;gap:7px}#goal u{width:21px;height:21px;background:#1a1238d9;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}#goal u.on{background:var(--a)}
@@ -16,17 +18,23 @@ export const goalBox = (() => { let box = null; return game => { if (box) return
   set(text, k = null, late = false) { if (word.textContent !== text) word.textContent = text; word.classList.toggle('late', late); bar.hidden = k === null; if (k !== null) fill.style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`; },
   dots(n, of) { if (dots.children.length !== of) dots.replaceChildren(...Array.from({ length: of }, () => el('u'))); [...dots.children].forEach((u, i) => u.classList.toggle('on', i < n)); }, pop(motion) { motion.pop(word, 1.7); } }; }; })();
 
-const EASE = { hype: 9, hold: 7, steal: 9, spare: 10 };
+const EASE = { trap: 8, hype: 9, hold: 7, steal: 9, spare: 10 };
 export function makeTask({ G, fight, foe, spec, say, calm }) {
-  const { fx, sound, motion } = G, hud = goalBox(G.game), hero = fight.hero, rival = fight.rival, scene = G.stage.scene, K = spec.kind, tones = { hype: ['#ffd23f', '#ff7a1f'], quick: ['#ff8a2e', '#ff3d5a'], hold: ['#8fc4ff', '#4dffd2'], steal: ['#ffd84a', '#fff6c8'], spare: ['#ff9ac0', '#fff0f6'], guard: ['#ffe27a', '#5fd35a'] }[K];
+  const { fx, sound, motion } = G, hud = goalBox(G.game), hero = fight.hero, rival = fight.rival, scene = G.stage.scene, K = spec.kind, tones = { hype: ['#ffd23f', '#ff7a1f'], quick: ['#ff8a2e', '#ff3d5a'], hold: ['#8fc4ff', '#4dffd2'], steal: ['#ffd84a', '#fff6c8'], spare: ['#ff9ac0', '#fff0f6'], guard: ['#ffe27a', '#5fd35a'], trap: ['#4dffb0', '#eafff6'] }[K];
   let t = 0, meter = spec.from || 0, began = false, last = '', run = 0, level = 0, got = 0, wasDown = false, rest = 0, piece = null, ward = null, over = false; const mend = n => { hero.hp = Math.min(hero.full || 1000, hero.hp + n); }, add = n => { meter = Math.max(0, Math.min(spec.need || 100, meter + n)); };
   hud.show(...tones); if (K === 'guard') { ward = fight.protect(spec.who, { hp: spec.hp || 500, name: spec.name, x: spec.x || 0, z: spec.z ?? -4.6 }); for (const f of fight.gang.mob) { f.mad = 0; f.prey = true; } }
-  const lasting = K === 'hype' || K === 'spare' || K === 'hold' && !fight.gang; if (lasting) fight.first.floor = 1; if (K === 'steal') fight.first.floor = spec.floor || 1;
+  if (K === 'trap') fight.first.floor = 1; const lasting = K === 'hype' || K === 'spare' || K === 'hold' && !fight.gang; if (lasting) fight.first.floor = 1; if (K === 'steal') fight.first.floor = spec.floor || 1;
   // a piece of what was stolen lies on the ground and shines until somebody takes it
   const geo = new THREE.OctahedronGeometry(0.2, 0), mat = new THREE.MeshBasicMaterial({ color: spec.color || '#ffd84a', fog: false }), rayG = new THREE.CylinderGeometry(0.13, 0.22, 7, 10, 1, true).translate(0, 3.5, 0), rayM = new THREE.MeshBasicMaterial({ color: spec.color || '#ffd84a', transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
   const drop = from => { run = 0; const a = Math.random() * 6.283, p = from.pos.clone().setY(0.55); p.x += Math.sin(a) * 1.7; p.z += Math.cos(a) * 1.7; const r = Math.hypot(p.x, p.z); if (r > 6.8) { p.x *= 6.8 / r; p.z *= 6.8 / r; } const m = new THREE.Mesh(geo, mat), ray = new THREE.Mesh(rayG, rayM); ray.position.y = -0.55; m.add(ray); m.position.copy(p); scene.add(m); piece = { m, t: 0 }; sound.play('shatter'); fx.flash(p.clone(), spec.color || '#ffd84a', 1); fx.ring(p.clone().setY(0.05), spec.color || '#ffd84a', { size: 1.8, life: 0.5 }); }, lift = () => { piece?.m.removeFromParent(); piece = null; };
+  // the trap: its circle in the middle, and the three things it is made of round it
+  const circle = K === 'trap' && new Snare(scene, { r: 2.5 }), weak = spec.weak || 0.45, marks = !circle ? [] : STUFFS.map((s, i) => { const a = i / 3 * 6.283 + 0.5, p = V(Math.sin(a) * 5.6, 0, Math.cos(a) * 5.6), M = new THREE.MeshBasicMaterial({ color: s.color, fog: false }), L = rayM.clone(); L.color.set(s.color); const m = new THREE.Mesh(geo, M), ray = new THREE.Mesh(rayG, L); ray.position.y = -0.8; m.add(ray); m.position.copy(p).setY(0.8); scene.add(m); return { ...s, p, m, ray, off() { m.removeFromParent(); M.dispose(); L.dispose(); } }; });
+  const lay = q => { got++; q.off(); marks.splice(marks.indexOf(q), 1); circle.set(got / STUFFS.length, got); fx.boom(q.m.position.clone(), [q.color, '#ffffff'], 0.8); fx.ring(q.p.clone().setY(0.05), q.color, { size: 2.6, life: 0.5 }); sound.play('appear'); sound.play('bell'); motion.burst(q.color, 0.7); hero.gain(0.2); mend(130); hud.dots(got, STUFFS.length); hud.pop(motion); };
+  let shut = 0; const snap = f => { shut = 1.5; f.n.rest = 'Idle'; f.n.play(f.n.moves.S_caught ? 'S_caught' : 'Stagger'); motion.burst(tones[0], 1); circle.catch(out => f.n.bone('Chest', out)); sound.play('heavy'); sound.play('shatter'); fx.ring(V(0, 0.05, 0), tones[0], { size: 7, life: 0.8 }); fx.boom(f.pos.clone().setY(1), tones, 1.8); say('Caught!', 1.4); hud.hide(); };
   const api = {
     get lost() { return over ? spec.lost || 'Time is up' : ''; }, get meter() { return meter; }, get got() { return got; }, get left() { return (spec.time || 0) - t; }, get piece() { return piece; }, ward,
+    // for tests: the next of the three things to fetch, and whether the trap can close
+    get next() { return marks[0]?.p; }, get tired() { return fight.first.hp <= weak * (fight.first.full || 1000); },
     note(type, who, d) {
       if (type === 'fight' && spec.slam) say(spec.slam, 1.5); if (type === 'ko' && who === ward) over = true; if (fight.state !== 'fight') return;
       if (K === 'hype') {
@@ -45,6 +53,11 @@ export function makeTask({ G, fight, foe, spec, say, calm }) {
       if (lasting) f.hp = Math.min(f.full || 1000, f.hp + dt * (K === 'hold' ? 26 : 60));       // nobody falls here, so their bar comes back
       if (EASE[K] && !hero.dead && !(K === 'hold' && fight.gang)) mend(EASE[K] * dt);          // these last longer than a knockout, so the player's bar comes back a little too
       if (K === 'hype') { hud.set(clock(left), meter / (spec.need || 100), left < 10); if (meter >= (spec.need || 100)) { sound.play('cheer'); return 'won'; } }
+      if (K === 'trap') {
+        for (const q of [...marks]) { q.m.rotation.y += dt * 3; q.m.position.y = 0.8 + 0.1 * Math.sin(t * 4 + q.p.x); if (!hero.down && Math.hypot(hero.pos.x - q.p.x, hero.pos.z - q.p.z) < 1.2 && hero.pos.y < 1.5) lay(q); } circle.step(dt);
+        if (shut > 0) { hero.safe = 0.4; for (const o of fight.gang ? fight.gang.living : [f]) o.freeze = 0.2; f.pos.x *= 1 - Math.min(1, dt * 5); f.pos.z *= 1 - Math.min(1, dt * 5); f.n.speed = 1; return (shut -= dt) <= 0 ? 'won' : undefined; }
+        const share = f.hp / (f.full || 1000), tired = share <= weak; if (marks.length) { hud.set('The trap'); hud.dots(got, STUFFS.length); } else { hud.set(tired ? 'Into the trap!' : 'Wear it down', Math.max(0, (share - weak) / (1 - weak)), tired); hud.dots(0, 0); if (tired && !f.away && Math.hypot(f.pos.x, f.pos.z) < 2.3 && f.pos.y < 1.5) snap(f); }
+      }
       if (K === 'quick') hud.set(clock(left), null, left < 10);
       if (K === 'hold') { hud.set(clock(left), t / spec.time, left < 10); if (left <= 0) return 'won'; }
       if (K === 'guard') { hud.set(spec.time ? `${spec.name} ${clock(left)}` : spec.name, ward.hp / ward.full, ward.hp < ward.full * 0.3); if (spec.time && left <= 0) return 'won'; }
@@ -59,7 +72,9 @@ export function makeTask({ G, fight, foe, spec, say, calm }) {
       }
       if (spec.time && left <= 0 && K !== 'hold' && K !== 'guard') { over = true; return 'lost'; }
     },
-    end() { over = true; lift(); geo.dispose(); mat.dispose(); rayG.dispose(); rayM.dispose(); hud.hide(); fight.first.floor = 0; },
+    // the picture goes on after the last blow
+    after(dt) { circle && circle.step(dt); },
+    end() { over = true; lift(); circle && circle.off(); for (const q of marks) q.off(); geo.dispose(); mat.dispose(); rayG.dispose(); rayM.dispose(); hud.hide(); fight.first.floor = 0; },
   };
   return api;
 }

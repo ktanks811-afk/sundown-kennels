@@ -1,5 +1,6 @@
 // The player's own songs under the story: which song plays where, and the small list to change it.
 //   const tunes = makeTunes(G, saved, score)     tunes.scene(key, song)   tunes.fight(key, song)   tunes.stop()   tunes.step(dt) every frame
+//   tunes.voice(file)     a recorded scene: played once, on the same element as the songs, with the quiet music off
 //   key is `book.episode`, song the one it has when the player has not picked another. 'none' is the quiet music of story-score.js.
 // To put another song somewhere, change `songs` of an episode in its book (story-script.js, book-*.js). To add one, put it in songs/ and in SONGS.
 //   drop: seconds until it gets going: a scene starts at the beginning, a fight at the drop. The numbers were measured, not heard.
@@ -30,7 +31,8 @@ export function makeTunes(G, kept, score) {
   };
   const stop = () => { score.hush = false; tag.classList.remove('on'); tagT = 0; if (!now) return; now = part = ''; song.leave(); };
   const api = {
-    get now() { return now; }, get part() { return part; }, mine, join: take, keep: () => ({ ...mine }), stop, ready: (key, songs = {}) => fetchAll(['scene', 'fight'].map(p => pick(key, p, songs[p]))),
+    get now() { return now; }, get part() { return part; }, mine, join: take, keep: () => ({ ...mine }), stop, voice(file) { now = 'voice'; part = 'scene'; score.hush = true; held = false; song.track(file, { loop: null }); if (G.sound.muted) { held = true; song.rest(true); } },
+    ready: (key, songs = {}, voices = []) => { for (const f of voices) fetch(f).catch(() => {}); fetchAll(['scene', 'fight'].map(p => pick(key, p, songs[p]))); },
     scene: (key, usual) => start(pick(key, 'scene', usual), 'scene'), fight: (key, usual) => start(pick(key, 'fight', usual), 'fight'),
     // the song keeps up with the sound button
     step(dt) { if (tagT > 0 && (tagT -= dt) <= 0) tag.classList.remove('on'); if (now && held !== G.sound.muted) { held = G.sound.muted; song.rest(held); } if (now && !held && !song.on) score.hush = false; },

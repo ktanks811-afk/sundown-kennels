@@ -2,11 +2,12 @@
 //   const scene = new Scene(G, stageUi, { ring, north, cast, stars, sky, shots, end })
 //   scene.step(dt, camera)     explore.js calls this instead of the player's own movement; places are measured from the ring's middle
 // A shot is { d: seconds, cam, say: ['kaji', 'text'], on(S), at: [[seconds, S => ...], ...], choice: [{ text, way }], pick(S, way) }. With a line to read, a shot lasts at least as long as reading takes.
+// With a recording (voice: { time, seek, wait }) the scene follows it instead: `from` is where in the recording a shot starts, end_ where the scene ends, lines are [from, to, who, text], and mouth and rate say how far mouths are open (tools/voice.py). Presses do nothing then, only Skip does.
 // In a script x is to the right and z leads away towards the landmark behind the ring, so the same picture works at every ring. face is in degrees, clockwise: 0 looks at the landmark, 90 to the right, 180 at the usual camera.
 // Cameras: face, body, over, two, around, free. Each returns (S, u, t, c) => sets c.p, c.l, c.fov and c.roll; u runs 0 to 1 through the shot.
 import * as THREE from 'three';
 import { SkyShow } from './story-fx.js';
-import { CAST, act, dress, undress, pieces, levelOf } from './story-cast.js';
+import { CAST, act, dress, undress, pieces, levelOf, faceOf } from './story-cast.js';
 import { awakened } from './races.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), D = Math.PI / 180, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); }, lerp = (a, b, k) => a + (b - a) * k;
 const v1 = V(), v2 = V(), v3 = V(), wait = s => new Promise(r => setTimeout(r, s * 1000));
@@ -45,17 +46,18 @@ class Actor {
   show(on = true) { this.hidden = !on; this.n.show(on); return this; }
   lift(y, v = 1.4) { this.up = { to: y, v }; return this; }
   step(dt) {
-    const { n, S } = this, G = this.go; if (this.want !== null) { const d = Math.atan2(Math.sin(this.want - this.yaw), Math.cos(this.want - this.yaw)); this.yaw += d * (1 - Math.exp(-dt * this.rate)); }
+    const { n, S } = this, G = this.go, F = faceOf(n); F?.ease(); if (this.want !== null) { const d = Math.atan2(Math.sin(this.want - this.yaw), Math.cos(this.want - this.yaw)); this.yaw += d * (1 - Math.exp(-dt * this.rate)); }
     if (G) { G.t += dt; const u = clamp(G.t / G.time); this.p.copy(G.from).lerp(G.to, G.arc ? 1 - (1 - u) ** 2 : u); if (G.arc) this.p.y += G.arc * 4 * u * (1 - u); if (u >= 1) { this.go = null; if (G.then) { n.rest = 'S_stand'; n.play(G.then); if (G.face !== null && G.face !== false) this.turn(G.face); } } }
     if (this.up) { const d = this.up.to - this.p.y, m = this.up.v * dt; this.p.y += clamp(d, -m, m); if (Math.abs(d) < 1e-3) this.up = null; }
-    n.travel = false; n.speed = (this.pace || 1) * (n.transforming ? 1 : S.slow); n.update(this.settle > 0 ? 0.016 : dt); if (this.settle > 0) this.settle--; n.object.position.copy(S.at(this.p.x, this.p.y, this.p.z)); n.object.rotation.set(0, S.north - this.yaw, 0);
+    n.travel = false; n.speed = (this.pace || 1) * (n.transforming ? 1 : S.slow); n.update(this.settle > 0 ? 0.016 : dt); if (this.settle > 0) this.settle--; n.object.position.copy(S.at(this.p.x, this.p.y, this.p.z)); n.object.rotation.set(0, S.north - this.yaw, 0); F?.step(dt);
   }
 }
 
 // ---------- the scene
 export class Scene {
   constructor(G, ui, o) {
-    this.G = G; this.ui = ui; this.o = o; this.north = o.north || 0; this.a = {}; this.shots = [...o.shots]; this.i = -1; this.t = 0; this.held = V(); this.kept = V(); this.c = { p: V(), l: V(), fov: 40, roll: 0, fresh: true }; this.jolt = 0; this.slow = 1; this.bag = {}; this.clock = 0; this.quiet = false; this.over = false; this.lead = o.lead || 1;
+    this.G = G; this.ui = ui; this.o = o; this.north = o.north || 0; this.a = {}; this.shots = [...o.shots]; this.i = -1; this.t = 0; this.held = V(); this.kept = V(); this.c = { p: V(), l: V(), fov: 40, roll: 0, fresh: true }; this.jolt = 0; this.slow = 1; this.bag = {}; this.clock = 0; this.quiet = false; this.over = false; this.lead = o.lead || 1; this.eyes = {}; this.waited = 0;
+    if (o.voice) this.shots = o.shots.map((s, i) => ({ ...s, d: (o.shots[i + 1]?.from ?? o.end_) - s.from }));
     this.sky = new SkyShow(G.stage.scene, G.calm); const free = [...G.explore.camps.crew]; for (const [id, part] of Object.entries(o.cast)) { const n = part === 'hero' ? G.hero : part === 'rival' ? G.rival : free[part]; this.a[id] = new Actor(this, id, n); }
   }
   // needs the bandits to be loaded; the first scene ever also works out the acting clips
@@ -95,29 +97,47 @@ export class Scene {
   // on to another ring in the middle of a scene; everybody has to be put in place again
   move(i) { const X = this.G.explore, r = X.rings.find(r => r.i === i); this.north = northOf(X, r); this.sky.clear(); X.cast(r, this); }
   title(...a) { this.ui.title(...a); }
+  // a face to act with, and where somebody looks: at a person, a place [x, z], or straight ahead. Whoever is not told looks at the one who speaks
+  face(who) { return faceOf(this.a[who].n) || MUTE; }
+  gaze(who, at) { this.eyes[who] = at; }
   later(t, f) { this.cues.push([this.t + t, f]); }
 
   // ---------- running
   flush() { this.quiet = true; for (const [, f] of this.cues || []) f(this); this.cues = []; this.quiet = !!this.fast; }
   next() {
     this.flush(); this.stop = 0; const s = this.shot = this.shots[++this.i]; if (!s) { this.finish(); return; } this.t = 0; this.c.fresh = true; this.slow = s.slow || 1; this.cues = (s.at || []).map(c => [...c]); s.on?.(this);
-    const text = typeof s.say?.[1] === 'function' ? s.say[1](this) : s.say?.[1]; this.d = Math.max(s.d || 0, text ? 1.15 + text.length * 0.056 : 0) || 2; if (s.wipe && !this.quiet) this.ui.cutTo(); this.ui.say(text ? this.who(s.say[0]) : null, text); if (s.choice) this.ui.choose(s.choice, way => { this.o.chose?.(way); const more = s.pick?.(this, way) || []; this.shots.splice(this.i + 1, 0, ...more); this.chosen = true; this.next(); });
+    const text = typeof s.say?.[1] === 'function' ? s.say[1](this) : s.say?.[1]; this.d = this.o.voice ? s.d : Math.max(s.d || 0, text ? 1.15 + text.length * 0.056 : 0) || 2; if (s.wipe && !this.quiet) this.ui.cutTo(); if (!this.o.voice) this.ui.say(text ? this.who(s.say[0]) : null, text); if (s.choice) this.ui.choose(s.choice, way => { this.o.chose?.(way); const more = s.pick?.(this, way) || []; this.shots.splice(this.i + 1, 0, ...more); this.chosen = true; this.next(); });
   }
   // a press goes on to the next picture; the first press of a long line only finishes writing it
-  press() { if (this.over || this.shot?.choice || this.t < 0.22) return; if (this.ui.finishLine() && this.t < 0.9) return; if (this.shot?.solid && this.t < this.shot.solid) return; this.next(); }
+  press() { if (this.over || this.o.voice || this.shot?.choice || this.t < 0.22) return; if (this.ui.finishLine() && this.t < 0.9) return; if (this.shot?.solid && this.t < this.shot.solid) return; this.next(); }
   // past everything up to the next choice
   skip() { if (this.over) return; let n = 0; this.fast = true; while (!this.over && !this.shot?.choice && n++ < 200) this.next(); this.fast = this.quiet = false; }
   finish() { if (this.over) return; this.over = true; this.flush(); this.ui.say(null); this.o.end(this); }
   step(dt, camera) {
     const T = this.o.time?.(); if (T != null) { if (this.heard != null && Math.abs(T - this.heard - this.told) < 1) dt = clamp(dt + (T - this.heard - this.told) * 0.2, 0, 0.1); else { this.heard = T; this.told = 0; } this.told += dt; }
-    this.clock += dt; const c = this.c, G = this.G; if (this.stop > 0) { this.stop -= dt; dt = 0.0001; } const h = dt * this.slow;
-    if (!this.over) { this.t += dt; for (let i = 0; i < this.cues.length; i++) if (this.t >= this.cues[i][0]) { const [[, f]] = this.cues.splice(i--, 1); f(this); if (this.over) return; } if (this.t >= this.d && !this.shot.choice) { const late = this.t - this.d; this.next(); if (this.o.time) this.t = late; } }
+    if (this.o.voice && !this.over) dt = this.follow(dt); this.clock += dt; const c = this.c, G = this.G; if (this.stop > 0) { this.stop -= dt; dt = 0.0001; } const h = dt * this.slow;
+    if (!this.over) { this.t += dt; for (let i = 0; i < this.cues.length; i++) if (this.t >= this.cues[i][0]) { const [[, f]] = this.cues.splice(i--, 1); f(this); if (this.over) return; } if (this.t >= this.d && !this.shot.choice) { const late = this.t - this.d; this.next(); if (this.o.time || this.o.voice) this.t = late; } }
+    if (this.o.lines) this.speak();
     for (const k in this.a) this.a[k].step(h); G.fx.update(h); this.sky.tall = G.view.h; const s = this.shot || this.last; this.last = s; if (s?.cam) { s.cam(this, clamp(this.t / this.d), this.t, c); c.fresh = false; }
     // a hand held camera breathes a little
     const q = G.calm ? 0 : 0.012 * (c.fov / 30); camera.position.copy(c.p); camera.position.x += q * Math.sin(this.clock * 0.9); camera.position.y += q * Math.sin(this.clock * 1.27 + 1); v1.copy(c.l); this.jolt *= Math.exp(-dt * 5.5); if (this.jolt > 0.01) { v1.x += this.jolt * 0.05 * Math.sin(this.clock * 67); v1.y += this.jolt * 0.05 * Math.sin(this.clock * 79 + 1); } camera.up.set(0, 1, 0); camera.lookAt(v1); if (c.roll) camera.rotateZ(c.roll * D); { const fov = c.fov * WIDE; if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); } }
     if (this.hands) { const [w, l, up] = this.hands; if (l.gone) this.hands = null; else if (!l.end) this.bone(w, 'RightFingers1', l.at).y += up; }
     this.sky.step(h || dt, camera); const U = G.explore.world.uniforms.stars; U.value += (this.wantStars - U.value) * (1 - Math.exp(-dt * 1.8)); s?.tick?.(this, h, this.t);
   }
+  // the picture waits for the recording to start, and keeps its pace. Without sound it runs by itself
+  follow(dt) {
+    const R = this.o.voice, here = this.shot.from + this.t, T = R.time(); if (T == null) return !here && R.wait() && (this.waited += dt) < 4 ? 0 : dt; const off = T - here;
+    if (off < -1) { R.seek(here); return dt; } return off > 0.25 ? Math.min(0.5, dt + off) : clamp(dt + off * 0.25, 0, 0.1);
+  }
+  // mouths, nods and glances: the one who speaks moves with the sound, the others turn to them
+  speak() {
+    const { o } = this, now = this.shot ? this.shot.from + this.t : 1e9, line = o.lines.find(l => now >= l[0] && now < l[1]), i = Math.floor(now * o.rate) * 2, loud = line ? +(o.mouth[i] || 0) / 9 : 0; if (line !== this.line) { this.line = line; this.ui.say(line ? line[2] : null, line?.[3]); }
+    const by = line && Object.values(this.a).find(A => !A.hidden && pieces(A.n).id === line[2]);
+    for (const id in this.a) { const A = this.a[id], F = faceOf(A.n); if (!F) continue; const me = A === by, to = this.eyes[id] === undefined ? (me ? null : by) : typeof this.eyes[id] === 'string' ? this.a[this.eyes[id]] : this.eyes[id]; let yaw = 0, nod = 0; F.open(me ? loud : pieces(A.n).id.startsWith('hybrid') ? 0.35 + 0.3 * Math.sin(this.clock * 5) : 0, +(o.mouth[i + 1] || 4) / 9);
+      if (to && to !== A && !A.go) { if (Array.isArray(to)) this.at(to[0], 1.5, to[1], v1); else if (to.hidden) v1.copy(A.n.object.position); else v1.copy(to.n.bone('Head', v2)); A.n.object.worldToLocal(v1); if (v1.z > -0.4 && v1.lengthSq() > 0.1) { yaw = Math.atan2(v1.x, Math.max(0.15, v1.z)); nod = -Math.atan2(v1.y - 1.55, Math.hypot(v1.x, v1.z)) * 0.6; } }
+      F.look(yaw * 0.85, nod + (me ? 0.13 * (loud - 0.35) : 0)); }
+  }
   end() { this.over = true; this.sky.clear(); this.sky.root.removeFromParent(); for (const id in this.a) { const { n } = this.a[id]; n.onStage = n.onHit = null; n.speed = 1; n.travel = true; if (n.form) n.powerDown(); n.rest = 'Idle'; n.play('Idle'); n.object.position.y = 0; undress(n); if (n !== this.G.hero) n.show(false); } this.G.fx.clear(); this.G.cutin.clear(); }
 }
+const MUTE = { open() { return this; }, smile() { return this; }, look() { return this; } };
 export { wait };

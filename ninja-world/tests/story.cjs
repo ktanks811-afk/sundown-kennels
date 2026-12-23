@@ -3,9 +3,9 @@
 module.exports=async({p,run,shot,boot})=>{
  const WAY=+(process.env.WAY||1),FROM=+(process.env.FROM||1),TO=+(process.env.TO||8),P=!!process.env.SHOTS,ok=(n,v)=>{console.log(v?'ok':'FAIL',n);};
  const until=(f,a,t=60000)=>p.waitForFunction(f,a,{timeout:t,polling:60}),rest=ms=>p.waitForTimeout(ms),S=()=>p.evaluate(()=>{const S=__g.G.story,d=G=>__g.G.duel;return{where:S.where,run:S.run&&[S.run.i,S.run.k],scene:!!S.scene,duel:__g.G.duel.on,mode:__g.mode===__g.dojo?'dojo':'world',done:[...S.state.done],ends:[...S.state.ends],kept:S.state.kept,path:__g.G.kin.path,light:__g.G.kin.state.light,dark:__g.G.kin.state.dark,titan:__g.explore.titans.on}});
- await run(3);await p.evaluate(f=>{const S=__g.G.story;for(let i=0;i<f-1;i++)S.state.done.add(i)},FROM);
+ await run(3);await p.evaluate(f=>{const S=__g.G.story;S.book='starless';for(let i=0;i<f-1;i++)S.state.done.add(i)},FROM);
  const tap=async s=>{const b=await p.locator(s).boundingBox();if(!b)throw Error('no '+s);await p.touchscreen.tap(b.x+b.width/2,b.y+b.height/2);await rest(60);};
- await tap('#hstory');await rest(500);await tap('[data-book=starless]');ok('episode screen',(await S()).where==='saga');await rest(450);await tap('#sagaplay');
+ await tap('#hstory');await rest(500);await p.evaluate(()=>{const S=__g.G.story;S.book='starless';S.open()});ok('episode screen',(await S()).where==='saga');await rest(450);await tap('#sagaplay');
  const before=await p.evaluate(()=>__g.explore.state().pos);
  for(let e=FROM-1;e<TO;e++){
   let steps=0;for(;;){
@@ -28,5 +28,5 @@ module.exports=async({p,run,shot,boot})=>{
  }
  if(TO<8)return;await until(()=>__g.G.story.where==='saga');await run(3);await rest(400);const q=await S();ok('home again with ending '+q.ends,q.mode==='dojo'&&!q.run&&q.ends.includes(WAY));if(P)await shot('sagaend');
  const now=await p.evaluate(()=>[__g.explore.state().pos,__g.explore.world.uniforms.stars.value,__g.G.rival.object.scale.x,!!__g.explore.playing]);ok('the world is as it was',JSON.stringify(now[0])===JSON.stringify(before)&&now[1]===1&&!now[3]);
- const code=await p.evaluate(()=>{__g.G.save();return JSON.parse(localStorage.getItem('ninja-game-v1')).story});ok('saved '+JSON.stringify(code),code.done.length===8);await boot();ok('still there after a restart',await p.evaluate(()=>__g.G.story.state.done.size===8));
+ const code=await p.evaluate(()=>{__g.G.save();return JSON.parse(localStorage.getItem('ninja-game-v1')).story});ok('saved '+JSON.stringify(code),code.done.length===8);await boot();ok('still there after a restart',await p.evaluate(()=>{const S=__g.G.story;S.book='starless';return S.state.done.size===8}));
 };

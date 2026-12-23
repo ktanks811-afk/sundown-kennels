@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('..', import.meta.url)), out = process.argv[2
 if (!out) throw new Error('Say which folder to write to');
 const FILES = JSON.parse(readFileSync(join(root, 'sw.js'), 'utf8').match(/^const FILES = (.*);$/m)[1]);
 const put = (from, to = from) => { mkdirSync(dirname(join(out, to)), { recursive: true }); cpSync(join(root, from), join(out, to)); };
-for (const f of Object.keys(FILES)) if (!/webmanifest$|^song\.m4a$|^songs\/|^icons\/(icon|maskable|apple)/.test(f)) put(f);
+for (const f of Object.keys(FILES)) if (!/webmanifest$|^song\.m4a$|^songs\/|^voice\/|^icons\/(icon|maskable|apple)/.test(f)) put(f);
 for (const f of ['fonts/LICENSE-bangers', 'fonts/LICENSE-barlow-condensed', 'vendor/three/LICENSE']) put(f, `${f}.txt`);
 
 const swap = (file, ...pairs) => {
@@ -40,4 +40,7 @@ swap('song.js', ["'song.m4a'", "'song.mp3'"]);
 mkdirSync(join(out, 'songs'), { recursive: true });
 for (const f of readdirSync(join(root, 'songs')).filter(f => f.endsWith('.m4a'))) execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(root, 'songs', f), '-map', '0:a', '-map_metadata', '-1', '-b:a', '128k', join(out, 'songs', f.replace('.m4a', '.mp3'))]);
 swap('tunes.js', ['.m4a`', '.mp3`']);
+mkdirSync(join(out, 'voice'), { recursive: true });
+for (const f of readdirSync(join(root, 'voice')).filter(f => f.endsWith('.m4a'))) execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(root, 'voice', f), '-map', '0:a', '-map_metadata', '-1', '-b:a', '128k', join(out, 'voice', f.replace('.m4a', '.mp3'))]);
+swap('book-trap.js', ["'voice/first.m4a'", "'voice/first.mp3'"]);
 console.log('written to', out);

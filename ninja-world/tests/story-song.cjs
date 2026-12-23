@@ -2,7 +2,7 @@
 module.exports=async({p,run})=>{const ok=(n,v)=>console.log(v?'ok':'FAIL',n);await run(2);
  const loop=ms=>p.evaluate(ms=>new Promise(r=>{const t0=performance.now();let l=t0;const f=()=>{const t=performance.now();__g.step(Math.min(.05,(t-l)/1000));l=t;t-t0<ms?setTimeout(f,12):r()};f()}),ms);
  const at=()=>p.evaluate(async()=>{const {song}=await import('./song.js'),{OPENING}=await import('./story-script.js'),s=__g.G.story.scene;if(!s)return null;let q=0;for(let i=0;i<s.i;i++)q+=s.shots[i].d;return [song.time,OPENING.from+q+s.t,s.i]});
- await p.evaluate(()=>__g.G.story.play(0));await p.waitForFunction(()=>__g.G.story.scene,null,{timeout:60000});
+ await p.evaluate(()=>{const S=__g.G.story;S.book='starless';S.play(0)});await p.waitForFunction(()=>__g.G.story.scene,null,{timeout:60000});
  for(const ms of [3000,5000]){await loop(ms);const a=await at();ok(`with the song: ${a.map(v=>v?.toFixed?.(2))}`,a[0]!=null&&Math.abs(a[0]-a[1])<.25);}
  // a controller
  await p.evaluate(()=>{const b=Array.from({length:17},()=>({pressed:false,value:0}));window.__p={connected:true,index:0,id:'pad',axes:[0,0,0,0],buttons:b};navigator.getGamepads=()=>[__p]});
