@@ -47,5 +47,5 @@ export function tinted(body, looks, p) {
   let mine = kept.get(body); if (!mine) kept.set(body, mine = {}); const L = looks[p.style], g = mine[p.style] ||= (() => { const g = new THREE.BufferGeometry(), s = L.suit; for (const k in s.attributes) g.setAttribute(k, k === 'color' || k === 'dye2' ? s.attributes[k].clone() : s.attributes[k]); g.setIndex(s.index); g.dispose = () => {}; return g; })();
   const K = g.attributes.color, D = g.attributes.dye2, zone = L.suit.attributes.zone, shade = L.suit.attributes.shade, dye = p.cloth.map(c => new THREE.Color(c)), skin = new THREE.Color(p.skin), hair = new THREE.Color(p.hair[0]);
   for (let i = 0; i < K.count; i++) { const z = zone.getX(i), c = z < 3 ? dye[z] : z === 8 ? skin : z === 13 ? hair : null; if (c) { const s = shade.getX(i), t = (1 - s) * 0.35; K.setXYZ(i, c.r * (s + t * 0.55), c.g * (s + t * 0.45), c.b * (s + t * 0.85)); } D.setXYZ(i, dye[1].r, dye[1].g, dye[1].b); } K.needsUpdate = D.needsUpdate = true;
-  return { ...L, suit: g, hairColors: p.hair, skin: p.skin };
+  return { ...L, suit: g, hairColors: p.hair, skin: p.skin, src: [p.style, ...p.cloth, ...p.hair, p.skin] };
 }

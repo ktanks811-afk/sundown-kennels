@@ -37,7 +37,7 @@ export function makeBeastForm(G, C) {
   const roar = (depth = 1, level = 300) => { sound.play('roar', { depth, level }); sound.play('roar', { depth: 0.7, level: 200, at: 0.05 }); };
 
   const api = {
-    get on() { return on; }, get power() { return power; }, set power(v) { power = v; }, get stage() { return stage; }, get beast() { return beast; }, get height() { return H; }, get air() { return air; }, get facing() { return facing; }, fx,
+    get on() { return on; }, get power() { return power; }, set power(v) { power = v; }, get stage() { return stage; }, get beast() { return beast; }, get height() { return H; }, get air() { return air; }, get facing() { return facing; }, get ray() { return breath?.ray ? [breath.end.x, breath.end.y, breath.end.z].map(Math.round) : null; }, fx,
     get able() { return !!hero.form?.race && !hero.transforming && G.grind.open('beast'); }, get ready() { return !on && api.able && power >= 0.999 && beastReady(hero.form.race); },
     toggle() { if (on) return api.end(); if (!C.usable() || !api.able || C.casting() > 0) return; if (power < 0.999) { sound.play('empty'); motion.jolt(button, 0.6); return; } if (!beastReady(hero.form.race)) { loadBeast(hero.form.race).then(() => { if (!on && C.usable() && api.able) api.begin(); }).catch(() => C.banner('The beast did not load', 'Check your connection')); return; } api.begin(); },
     begin() {
