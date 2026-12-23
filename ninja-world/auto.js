@@ -34,7 +34,7 @@ export function makeAuto({ G, fight: g, calm, onChange }) {
 
   const api = {
     on: false, get flurry() { return flurry; },
-    get allowed() { return !g.net && !g.practice && !g.spar && g.state !== 'idle'; },
+    get allowed() { return !g.net && !g.practice && !g.spar && !g.byHandOnly && g.state !== 'idle'; },
     get byHand() { return live > 0 ? clamp(1 - watched / live, 0, 1) : 1; },
     // a new fight begins with the player in charge
     reset() { off.hidden = false; flurry?.drop(); flurry = null; live = watched = 0; api.set(false, true); on.hidden = !api.allowed; },

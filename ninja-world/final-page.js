@@ -27,9 +27,9 @@ export function makeFinalPage(G, S, { soul, find, keyOf, path, rankOf, button, e
   const show = () => { G.kin.close(); G.toRing({ name: 'Rival', trial: G.level, showing: true, difficulty: 0, worth: [0, 0, 0], purse: [0, 0, 0] }, back); };
   // both souls in one body, at their very best, against the player. Nothing is lost by losing
   const trial = () => {
-    const [a, b] = fit(), kin = { race: a.race, rank: RANKS, path: 2, tier: 3, born: 0, soul: { race: b.race, el: b.el } }, name = hybridName(a.race, b), level = a.el * 20 + 20, s = statsFor(elementAt(a.el), 20), A = raceOf(a.race);
+    const [a, b] = fit(), kin = { race: a.race, rank: RANKS, path: 2, tier: 3, born: 0, soul: { race: b.race, el: b.el } }, name = hybridName(a.race, b), level = a.el * 20 + 20, s = statsFor(elementAt(a.el), 1), A = raceOf(a.race);
     const palette = { cloth: ['#120c18', '#2a1d38', raceOf(b.race).glow[0]], hair: A.hair, glow: A.glow[0] };
-    G.kin.close(); G.toRing({ name, level, kin, palette, difficulty: 2, trying: true, full: 2200, stats: { ...s, power: s.power * 1.1, tough: s.tough * 1.12 }, worth: [900, 900, 900], purse: [0, 0, 0], weapon: 'fists', look: 'canyon', line: 'Both of us. Or neither.', onStart() { G.rival.evolve(bodyLook({ ...kin, stage: 4 })); },
+    G.kin.close(); G.toRing({ name, level, kin, palette, difficulty: 2, trying: true, full: 2000, stats: { ...s, tough: s.tough * 0.95 }, worth: [900, 900, 900], purse: [0, 0, 0], weapon: 'fists', look: 'canyon', line: 'Both of us. Or neither.', onStart() { G.rival.evolve(bodyLook({ ...kin, stage: 4 })); },
       tale() { if (!fuse()) return G.duel.leave(); G.duel.ascend(() => G.duel.leave()); } }, back);
   };
   const go = () => { if (!ready()) return; G.sound.unlock(); if (all()) { if (fuse()) show(); } else trial(); };
