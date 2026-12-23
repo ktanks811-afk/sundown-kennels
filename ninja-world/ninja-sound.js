@@ -1,21 +1,71 @@
-// All sound is made live with the browser's audio engine, so there are no audio files to load.
+// Hits, cuts, blocks and swings are recordings (hits.js). Everything else is made live with the browser's audio engine; until the recordings are there, so are the hits.
+import { VOICES, voiceOf, FILE as YELLS } from './scream.js';
+import { SIZES, RATE, FILE, REAL, FEEL } from './hits.js';
 //   const sound = new Sound();  sound.unlock();            // call unlock() from a tap or key press; browsers require it
-//   sound.play('hit');  sound.special('Frost', 'cast');  sound.special('Frost', 'land');
+//   sound.play('hit');  sound.strike(contact(from, foe, S, guard));  sound.special('Frost', 'cast');  sound.special('Frost', 'land');
 //   sound.charge(true); sound.charge(false);  sound.muted = true;
 const LOUD = { slowin: 2, xray: 2.4, bone: 2, gush: 2.4, swing: 5, bigswing: 4, hit: 2.8, heavy: 1.6, guard: 3.2, dodge: 4, dash: 2.6, vanish: 3.4, appear: 3.6, shot: 2.6, thud: 1.8, down: 2, empty: 3, slash: 4, cut: 2.6, clang: 2.2, kiswing: 3, chain: 3, throw: 4, eat: 3, draw: 2.6, ready: 2.6, read: 3, catch: 2.4, shatter: 1.8, bell: 2.4 };
 export class Sound {
-  constructor(ctx = null) { this.ctx = ctx; this.muted = false; this.last = {}; this.boost = 1; this.near = 1; if (ctx) this.build(); }
+  constructor(ctx = null) { this.ctx = ctx; this.muted = false; this.last = {}; this.was = {}; this.yells = new Map(); this.boost = 1; this.near = 1; if (ctx) this.build(); }
   unlock() { if (!this.ctx) { const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) return; this.ctx = new C(); this.build(); } if (this.ctx.state !== 'running') this.ctx.resume?.()?.catch?.(() => {}); }
-  sleep() { this.charge(false); this.rain(0); if (this.ctx?.state === 'running') this.ctx.suspend().catch(() => {}); }
+  sleep() { this.charge(false); this.hush(); this.rain(0); if (this.ctx?.state === 'running') this.ctx.suspend().catch(() => {}); }
   build() {
     const c = this.ctx, comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 6; comp.attack.value = 0.002; comp.release.value = 0.16;
-    this.out = c.createGain(); this.out.gain.value = 0.75; this.out.connect(comp); comp.connect(c.destination);
+    this.out = c.createGain(); this.out.gain.value = 0.75; this.out.connect(comp); 
+    // everything ends here: untouched up to 0.8, rounded off above, so a storm of blows does not crackle
+    const end = c.createWaveShaper(), soft = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = i / 1024 - 1, k = Math.abs(x); soft[i] = Math.sign(x) * (k < 0.8 ? k : 0.8 + 0.18 * Math.tanh((k - 0.8) / 0.18)); } end.curve = soft; end.connect(c.destination); comp.connect(end);
     const n = c.sampleRate * 2, w = this.white = c.createBuffer(1, n, c.sampleRate), d = w.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     // a short canyon echo shared by the big sounds
     const m = Math.floor(c.sampleRate * 1.3), ir = c.createBuffer(2, m, c.sampleRate); for (let k = 0; k < 2; k++) { const x = ir.getChannelData(k); for (let i = 0; i < m; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / m) ** 3.2; }
     this.room = c.createConvolver(); this.room.buffer = ir; const wet = c.createGain(); wet.gain.value = 0.35; this.room.connect(wet); wet.connect(this.out);
+    // the recorded hits go past the compressor above, which would take their punch away, into a limiter of their own
+    const lim = c.createDynamicsCompressor(); lim.threshold.value = -5; lim.knee.value = 4; lim.ratio.value = 14; lim.attack.value = 0.001; lim.release.value = 0.07; this.hits = c.createGain(); this.hits.gain.value = 0.9; this.hits.connect(lim); lim.connect(end); this.loaded = this.load();
     const s = this.shaper = new Float32Array(257); for (let i = 0; i < 257; i++) { const x = i / 128 - 1; s[i] = Math.tanh(x * 3); }
   }
+  async load() {
+    const read = async (file, sizes) => { const r = await fetch(new URL(file, import.meta.url)); if (!r.ok) return null; const d = new Int16Array(await r.arrayBuffer()), bank = {}; let at = 0; for (const k in sizes) bank[k] = [sizes[k]].flat().map(n => { const b = this.ctx.createBuffer(1, n, RATE), x = b.getChannelData(0); for (let i = 0; i < n; i++) x[i] = d[at + i] / 32768; at += n; return b; }); return at === d.length ? bank : null; };
+    await Promise.all([read(FILE, SIZES).then(b => { this.bank = b; }), read(YELLS, VOICES).then(b => { this.takes = b; })].map(p => p.catch(() => { /* the made up sounds stay */ })));
+  }
+  // ---------- the yell, see scream.js. Returns false when there is no voice for it, so that the old roar can take its place
+  yell(who, stage, form = null, player = false) {
+    if (!stage || stage === 'down' || stage === 'done') return this.quiet(who, stage === 'done' ? 0.28 : 0.12); if (!this.takes) return false; if (this.muted) return this.quiet(who, 0.05); const c = this.ctx, t = c.currentTime; let y = this.yells.get(who);
+    if (stage === 'charge') { if (y) return true; if (t < (this.breath?.get(who) || 0)) return true; }
+    if (!y || y.mode === 'charge' && stage !== 'charge' || stage === 'gather' || stage === 'beast') {
+      if (stage === 'finish') return true; if (c.state !== 'running' && !c.startRendering) return true; if (y) this.quiet(who, 0.08); if (this.yells.size > 3) return true;
+      y = this.throat(voiceOf(who, form, player), t); y.mode = stage === 'charge' ? 'charge' : 'form'; this.yells.set(who, y); y.end = setTimeout(() => this.quiet(who, 0.35, y), stage === 'charge' ? 3600 : 7500);
+    }
+    // loudness, pitch, how wide the mouth is open, how long it takes to get there
+    const s = y.v.size, [loud, high, open, long] = { gather: [0.16, 0.80, 700, 0.7], strain: [0.50 + 0.14 * s, 1.10 + 0.06 * s, 3600, 0.9], burst: [0.78 + 0.22 * s, 1.24 + 0.10 * s, 9000, 0.10], finish: [0.42 + 0.16 * s, 1.06, 4200, 0.5], charge: [0.34, 1.12, 3400, 2.6], beast: [0.70, 1.22, 6000, 0.9], turn: [1.05, 0.46, 3000, 0.55] }[stage] || [0.5, 1, 4000, 0.5];
+    const to = (p, v) => { if (p.cancelAndHoldAtTime) p.cancelAndHoldAtTime(t); else { const now = p.value; p.cancelScheduledValues(t); p.setValueAtTime(now, t); } p.linearRampToValueAtTime(v, t + long); };
+    to(y.g.gain, loud * 0.27 * this.near); to(y.mouth.frequency, open); for (const [o, k] of y.pitch) to(o.playbackRate, y.v.pitch * k * high); to(y.growl.gain, (stage === 'turn' ? 0.55 : stage === 'gather' ? 0.3 : 0.42) * Math.min(1, y.v.rough + (stage === 'burst' ? 0.1 : 0))); if (stage === 'turn') { to(y.low.gain, 0.8); y.v = { ...y.v, under: 0.8 }; }
+    return true;
+  }
+  // from the vocal cords out: one or more takes, a tremble that grows into a growl, some grit, the mouth, and the arena around it
+  throat(v, t) {
+    const c = this.ctx, mix = c.createGain(), shake = c.createGain(), grit = c.createWaveShaper(), mouth = c.createBiquadFilter(), body = c.createBiquadFilter(), g = c.createGain(), growl = c.createGain(), low = c.createGain(), nodes = [], pitch = [], buf = this.takes[v.take][0], add = (k, gain, out = mix) => { const s = c.createBufferSource(), a = c.createGain(); s.buffer = buf; s.loop = true; s.playbackRate.value = v.pitch * k * 0.72; a.gain.value = gain; s.connect(a); a.connect(out); s.start(t, Math.random() * buf.duration); nodes.push(s); pitch.push([s, k]); return s; };
+    add(1, 0.75); if (v.wide > 0.1) { add(1 + 0.022 * v.wide, 0.45 * v.wide); add(1 - 0.018 * v.wide, 0.35 * v.wide); } low.gain.value = v.under; low.connect(mix); add(0.5, 0.7, low);
+    const wave = (type, f, depth, p) => { const o = c.createOscillator(), a = c.createGain(); o.type = type; o.frequency.value = f; a.gain.value = depth; o.connect(a); if (p) a.connect(p); o.start(t); nodes.push(o); return a; };
+    for (const [s] of pitch) { wave('sine', 5.3 + Math.random(), 0.012, s.playbackRate); wave('triangle', 11 + 4 * Math.random(), 0.008, s.playbackRate); }      // no throat holds a note still
+    shake.gain.value = 1; growl.gain.value = 0.1; wave('sawtooth', 31 + 9 * v.pitch, 1).connect(growl); wave('sine', 47 + 13 * Math.random(), 0.6).connect(growl); growl.connect(shake.gain);
+    grit.curve = this.shaper; if (v.air) { const n = c.createBufferSource(), f = c.createBiquadFilter(), a = c.createGain(); n.buffer = this.white; n.loop = true; f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 0.7; a.gain.value = 0.5 * v.air; n.connect(f); f.connect(a); a.connect(mix); n.start(t); nodes.push(n); }
+    mouth.type = 'lowpass'; mouth.frequency.value = 420; mouth.Q.value = 0.8; body.type = 'peaking'; body.frequency.value = 950 * Math.sqrt(v.pitch); body.gain.value = 4; body.Q.value = 0.9; g.gain.value = 0.0001; mix.connect(shake); shake.connect(grit); grit.connect(mouth); mouth.connect(body); body.connect(g); g.connect(this.hits); const w = c.createGain(); w.gain.value = 0.25 + 0.3 * v.size; g.connect(w); w.connect(this.room);
+    return { v, g, mouth, growl, low, pitch, nodes };
+  }
+  // the breath runs out: softer, darker and a little lower
+  quiet(who, long = 0.2, only = null) {
+    const y = this.yells.get(who); if (!y || only && only !== y) return true; this.yells.delete(who); clearTimeout(y.end); const t = this.ctx.currentTime; if (y.mode === 'charge') (this.breath ||= new WeakMap()).set(who, t + 0.7); const fall = (p, k) => { p.cancelScheduledValues(t); p.setTargetAtTime(k, t, long / 2); };
+    fall(y.g.gain, 0.0001); fall(y.mouth.frequency, 500); for (const [o, k] of y.pitch) fall(o.playbackRate, y.v.pitch * k * 0.8); for (const n of y.nodes) n.stop(t + long * 3.5 + 0.05); return true;
+  }
+  hush() { for (const who of [...this.yells.keys()]) this.quiet(who, 0.05); }
+  // One recorded sound: never the same version twice in a row, and never quite the same pitch or loudness
+  real(kind, { gain = 1, rate = 1, at = 0 } = {}) {
+    const L = this.bank?.[kind]; if (!L) return false; const c = this.ctx, t = c.currentTime + 0.002 + at, { room = 0, sub = 0 } = FEEL[kind] || {}; let i = Math.floor(Math.random() * (L.length - 1)); if (i >= (this.was[kind] ?? 9)) i++; this.was[kind] = i;
+    const s = c.createBufferSource(), g = c.createGain(); s.buffer = L[i]; s.playbackRate.value = rate * (0.95 + Math.random() * 0.1); gain *= this.near; g.gain.value = 1.5 * gain * (0.88 + Math.random() * 0.24); s.connect(g); g.connect(this.hits); if (room) { const w = c.createGain(); w.gain.value = room; g.connect(w); w.connect(this.room); } s.start(t);
+    if (sub) { const o = c.createOscillator(), e = c.createGain(); o.frequency.setValueAtTime(92, t); o.frequency.exponentialRampToValueAtTime(40, t + 0.22); e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(sub * gain, t + 0.006); e.gain.exponentialRampToValueAtTime(0.0001, t + 0.26); o.connect(e); e.connect(this.hits); o.start(t); o.stop(t + 0.3); }
+    return true;
+  }
+  // A blow, as told by contact, meeting or dummy in hits.js. other is the made up sound for energy, and for when the recordings are missing
+  strike(list, other = 'hit') { if (!list || !this.bank) return this.play(other, { energy: true }); if (this.ready(list[0][0])) for (const [k, o] of list) this.real(k, o); }
   env(t, a, peak, len) { peak *= this.boost * this.near; const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + len); return g; }
   wire(node, big) { node.connect(this.out); if (big) node.connect(this.room); }
   // filtered noise: f0 to f1 is the filter sweep
@@ -31,8 +81,8 @@ export class Sound {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + len * 0.25); g.gain.setValueAtTime(vol, t + len * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + len); this.wire(g, true);
   }
   ready(name, gap = 0.03) { if (!this.ctx || this.muted || (this.ctx.state !== 'running' && !this.ctx.startRendering)) return false; const now = this.ctx.currentTime; if (now - (this.last[name] ?? -9) < gap && !this.ctx.startRendering) return false; this.last[name] = now; return true; }
-  play(name, { at = 0, depth = 0.3, level = 0 } = {}) {
-    if (!this.ready(name)) return; const t = this.ctx.currentTime + 0.002 + at, r = 0.92 + Math.random() * 0.16, m = level > 300 ? 1 : level / 300; this.boost = LOUD[name] || 1;      // short sounds need more level to be heard next to the big ones
+  play(name, { at = 0, depth = 0.3, level = 0, energy = false } = {}) {
+    if (!this.ready(name)) return; if (!energy && REAL[name] && this.real(REAL[name], { at })) return; const t = this.ctx.currentTime + 0.002 + at, r = 0.92 + Math.random() * 0.16, m = level > 300 ? 1 : level / 300; this.boost = LOUD[name] || 1;      // short sounds need more level to be heard next to the big ones
     switch (name) {
       case 'swing': this.noise(t, 0.20, 0.30, 700 * r, 2600 * r, { q: 1.4, attack: 0.04 }); break;
       case 'bigswing': this.noise(t, 0.32, 0.42, 350 * r, 1700 * r, { q: 1.2, attack: 0.07 }); break;
@@ -88,7 +138,10 @@ export class Sound {
     this.boost = 1;
   }
   // the same sounds from further away: loud() gives 0 to 1. For fights that are only watched, see show.js
-  afar(loud) { const at = f => (...a) => { const k = loud(); if (k < 0.04) return; this.near = k; try { f(...a); } finally { this.near = 1; } }; return { play: at((...a) => this.play(...a)), special: at((...a) => this.special(...a)), charge() {}, ready: () => true }; }
+  afar(loud) { const far = this, throats = new Set(), at = f => (...a) => { const k = loud(); if (k < 0.04) return; this.near = k; try { f(...a); } finally { this.near = 1; } }; return { play: at((...a) => this.play(...a)), special: at((...a) => this.special(...a)), charge() {}, ready: () => true, strike: at((...a) => this.strike(...a)),
+    // the yells of these fighters only: nobody else falls silent when a watched fight ends
+    get takes() { return far.takes; }, yells: this.yells, quiet: (who, ...a) => this.quiet(who, ...a), hush: () => { for (const who of throats) this.quiet(who, 0.05); throats.clear(); },
+    yell: (who, stage, form) => { const k = loud(); if (k < 0.04) return this.quiet(who, 0.12); throats.add(who); this.near = k; try { return this.yell(who, stage, form); } finally { this.near = 1; } } }; }
   // Each element has its own voice: one sound for the cast and one for the impact.
   special(el, part) {
     el = this.voice?.(el, part) || el;                              // the race specials borrow voices, see race-arts.js

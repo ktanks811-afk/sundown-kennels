@@ -86,7 +86,7 @@ export function makeDuel(G) {
   const still = { busy: false, ready() {} }, f1 = new THREE.Vector3(), f2 = new THREE.Vector3(), f3 = new THREE.Vector3(), f4 = new THREE.Vector3(), f5 = new THREE.Vector3(), line = new THREE.Vector3(0, 0, 1), put = (el, k) => { el.style.transform = `scaleX(${Math.max(0, k).toFixed(3)})`; };
   const enter = () => {
     endFeast(); ate = took = ''; prey = null;
-    sound.unlock(); document.body.classList.remove('won'); if (!on) foe.onStart?.(); on = true; punch = hits = 0; orbit = null; rival.repaint(foe.palette || { ...RIVAL.palette }); rival.show(true); hero.aura.dim = 0.45; document.body.classList.add('fighting');
+    sound.unlock(); document.body.classList.remove('won'); if (!on) foe.onStart?.(); on = true; punch = hits = 0; orbit = null; rival.repaint(foe.palette || { ...RIVAL.palette }); rival.voice = foe.name; rival.show(true); hero.aura.dim = 0.45; document.body.classList.add('fighting');
     A0.solo.end(); A0.holdOwn(); wide = 0; const armed = A0.weapon.id !== 'fists', any = L => L[Math.floor(Math.random() * L.length)]; if (A0.foe.chain) A0.foe.chain.root.position.set(0, 0, 0);
     // a practice rival brings a weapon when the player does
     A0.foe.steps = foe.net?.steps || null; { const s = foe.net ? foe.net.life : 1 + Math.floor((foe.level ? FORMS[foe.level - 1].rank : G.training.level) / 5); A0.foe.stages = () => s; } A0.foe.equip(foe.purse && foe.weapon || (armed ? any(WEAPONS.slice(1)).id : 'fists'), { quiet: true }); if (A0.foe.chain) A0.foe.chain.root.position.set(0, 0, 0); fight.hero.tool = A0.tool; fight.rival.tool = foe.weapon ? TOOLS.find(t => t.id === foe.tool) || null : armed ? any([null, TOOLS[0], TOOLS[1]]) : null; A0.refresh();
@@ -154,7 +154,7 @@ export function makeDuel(G) {
   addEventListener('keydown', e => { if (!on || $('menu').open || e.metaKey || e.ctrlKey) return; if (/^(Arrow|Space)/.test(e.code)) e.preventDefault(); keys.add(e.code); if (!e.repeat && e.code === 'KeyQ') swap(); if (!e.repeat && e.code === 'KeyE') swapTool(); if (KEY[e.code] && !e.repeat) fight.press(KEY[e.code]); }); addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', drop);
   return {
     fight, say, wreck, input, held, stick, pad, drop, leave, swap, swapTool,
-    pause() { if (!on || $('menu').open) return; paused = true; drop(); sound.charge(false); menu(foe.net ? 'Leave the duel?' : 'Paused', ''); }, back() { $(paused ? 'begin' : 'leave').click(); }, get on() { return on; }, get foe() { return foe; },
+    pause() { if (!on || $('menu').open) return; paused = true; drop(); sound.charge(false); sound.hush(); menu(foe.net ? 'Leave the duel?' : 'Paused', ''); }, back() { $(paused ? 'begin' : 'leave').click(); }, get on() { return on; }, get foe() { return foe; },
     offer(o) { foe = o; again = paused = alone = false; word = ''; menu(o.title, o.text); },
     versus(o) { if ($('menu').open) shut($('menu')); foe = o; again = paused = alone = false; word = ''; enter(); },
     note(t) { word = t; if (again && $('menu').open && !$('begin').disabled) menu($('mt').textContent, ''); },

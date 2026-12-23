@@ -66,6 +66,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
     TOUCH=1 node tests/run.cjs tests/titans.cjs 844 390   # titans (titan-bot.cjs: how hard they are)
     TOUCH=1 node tests/run.cjs tests/tag.cjs 844 390     # tag team, moment by moment (tagfight.cjs: whole fights, win rates)
     TOUCH=1 node tests/run.cjs tests/watch.cjs 844 390   # auto fight: the button and taking over (auto.cjs: whole fights, win rates, what the camera shows)
+    TOUCH=1 node tests/run.cjs tests/sounds.cjs 844 390   # recorded hits (screams.cjs: the yell while powering up); where they come from: tools/sounds/README.md
     TOUCH=1 node tests/run.cjs tests/account.cjs 844 390   # accounts
     node tests/online.cjs                       # two players: servers, challenges, duels, a dropped line (npm install first; SITE_URL=... tests a live site)
     node tests/app.cjs <a copy of this folder>       # offline play and updating
