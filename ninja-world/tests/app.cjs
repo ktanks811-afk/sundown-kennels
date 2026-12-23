@@ -1,6 +1,6 @@
 // node app.cjs <folder>   the app parts: button, offline play, updating (works on the folder given: use a copy)
 const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),path=require('path'),{execSync}=require('child_process');
-const SITE=process.argv[2],T={js:'text/javascript',html:'text/html',json:'application/json',webmanifest:'application/manifest+json',png:'image/png',jpg:'image/jpeg',woff2:'font/woff2'};let hits=[],down=false;
+const SITE=process.argv[2],T={svg:'image/svg+xml',js:'text/javascript',html:'text/html',json:'application/json',webmanifest:'application/manifest+json',png:'image/png',jpg:'image/jpeg',woff2:'font/woff2'};let hits=[],down=false;
 const srv=http.createServer((q,r)=>{if(down)return q.socket.destroy();let u=q.url.split('?')[0];if(u=='/')u='/index.html';hits.push(u);fs.readFile(path.join(SITE,u),(e,d)=>{if(e){r.statusCode=404;return r.end()}r.setHeader('content-type',T[u.split('.').pop()]||'application/octet-stream');r.setHeader('cache-control','max-age=0, must-revalidate');r.end(d)})}).listen(0);
 (async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--autoplay-policy=no-user-gesture-required']});
 const c=await b.newContext({hasTouch:true,isMobile:true,viewport:{width:740,height:360},deviceScaleFactor:1,userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'}),p=await c.newPage();

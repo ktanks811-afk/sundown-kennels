@@ -1,6 +1,6 @@
 // node tests/loading.cjs [width height]   the loading picture and the song, with the real clock, on a phone that refuses sound until it is touched
 const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),path=require('path'),{execSync}=require('child_process');
-const SITE=path.join(__dirname,'..'),OUT=path.join(__dirname,'out'),[,,w=844,h=390]=process.argv,T={js:'text/javascript',html:'text/html',json:'application/json',png:'image/png',jpg:'image/jpeg',wav:'audio/wav'};fs.mkdirSync(OUT,{recursive:true});
+const SITE=path.join(__dirname,'..'),OUT=path.join(__dirname,'out'),[,,w=844,h=390]=process.argv,T={svg:'image/svg+xml',js:'text/javascript',html:'text/html',json:'application/json',png:'image/png',jpg:'image/jpeg',wav:'audio/wav'};fs.mkdirSync(OUT,{recursive:true});
 // this Chromium cannot play m4a, so a tone stands in for the song
 const wav=path.join(OUT,'tone.wav');execSync(`ffmpeg -v error -y -f lavfi -i sine=300:d=20 ${wav}`);let song=true,bad=0;const ok=(n,v,m='')=>{if(!v)bad++;console.log(v?'ok  ':'FAIL',n,m)};
 const srv=http.createServer((q,r)=>{let u=q.url.split('?')[0];if(u=='/')u='/index.html';const f=u=='/song.m4a'?(song?wav:'none'):path.join(SITE,u);fs.readFile(f,(e,d)=>{if(e){r.statusCode=404;return r.end()}r.setHeader('content-type',T[f.split('.').pop()]||'application/octet-stream');r.end(d)})}).listen(0);

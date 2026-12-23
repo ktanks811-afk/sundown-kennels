@@ -1,6 +1,6 @@
 // node run.cjs <script.cjs> [width height]   opens the game in headless Chromium with the clock stopped; TOUCH=1 emulates a phone, NEW=1 is a first-time player
 const {chromium}=require('playwright'),fs=require('fs'),http=require('http'),path=require('path');
-const SITE=process.env.SITE||path.join(__dirname,'..'),T={js:'text/javascript',html:'text/html',json:'application/json',png:'image/png',jpg:'image/jpeg',glb:'model/gltf-binary'};
+const SITE=process.env.SITE||path.join(__dirname,'..'),T={svg:'image/svg+xml',js:'text/javascript',html:'text/html',json:'application/json',png:'image/png',jpg:'image/jpeg',glb:'model/gltf-binary'};
 const srv=http.createServer((q,r)=>{let u=q.url.split('?')[0];if(u=='/')u='/index.html';fs.readFile(path.join(SITE,u),(e,d)=>{if(e){r.statusCode=404;return r.end()}r.setHeader('content-type',T[u.split('.').pop()]||'');const g=/^bytes=(\d+)-(\d*)$/.exec(q.headers.range||'');if(g){const a=+g[1],z=g[2]?+g[2]:d.length-1;r.statusCode=206;r.setHeader('accept-ranges','bytes');r.setHeader('content-range',`bytes ${a}-${z}/${d.length}`);return r.end(d.subarray(a,z+1))}r.end(d)})}).listen(0);
 const [,,script,w=844,h=390]=process.argv;
 (async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--autoplay-policy=no-user-gesture-required']});
