@@ -13,6 +13,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `game.js` starts the game and switches between the dojo and the world
 - `song.js` the loading song (`song.m4a`, made by Kimari; without the file the game starts in silence): from opening the game until the player is in the world. The loading picture is `loading.jpg`; `game.js` takes it away once everything is loaded and has been drawn once
 - `form-tricks.js` each element's trick and each level's twist in words; `form-fight.js` how a trick opens, plays and lands; `forms-screen.js` the Forms screen with "Try it" (test: `tests/forms.cjs`)
+- `radio.js` the radio of the open world: Kimari's songs while roaming and through the fights there, in three stations (test: `tests/radio.cjs`)
 - `dojo.js` home screen, forms and character creator; `explore.js` open world
 - `duel.js`, `rivals.js` the fights and the 15 rivals (add rivals only at the end: saves count by position)
 - `first.js` the first start: name, clothes, and the free scroll with its odds
@@ -74,4 +75,5 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
     TOUCH=1 node tests/run.cjs tests/sounds.cjs 844 390   # recorded hits (screams.cjs: the yell while powering up); where they come from: tools/sounds/README.md
     TOUCH=1 node tests/run.cjs tests/account.cjs 844 390   # accounts on the device; account-online.cjs and accounts.sql test the online ones against a local database
     node tests/online.cjs                       # two players: servers, challenges, duels, a dropped line (npm install first; SITE_URL=... tests a live site)
+    node tests/waves.cjs                        # demon waves with two players side by side; N=4 for a full team
     node tests/app.cjs <a copy of this folder>       # offline play and updating
