@@ -1,4 +1,4 @@
-// Playing online: the server list, the other players in the world, challenges, and the line a duel runs over. The servers are in api/online.js.
+// Playing online: finding a server, the other players in the world, challenges, and the line a duel runs over. The servers are in api/online.js.
 //   const online = makeOnline(G, enter);     // enter(): goes from the home screen into the world
 //   online.step(dt)                          // every frame in the world; draws the others near the player
 //   online.players()                         // everyone else on this server, for the small map
@@ -26,6 +26,8 @@ import { BeastFX } from './beast-fx.js';
 import { clipOf } from './beast-moves.js';
 import { formWith } from './soul.js';
 import { readScars, scarred } from './horror-body.js';
+import { makeSocial } from './social.js';
+import { teach } from './poses.js';
 const $ = id => document.getElementById(id), REFRESH = 120000, clamp = THREE.MathUtils.clamp, r2 = v => Math.round(v * 100) / 100;
 const WHY = { busy: n => `${n} is busy`, no: n => `${n} said not now`, left: n => `${n} left`, quiet: n => `${n} did not answer` };
 const weaponOf = id => WEAPONS.some(w => w.id === id) ? id : 'fists', toolOf = id => TOOLS.find(t => t.id === id) || null, formOf = level => FORMS[clamp(Math.round(level) || 1, 1, FORMS.length) - 1];
@@ -36,7 +38,7 @@ const stepsOf = me => id => +(me.forged || '')[WEAPONS.findIndex(w => w.id === i
 
 export function makeOnline(G, enter) {
   const { hero, sound, view, touch } = G, sid = [...crypto.getRandomValues(new Uint8Array(16))].map(v => v.toString(16).padStart(2, '0')).join(''), others = new Map(), MAX = touch ? 3 : 6;
-  let ws = null, next = null, own = 0, born = 0, fails = 0, want = false, room = -1, going = -1, name = '', servers = [], since = 0, check = 0, told = '', asking = null, asked = null, duel = null, closest = null, drawn = 0, wait = 0;
+  let ws = null, next = null, own = 0, trying = '', flyTo = 0, flyT = 0, scored = null, born = 0, fails = 0, want = false, room = -1, going = -1, name = '', since = 0, check = 0, told = '', asking = null, asked = null, duel = null, closest = null, drawn = 0, wait = 0;
   const send = m => { if (ws?.readyState === 1) ws.send(JSON.stringify(m)); }, joined = () => room >= 0, el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }, inWorld = () => document.body.classList.contains('world');
   const me = () => ({ name: G.maker.name, level: G.level, weapon: G.armory.weapon.id, tool: G.armory.tool?.id || null, ranks: pack(G.skills.ranks()), pose: G.poses.id, kin: G.kin.line(), forged: G.armory.forged, life: G.armory.life.stage, fusion: packFusion(G.fusion.power), scars: G.horror?.line || '', build: G.build?.line || '', outfit: G.maker.outfit });
 
@@ -44,34 +46,40 @@ export function makeOnline(G, enter) {
   const connect = (n = 0) => {
     want = true; if (next) return; const w = next = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/online`), again = (k, ms) => { if (next === w) next = null; clearTimeout(wait); wait = setTimeout(() => { if (want && !next && (k || !ws)) connect(k); }, ms); }; let up = false, over = false;
     const late = setTimeout(() => w.close(), 8000);
-    w.onopen = () => w.send(JSON.stringify({ t: 'hi', sid, n }));
+    w.onopen = () => w.send(JSON.stringify({ t: 'hi', sid, n, tok: G.account?.session()?.token }));
     w.onmessage = e => {
       let m; try { m = JSON.parse(e.data); } catch { return; } if (up) { if (w === ws) hear(m); return; }
       if (m.t === 'else') { over = true; clearTimeout(late); w.close(); again(n + 1, 150 + Math.random() * 300); return; }      // the players are on another copy of the server
       if (m.t !== 'hi') return; up = true; own = m.id; clearTimeout(late); const old = ws; ws = w; next = null; born = Date.now(); fails = 0; if (old && old !== w) old.close();
-      if (!m.back && joined()) { waves.lost(); going = room; room = -1; shows.clear(); others.forEach(drop); others.clear(); if (duel) lose(); } if (duel && !m.duel) lose(); if (duel?.up && !duel.done && G.duel.fight.hero.dead) send({ t: 'ko' }); if (!joined() && going >= 0) send({ t: 'join', room: going, me: me() }); paint();
+      if (!m.back && joined()) { waves.lost(); going = room; room = -1; shows.clear(); others.forEach(drop); others.clear(); if (duel) lose(); } if (duel && !m.duel) lose(); if (duel?.up && !duel.done && G.duel.fight.hero.dead) send({ t: 'ko' }); if (!joined()) { if (going >= 0) { trying = 'join'; send({ t: 'join', room: going, me: me() }); } else if (trying) play(trying === 'play' ? '' : trying); } paint();
     };
     w.onclose = () => { clearTimeout(late); if (over) return; if (w === ws) { ws = null; if (want) again(0, 300); return; } if (up || !want) { if (next === w) next = null; return; } if (++fails > 5 && !ws) return giveUp(); again(0, 500 * fails); };
   };
   const hangUp = () => { want = false; clearTimeout(wait); const a = ws, b = next; ws = next = null; a?.close(); b?.close(); };
-  const giveUp = () => { const was = joined(); hangUp(); next = null; fails = 0; clear(); servers = null; if (duel) lose(); if (was) G.busy('Lost the server', 3); paint(); };
-  const clear = () => { waves.clear(); if ($('spot').open) shut($('spot')); shows.clear(); if (live) { live = false; for (const k of ['crowd', 'camps', 'events', 'scars']) G.explore[k].server(null); } others.forEach(drop); others.clear(); room = going = -1; asking = null; if (asked) { asked = null; shut($('asked')); } };
-  const quit = () => { if (duel) endDuel(); if (joined()) send({ t: 'leave' }); clear(); if (want) hangUp(); told = ''; paint(); };
+  const giveUp = () => { const was = joined(); hangUp(); next = null; fails = 0; clear(); if (duel) lose(); if (was || trying) G.busy(was ? 'Lost the server' : 'The servers did not answer. Check your connection.', 4); trying = ''; rush = false; paint(); };
+  const clear = () => { waves.clear(); if ($('spot').open) shut($('spot')); shows.clear(); if (live) { live = false; for (const k of ['crowd', 'camps', 'events', 'scars']) G.explore[k].server(null); } others.forEach(drop); others.clear(); room = going = -1; asking = null; flyTo = 0; social.hush(); if (asked) { asked = null; shut($('asked')); } };
+  const quit = () => { if (duel) endDuel(); if (joined()) send({ t: 'leave' }); clear(); if (want) hangUp(); told = trying = ''; paint(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden && want && !ws && !next) connect(); });
 
   // the world itself: its fighters, camps, craters and events are the same for everybody on a server. The player's own come back when they leave
   let live = false, ahead = 0; const share = m => { ahead = m.now - Date.now(); const X = G.explore, now = () => Date.now() + ahead, to = t => x => send({ t, ...x }); X.events.server({ now, host: () => ![...others.keys()].some(id => id < own), spots: () => [X.pos, ...[...others.values()].filter(o => o.there).map(o => o.pos)], send: to('event') }); X.crowd.server({ now, gone: m.gone || [], send: to('crowd') }); X.camps.server({ l: (m.camps || []).map(([i, n, at]) => [i, n, at - ahead]), send: i => send({ t: 'camp', i }) }); X.scars.server({ land: m.land, send: to('scar') }); return true; };
 
+  const social = makeSocial(G, { send: m => send(m), joined: () => joined(), paint: () => paint(), stale() { listed = ''; }, jump: (n, id) => jump(n, id), has: id => others.has(id), get: id => others.get(id), ids: () => [...others.keys()] });
+
   // ---------- what the server says
-  const add = (id, m, w) => { const o = { id, me: { name: String(m?.name || 'Ninja'), level: clamp(Math.round(+m?.level) || 1, 1, 300), weapon: weaponOf(m?.weapon), tool: toolOf(m?.tool)?.id || null, ranks: unpack(m?.ranks), pose: String(m?.pose || ''), forged: /^[0-3]{10,16}$/.test(m?.forged) ? m.forged : '', kin: readKin(m?.kin), life: clamp(Math.round(+m?.life) || 1, 1, 5), fusion: readFusion(m?.fusion), scars: readScars(m?.scars), outfit: m?.outfit || null }, pos: new THREE.Vector3(), goal: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, lean: 0, heard: 0, there: false, far: 1e9, key: '' }; o.key = JSON.stringify(o.me.outfit); return Object.assign(others.get(id) || (others.set(id, o), o), { me: o.me, key: o.key }), w && place(id, w), others.get(id); };
+  const add = (id, m, w) => { const o = { id, me: { name: String(m?.name || 'Ninja'), acc: /^\w{3,16}$/.test(m?.acc) ? m.acc : '', crew: m?.crew && typeof m.crew === 'object' ? m.crew : null, traitor: !!m?.traitor, level: clamp(Math.round(+m?.level) || 1, 1, 300), weapon: weaponOf(m?.weapon), tool: toolOf(m?.tool)?.id || null, ranks: unpack(m?.ranks), pose: String(m?.pose || ''), forged: /^[0-3]{10,16}$/.test(m?.forged) ? m.forged : '', kin: readKin(m?.kin), life: clamp(Math.round(+m?.life) || 1, 1, 5), fusion: readFusion(m?.fusion), scars: readScars(m?.scars), outfit: m?.outfit || null }, pos: new THREE.Vector3(), goal: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, lean: 0, heard: 0, there: false, far: 1e9, key: '' }; o.key = JSON.stringify(o.me.outfit); return Object.assign(others.get(id) || (others.set(id, o), o), { me: o.me, key: o.key }), w && place(id, w), others.get(id); };
   const place = (id, w) => {
     const o = others.get(id); if (!o || !Array.isArray(w) || ![0, 1, 2, 3, 4, 5, 7, 8].every(i => Number.isFinite(w[i]))) return; const now = performance.now() / 1000, dt = clamp(now - o.heard, 0.05, 1); o.vel.set(w[0], w[1], w[2]).sub(o.goal).divideScalar(dt).clampLength(0, 330); o.goal.set(clamp(w[0], -8000, 8000), clamp(w[1], -50, 3000), clamp(w[2], -8000, 8000)); if (!o.there || now - o.heard > 2) o.vel.set(0, 0, 0); if (!o.there || o.pos.distanceTo(o.goal) > 500) o.pos.copy(o.goal); o.there = true; o.heard = now; o.goalYaw = w[3]; o.goalLean = clamp(w[4], -2, 2); o.count = w[5]; o.move = String(w[6]); o.pace = clamp(w[7], 0.3, 3); o.form = isRaceId(w[8]) || w[8] === FINAL && o.me.kin?.dna ? w[8] : Math.round(clamp(w[8], 0, 300)); o.big = w[10] > 0 && isRaceId(o.form) ? clamp(w[10], 50, 120) : 0; o.clip = String(w[9] || ''); o.ray = o.big && [11, 12, 13].every(i => Number.isFinite(w[i])) && w[13] !== undefined ? [w[11], w[12], w[13]] : null;
   };
   const nameOf = id => others.get(id)?.me.name || 'They';
   const HEAR = {
-    rooms(m) { servers = m.l; if (rush && !joined() && going < 0) { let i = -1; m.l.forEach(([, now, cap], k) => { if (now < cap && (i < 0 || now > m.l[i][1])) i = k; }); if (i >= 0) { going = i; send({ t: 'join', room: i, me: me() }); } } paint(); },
-    full() { going = -1; rush = false; G.busy('That server is full', 2.5); paint(); },
-    in(m) { room = going = m.room; name = m.name; live = share(m); for (const p of m.l) { add(p.id, p.me, p.w); if (p.show) shows.hear({ k: 'on', id: p.id, c: p.show }); } if (m.event) G.explore.events.told(m.event); told = JSON.stringify(me()); sound.play('appear'); if ($('net').open) shut($('net')); paint(); if (!inWorld()) enter(); else G.explore.banner(name, ''); send({ t: 'waves', k: 'look' }); if (rush) { rush = false; setTimeout(() => waves.lobby(), 700); } },
+    ...social.hear,
+    rooms() { paint(); },
+    full() { const was = trying; trying = ''; going = -1; if (was === 'join') return play(); rush = false; G.busy(was && was !== 'play' ? 'That server is full' : 'Every server is full. Try again soon.', 3); if (!joined() && !$('net').open) hangUp(); paint(); },
+    away(m) { trying = ''; rush = false; G.busy(`${m.to} is not on a server now`, 3); if (!joined() && !$('net').open) hangUp(); },
+    near(m) { trying = ''; flyTo = m.id; flyT = 0; },
+    score(m) { scored = m; if (duel?.shown && $('menu').open) { $('mp').hidden = false; $('mp').append(` ${scoreText()}`); } },
+    in(m) { if (joined()) clear(); trying = ''; flyTo = m.near || 0; flyT = 0; $('msg').textContent = ''; room = going = m.room; name = m.name; live = share(m); for (const p of m.l) { add(p.id, p.me, p.w); if (p.show) shows.hear({ k: 'on', id: p.id, c: p.show }); } if (m.event) G.explore.events.told(m.event); told = JSON.stringify(me()); sound.play('appear'); if ($('net').open) shut($('net')); paint(); if (!inWorld()) enter(); else G.explore.banner(name, ''); send({ t: 'waves', k: 'look' }); if (rush) { rush = false; setTimeout(() => waves.lobby(), 700); } },
     new(m) { const o = add(m.id, m.me); if (inWorld() && !duel) G.explore.banner(o.me.name, 'joined'); paint(); },
     me(m) { if (others.has(m.id)) { add(m.id, m.me); paint(); } },
     bye(m) { shows.hear({ k: 'off', id: m.id }); const o = others.get(m.id); if (o) drop(o); others.delete(m.id); paint(); },
@@ -91,7 +99,7 @@ export function makeOnline(G, enter) {
     clash(m) { if (duel) G.duel.fight.clash(+m.s?.[0]); },
     eat() { if (duel?.shown) G.duel.devoured(); },
     stagger() { if (duel) G.duel.fight.told('stagger'); },
-    over(m) { if (!duel) return; duel.done = true; duel.why = m.why; if (m.why !== 'ko' && m.why !== 'time' && performance.now() - duel.at < 10000) duel.foe.worth = duel.foe.purse = [0, 0, 0]; const go = () => G.duel.fight.finish(!!m.won); if (duel.up) go(); else duel.late = go; },
+    over(m) { if (!duel) return; if (m.why === 'refused') { duel.foe.worth.fill(0); duel.foe.purse.fill(0); } duel.done = true; duel.why = m.why; if (m.why !== 'ko' && m.why !== 'time' && performance.now() - duel.at < 10000) { duel.foe.worth.fill(0); duel.foe.purse.fill(0); } const go = () => G.duel.fight.finish(!!m.won); if (duel.up) go(); else duel.late = go; },
     gone() { if (!duel) return; if (!duel.shown) { const n = duel.o.me.name; duel = null; G.busy(`${n} left`, 2.5); return; } duel.gone = true; G.duel.gone(leftWord(duel)); },
     waves(m) { waves.hear(m); },
     else() { if (!duel && !next) connect(1); },
@@ -106,12 +114,13 @@ export function makeOnline(G, enter) {
     const d = duel = { id: m.id, o, place, up: false, shown: false, done: false, foe: {} }; const L = await look(o.me.outfit); if (duel !== d) return; d.look = L; L.src = ['@', o.id]; if (JSON.stringify(me()) !== told) tell(); send({ t: 'ready' });
   };
   const begin = () => {
-    const d = duel, { o } = d, f = formOf(o.me.level); d.up = d.done = d.gone = false; d.late = null; d.why = ''; d.at = performance.now();
-    d.foe = Object.assign(d.foe, { name: o.me.name, palette: paletteOf(o.me.outfit, o.me.level), level: f.level, difficulty: 1, worth: WORTH.practice, purse: PURSE.practice, weapon: weaponOf(o.me.weapon), tool: o.me.tool, net: { id: o.id, pose: o.me.pose, steps: stepsOf(o.me), life: o.me.life, fusion: o.me.fusion, stats: statsFor(f.element, G.training.might(f.rank, f.element)), ranks: o.me.ranks, kin: o.me.kin, scars: o.me.scars, build: o.me.build, body: bodyOf(o.me), weapon: weaponOf, tool: toolOf, send: (t, s) => send(s ? { t, s } : { t }) },
-      onEnd: won => { const n = d.foe.name; return d.why === 'time' ? 'Time is up.' : d.why === 'ko' ? '' : won ? `${n} left the duel.` : 'You lost the connection.'; }, onAgain() { if (JSON.stringify(me()) !== told) tell(); send({ t: 'ready' }); }, onLeave() { if (duel === d) { duel = null; send({ t: 'quit' }); } G.explore.grounds.close(); G.rival.dress(null); G.rival.evolve(null); paint(); } });
+    const d = duel, { o } = d, f = formOf(o.me.level); scored = null; d.up = d.done = d.gone = false; d.late = null; d.why = ''; d.at = performance.now();
+    d.foe = Object.assign(d.foe, { name: o.me.name, palette: paletteOf(o.me.outfit, o.me.level), level: f.level, difficulty: 1, worth: [...WORTH.practice], purse: [...PURSE.practice], weapon: weaponOf(o.me.weapon), tool: o.me.tool, net: { id: o.id, pose: o.me.pose, steps: stepsOf(o.me), life: o.me.life, fusion: o.me.fusion, stats: statsFor(f.element, G.training.might(f.rank, f.element)), ranks: o.me.ranks, kin: o.me.kin, scars: o.me.scars, build: o.me.build, body: bodyOf(o.me), weapon: weaponOf, tool: toolOf, send: (t, s) => send(s ? { t, s } : { t }) },
+      onEnd: won => { const n = d.foe.name; if (d.why === 'refused') return 'This duel did not count.'; if (won && scored) return scoreText(); return d.why === 'time' ? 'Time is up.' : d.why === 'ko' ? '' : won ? `${n} left the duel.` : 'You lost the connection.'; }, onAgain() { if (JSON.stringify(me()) !== told) tell(); send({ t: 'ready' }); }, onLeave() { if (duel === d) { duel = null; send({ t: 'quit' }); } G.explore.grounds.close(); G.rival.dress(null); G.rival.evolve(null); paint(); } });
     const go = () => { if (duel !== d) return; $('msg').textContent = ''; if (!d.shown) { d.shown = true; for (const x of others.values()) hide(x); G.rival.dress(d.look); G.explore.versus(G.explore.grounds.open(d.place), d.foe); } else G.duel.versus(d.foe); d.up = true; d.late?.(); if (d.gone) G.duel.gone(leftWord(d)); };
     G.motion.wipe(go);
   };
+  const scoreText = () => scored ? [scored.streak > 1 && `Win streak ${scored.streak}.`, `World rank ${scored.rank}.`].filter(Boolean).join(' ') : '';
   const leftWord = d => /ko|time/.test(d.why) ? `${d.foe.name} left.` : '';      // otherwise the result has said it
   const endDuel = () => { const d = duel; if (!d) return; if (d.shown) G.duel.leave(); if (duel === d) { duel = null; send({ t: 'quit' }); $('msg').textContent = ''; } };
   // the line was gone for too long and the server ended the duel
@@ -129,24 +138,29 @@ export function makeOnline(G, enter) {
   $('askyes').onclick = () => { if (!asked) return; send({ t: 'yes', id: asked.id }); G.busy(`Duel with ${asked.me.name}`, 8); asked = null; shut($('asked')); }; $('askno').onclick = () => shut($('asked'));
   $('asked').addEventListener('close', () => { if (asked) { send({ t: 'nah', id: asked.id }); asked = null; } });
 
-  // ---------- the list of servers, and of the players on the one being played on
-  const rank = o => { const f = formOf(o.me.level); return `${raceOf(o.me.kin?.race)?.name || ''} ${f.element} level ${f.rank}`.trim(); }, status = t => $('netsay').textContent = t;
+  // ---------- one button to play: the server picks the best place (api/online.js). `to` is a friend to go to
+  const play = (to = '') => { if (duel || waves.on) return; trying = to || 'play'; if (ws) send({ t: 'play', me: me(), ...(to ? { to } : {}) }); else connect(); };
+  const start = () => { if (!G.power) return $('gift').click(); if (trying || joined()) return; G.busy('Finding players', 9); play(); };
+  const jump = (name, id) => { if (!G.power) { shut($('net')); return $('gift').click(); } if (duel || waves.on) return; shut($('net')); if (others.has(id)) { flyTo = id; flyT = 1; return; } G.busy('On the way', 6); play(name); };
+
+  // ---------- the players on this server
+  const rank = o => { const f = formOf(o.me.level); return `${raceOf(o.me.kin?.race)?.name || ''} ${f.element} level ${f.rank}`.trim(); };
   let listed = ''; const paint = () => {
-    const n = others.size; $('wnet').textContent = joined() ? `Players ${n + 1}` : 'Online'; if (!$('net').open) return; $('nethead').textContent = joined() ? name : 'Servers'; $('netleave').hidden = $('netwaves').hidden = !joined(); status(joined() ? n ? '' : 'Nobody else is here yet.' : servers === null ? 'The servers did not answer. Check your connection.' : !servers.length ? 'Looking for servers' : ''); $('netretry').hidden = joined() || servers !== null;
-    const L = joined() ? [...others.values()].map(o => [o.id, o.me.name, `${rank(o)}${o.there ? `, ${Math.max(10, Math.round(G.explore.pos.distanceTo(o.goal) / 10) * 10)} m` : ''}`, o.busy, asking === o.id]) : (servers || []).map(([a, b, c]) => [a, b, c, going]), key = JSON.stringify([room, L]); if (key === listed) return; listed = key;
-    $('netlist').replaceChildren(...(joined() ? L.map(([id, who, sub, busy, wait]) => el('div', { className: 'netrow' }, el('b', { textContent: who }), el('span', { textContent: busy ? 'Fighting' : sub }), el('button', { textContent: 'Fly to', disabled: !others.get(id).there, onclick: () => { const o = others.get(id); if (!o) return; shut($('net')); G.motion.wipe(() => G.explore.join(o.goal)); } }), el('button', { textContent: wait ? 'Asked' : 'Duel', className: 'go', disabled: busy || wait, onclick: () => challenge(others.get(id)) })))
-      : L.map(([who, now, cap], i) => el('div', { className: 'netrow' }, el('b', { textContent: who }), el('span', { textContent: `${now} of ${cap} players` }), el('button', { textContent: going === i ? 'Joining' : 'Join', className: 'go', disabled: now >= cap || going >= 0, onclick: () => { going = i; send({ t: 'join', room: i, me: me() }); paint(); } })))));
+    const n = others.size; $('wnet').textContent = joined() ? `Players ${n + 1}` : 'Online'; if (!$('net').open) return; $('netwaves').hidden = !joined() || social.tab !== 'players'; if (social.tab !== 'players') return social.paint(); if (!joined()) return;
+    $('netsay').textContent = n ? name : `${name}. Nobody else is here yet.`;
+    const L = [...others.values()].map(o => [o.id, o.me.name, `${rank(o)}${o.there ? `, ${Math.max(10, Math.round(G.explore.pos.distanceTo(o.goal) / 10) * 10)} m` : ''}`, o.busy, asking === o.id, o.me.crew, o.me.traitor]), key = JSON.stringify([room, L, social.state()]); if (key === listed) return; listed = key;
+    $('netlist').replaceChildren(...L.map(([id, who, sub, busy, wait, crew, bad]) => el('div', { className: 'netrow' }, social.badge(crew), social.traitor(bad), el('b', { textContent: who }), el('span', { textContent: busy ? 'Fighting' : sub }), ...social.buttons(others.get(id)), el('button', { textContent: 'Fly to', disabled: !others.get(id).there, onclick: () => { const o = others.get(id); if (!o) return; shut($('net')); G.motion.wipe(() => G.explore.join(o.goal)); } }), el('button', { textContent: wait ? 'Asked' : 'Duel', className: 'go', disabled: busy || wait, onclick: () => challenge(others.get(id)) }))));
   };
-  const lobby = () => { listed = ''; if (!joined()) { servers = []; going = -1; if (ws) send({ t: 'leave' }); else connect(); } open($('net')); paint(); };
-  $('wnet').onclick = lobby; $('online').onclick = () => G.power ? lobby() : $('gift').click(); $('hwaves').onclick = () => { if (!G.power) return $('gift').click(); rush = !joined(); if (joined()) waves.lobby(); else lobby(); }; $('netclose').onclick = () => shut($('net')); $('netretry').onclick = () => { servers = []; paint(); connect(); }; $('netleave').onclick = () => { if (duel || !ws) { shut($('net')); return quit(); } send({ t: 'leave' }); clear(); told = listed = ''; servers = []; paint(); };
-  $('net').addEventListener('close', () => { if (!joined() && going < 0) rush = false; if (!joined() && going < 0) hangUp(); }); $('meet').onclick = () => challenge(closest);
+  const lobby = tab => { if (!want) connect(); social.open(tab); };
+  $('wnet').onclick = () => joined() ? lobby('players') : start(); $('online').onclick = start; $('hwaves').onclick = () => { if (!G.power) return $('gift').click(); if (joined()) return waves.lobby(); rush = true; start(); }; $('hfriends').onclick = () => lobby('friends'); $('netclose').onclick = () => shut($('net'));
+  $('net').addEventListener('close', () => { if (!joined() && going < 0 && !trying) hangUp(); }); $('meet').onclick = () => challenge(closest);
   const tell = () => { told = JSON.stringify(me()); send({ t: 'me', me: me() }); };
 
   // ---------- the others in the world: the nearest ones as full ninjas, everyone in sight with their name
   const pool = [], tags = $('tags'), v = new THREE.Vector3(); let making = false;
   const hide = o => { if (o.body) { o.body.n.show(false); o.body.o = null; o.body = null; } }, drop = o => { hide(o); unbeast(o); o.tag?.remove(); o.tag = null; };
   const bodyFor = o => {
-    let b = pool.find(b => !b.o && b.key === o.key) || pool.find(b => !b.o); if (!b) { if (pool.length >= MAX || making) return; making = true; loadNinja(null, { from: hero, moves: hero }).then(n => { n.show(false); G.stage.scene.add(n.object); new Arms(n, G.stage.scene); n.travel = false; pool.push({ n, o: null, key: null, busy: false }); }).catch(console.error).finally(() => { making = false; }); return; }
+    let b = pool.find(b => !b.o && b.key === o.key) || pool.find(b => !b.o); if (!b) { if (pool.length >= MAX || making) return; making = true; loadNinja(null, { from: hero, moves: hero }).then(n => { n.show(false); G.stage.scene.add(n.object); new Arms(n, G.stage.scene); teach(n); n.travel = false; pool.push({ n, o: null, key: null, busy: false }); }).catch(console.error).finally(() => { making = false; }); return; }
     if (b.busy) return; b.o = o; o.body = b; o.seen = -1; b.n.object.position.copy(o.pos).sub(G.explore.base); if (b.key === o.key) return dressed(b); b.busy = true; const key = o.key; look(o.me.outfit).then(L => { b.n.dress(L); b.n.repaint(paletteOf(o.me.outfit, o.me.level)); b.key = key; b.kin = null; if (b.o) dressed(b); }).catch(console.error).finally(() => { b.busy = false; });
   };
   const dressed = b => { b.n.show(true); b.n.aura.dim = 0.6; };
@@ -169,15 +183,15 @@ export function makeOnline(G, enter) {
       } else if (b && b.key !== o.key && !b.busy) hide(o);
       // the name over their head
       if (!o.tag) { o.tag = el('div', { className: 'nametag soft' }, el('b'), el('span')); tags.append(o.tag); } v.copy(o.pos).y += 2.7 + Math.min(6, o.far * 0.012); v.project(cam); const on = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && o.far < 2500; o.tag.hidden = !on; if (!on) return;
-      const t = o.me.name, d = o.far > 60 ? `${Math.round(o.far / 10) * 10} m` : ''; if (o.tag.firstChild.textContent !== t) o.tag.firstChild.textContent = t; if (o.tag.lastChild.textContent !== d) o.tag.lastChild.textContent = d; o.tag.style.transform = `translate(${((v.x + 1) / 2 * view.w - view.left).toFixed(1)}px,${((1 - v.y) / 2 * view.h).toFixed(1)}px) translate(-50%,-100%)`;
+      { const k = JSON.stringify([o.me.crew, o.me.traitor, o.me.name]); if (o.tag.dataset.k !== k) { o.tag.dataset.k = k; o.tag.querySelector('b').replaceChildren(...[social.badge(o.me.crew), social.traitor(o.me.traitor), o.me.name].filter(Boolean)); } } social.bubble(o, dt); const d = o.far > 60 ? `${Math.round(o.far / 10) * 10} m` : ''; if (o.tag.lastChild.textContent !== d) o.tag.lastChild.textContent = d; o.tag.style.transform = `translate(${((v.x + 1) / 2 * view.w - view.left).toFixed(1)}px,${((1 - v.y) / 2 * view.h).toFixed(1)}px) translate(-50%,-100%)`;
     });
   };
 
   return {
-    shows, waves, draw(renderer, camera) { if (joined()) shows.draw(renderer, camera); }, quit, challenge, lobby, players: () => joined() ? [...others.values()].filter(o => o.there) : [], get joined() { return joined(); }, get dueling() { return !!duel; }, get closest() { return closest; }, get bodies() { return pool.filter(b => b.o).length; }, others,
+    social, play, jump, shows, waves, draw(renderer, camera) { if (joined()) shows.draw(renderer, camera); }, quit, challenge, lobby, players: () => joined() ? [...others.values()].filter(o => o.there) : [], get joined() { return joined(); }, get dueling() { return !!duel; }, get closest() { return closest; }, get bodies() { return pool.filter(b => b.o).length; }, others,
     step(dt, base, cam, busy) {
       document.body.classList.toggle('online', joined());
-      if (!joined()) { $('meet').hidden = true; return; } shows.report(dt); shows.step(dt, cam); waves.step(dt); if (!duel?.shown) draw(dt, base, cam); const c = closest; $('meet').hidden = !c; if (c && $('meet').textContent !== `Duel ${c.me.name}`) $('meet').textContent = `Duel ${c.me.name}`;
+      if (!joined()) { $('meet').hidden = true; return; } social.step(dt); if (flyTo && !duel && (flyT += dt) > 0.7) { const o = others.get(flyTo); if (o?.there) { flyTo = 0; G.motion.wipe(() => { if (joined()) G.explore.join(o.goal); }); } else if (flyT > 8) flyTo = 0; } shows.report(dt); shows.step(dt, cam); waves.step(dt); if (!duel?.shown) draw(dt, base, cam); const c = closest; $('meet').hidden = !c; if (c && $('meet').textContent !== `Duel ${c.me.name}`) $('meet').textContent = `Duel ${c.me.name}`;
       if ((since += dt) > 0.12) { since = 0; const p = G.explore.pos, r = hero.object.rotation, s = [r2(p.x), r2(p.y), r2(p.z), r2(Math.atan2(Math.sin(r.y), Math.cos(r.y))), r2(r.x), hero.starts, hero.transforming ? 'PowerUp' : hero.current, r2(hero.speed < 0.1 ? 1 : hero.speed), hero.form?.level || 0], B = G.explore.beast, _ = B.on && B.beast && (s[3] = r2(Math.atan2(Math.sin(B.facing), Math.cos(B.facing))), s.push(B.beast.move.name || '', Math.round(B.height)), B.ray && s.push(...B.ray)), m = JSON.stringify({ t: 'w', s, b: busy ? 1 : 0 }); if (m !== this.last || (this.still = (this.still || 0) + 1) > 8) { this.last = m; this.still = 0; if (ws?.readyState === 1) ws.send(m); } }
       if ((check += dt) > 1) { check = 0; if (!duel && JSON.stringify(me()) !== told) tell(); if ($('net').open) paint(); if (!duel && !asking && !asked && ws && !next && Date.now() - born > REFRESH) connect(); }
     },

@@ -1,13 +1,16 @@
 // The online servers: who is on each one, where they are in the world, challenges, and duels between two players.
-// Runs as one Vercel function over WebSockets. Nothing is stored: a server is the people on it right now.
-// Each player's own phone decides what happens to their own ninja; this passes it on, and has the last word on who won.
+// Runs as one Vercel function over WebSockets. A server is the people on it right now; the next one opens by itself when the others are full.
+// Each player's own phone decides what happens to their own ninja; this passes it on, checks it (server/referee.js), and has the last word on who won.
+// Players with an account also have friends, a crew and a place on the leaderboard. Those are kept in the database (server/social.sql), and only this may write down who won:
+// it proves itself with NW_GAME_KEY. Without that key everything else works as before.
 // Every message is one JSON object with its kind in `t`. The other side of the talk is online.js in the game.
 import http from 'node:http';
 import { WebSocketServer } from 'ws';
 import { getCache } from '@vercel/functions';
+import { newSide, state, claim as landed } from '../server/referee.js';
 import { makeWaves } from '../server/waves.js';
 
-const NAMES = ['Emberleaf', 'Stormwatch', 'Moonveil', 'Dragon Peak', 'Tidal Harbor', 'Ashen Crater'], CAP = 12;
+const NAMES = ['Emberleaf', 'Stormwatch', 'Moonveil', 'Dragon Peak', 'Tidal Harbor', 'Ashen Crater', 'Frostfang', 'Thornwood', 'Sunken Temple', 'Ironridge', 'Crimson Vale', 'Skyreach', 'Silverfall', 'Duskmire', 'Bone Harbor', 'Starfall'], CAP = 12, SPARE = 3;      // SPARE: seats beyond that, only for joining a friend
 const GRACE = 9000, SILENT = 12000, ASK = 20000, SETUP = 25000, ROUND = 150000;      // milliseconds: a lost line, a frozen phone, an unanswered challenge, getting dressed, the longest duel
 const rooms = NAMES.map(name => ({ name, players: new Map() })), people = new Map(), inst = Math.random().toString(36).slice(2, 8);      // people: by their secret `sid`, which only their own phone knows
 let ids = 0, timer = null, beat = 0;
@@ -27,12 +30,19 @@ async function heartbeat() {
 const REST = 150000, fresh = r => { r.gone = new Map(); r.camps = new Map(); r.scars = null; r.event = null; }; rooms.forEach(fresh);
 const ids20 = v => Array.isArray(v) && v.length && v.length <= 20 && v.every(i => Number.isInteger(i) && i >= 0 && i < 20000) ? v : null;
 
+// ---------- the database
+const DB = process.env.NW_DB || 'https://fikdilgfjponqygiwofa.supabase.co', PUBLIC_KEY = 'sb_publishable_X7bhi2RvfjUxUt8cK_c88w_gTw1hB8x', GAME_KEY = process.env.NW_GAME_KEY || '';
+const ask1 = async (name, body) => { const r = await fetch(`${DB}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: PUBLIC_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ p_key: GAME_KEY, ...body }), signal: AbortSignal.timeout(6000) }); if (!r.ok) throw new Error(`${name} ${r.status}`); const d = await r.json(); if (d.error === 'key') throw new Error(`${name}: NW_GAME_KEY does not fit nw.keys`); return d; };
+const ask = async (name, body, tries = 1) => { for (let i = 1; ; i++) try { return await ask1(name, body); } catch (e) { if (i >= tries) { console.error(e.message); return null; } await pause(700 * i); } };
+
 const RUDE = /n[i1]gg|f[a4]gg?[o0]t|fuck|shit|cunt|bitch|rape|nazi|hitler|porn|penis|vagina|whore|slut|retard|k[i1]ke|pedo/;
 export const cleanName = (v, n = 16) => { const s = String(v ?? '').normalize('NFKC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, n); return !s || RUDE.test(s.toLowerCase().replace(/[ _.'-]/g, '')) ? 'Ninja' : s; };
 const num = (v, lo, hi, d = lo) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d, word = v => typeof v === 'string' && /^[a-z]{1,12}$/.test(v) ? v : null;
 const cleanMe = m => ({ name: cleanName(m?.name), level: Math.round(num(m?.level, 1, 300)), weapon: word(m?.weapon) || 'fists', tool: word(m?.tool), ranks: Array.isArray(m?.ranks) ? m.ranks.slice(0, 40).map(v => Math.round(num(v, 1, 5))) : [], pose: word(m?.pose), kin: /^[a-z]{3,10}(\.\d{1,2}){5}(\.\d{1,2}\.\d{1,2})?(~([0-9a-f]{8}[0-9a-z]{1,7})?)?(~\d{2}[0-9a-z]{17,44})?$/.test(m?.kin) ? m.kin : '', forged: /^[0-3]{10,16}$/.test(m?.forged) ? m.forged : '', life: Math.round(num(m?.life, 1, 5)), scars: /^[a-l]{1,24}$/.test(m?.scars) ? m.scars : '', build: /^\d{24}$/.test(m?.build) ? m.build : '', fusion: Array.isArray(m?.fusion) ? m.fusion.slice(0, 4).map(v => Math.round(num(v, 0, 14))) : [], outfit: m?.outfit && typeof m.outfit === 'object' && JSON.stringify(m.outfit).length < 5000 ? m.outfit : null });
 // where a duel is fought: [kind, a, b], see grounds.js. A phone that still runs an older game only knows the rings
 const placeOf = m => Array.isArray(m.place) && m.place.length === 3 && m.place.every(Number.isFinite) && [0, 1, 2].includes(m.place[0]) ? m.place.map(v => num(v, -8000, 8000)) : [0, Math.round(num(m.ring, 0, 99)), 0], ringOf = p => p[0] ? 0 : p[1];
+// what the others get to know: the ninja, and with an account its name and crew
+const pub = p => ({ ...p.me, ...(p.acc ? { acc: p.acc.shown, crew: p.acc.crew, traitor: p.acc.traitor || undefined } : {}) });
 const row = (s, n) => Array.isArray(s) && s.length <= n && s.every(v => Number.isFinite(v) || typeof v === 'string' && v.length < 24) ? s : null;
 
 const near = (p, q) => !p.w || !q.w || Math.hypot(p.w[0] - q.w[0], p.w[2] - q.w[2]) < 900, plain = (v, n) => Array.isArray(v) && v.length <= n && v.every(x => Number.isFinite(x) || typeof x === 'string' && /^[\w#.@~-]{0,96}$/.test(x)) ? v : 0;
@@ -41,24 +51,55 @@ const cleanCast = c => !Array.isArray(c?.r) || c.r.length !== 3 || !c.r.every(Nu
 // what a player whose line just dropped must still hear waits until they are back; positions do not
 const send = (p, m) => { if (p.ws?.readyState === 1) p.ws.send(typeof m === 'string' ? m : JSON.stringify(m)); else if (typeof m !== 'string' && m.t !== 's' && p.held.length < 40) p.held.push(m); };
 const all = (room, m, but = null) => { const s = m.t === 'w' ? JSON.stringify(m) : m; for (const p of room.players.values()) if (p !== but) send(p, s); };
-const list = () => ({ t: 'rooms', l: rooms.map(r => [r.name, r.players.size, CAP]) });
+// the servers somebody is on, and at least the first six. A phone joins one by its place in this list
+const list = () => { let n = 6; rooms.forEach((r, i) => { if (r.players.size) n = Math.max(n, i + 1); }); return { t: 'rooms', l: rooms.slice(0, n).map(r => [r.name, r.players.size, CAP]) }; };
 const lobby = () => { const s = JSON.stringify(list()); for (const p of people.values()) if (!p.room) send(p, s); };
 const free = p => p.room && !p.duel && !p.run && !p.busy && p.ws;
-// a run against the demon waves has ended for this player: true when it is on the leader board
-const runEnded = async () => undefined, waves = makeWaves({ send, all: (...a) => all(...a), placeOf: m => placeOf(m), runEnded: (p, r) => runEnded(p, r) });
+const waves = makeWaves({ send, all: (...a) => all(...a), placeOf: m => placeOf(m), runEnded: (p, r) => runEnded(p, r) });
+
+// ---------- friends and crews
+const holds = (p, q) => p.acc && q.acc && (p.acc.friends.has(q.acc.id) || !!p.acc.crew && p.acc.crew.tag === q.acc.crew?.tag), byName = n => { const k = String(n || '').toLowerCase(); return k && [...people.values()].filter(q => q.acc?.name.toLowerCase() === k).sort((a, b) => !!b.room - !!a.room)[0] || null; };
+// who of the friends and the crew is on, and where: [name, server or '', their number there]
+const pals = p => { if (p.acc) send(p, { t: 'pals', l: [...people.values()].filter(q => q !== p && holds(p, q)).map(q => [q.acc.name, q.room?.name || '', q.room ? q.id : 0]) }); }, moved = p => { if (p.acc) for (const q of people.values()) if (q !== p && holds(q, p)) pals(q); };
+const signIn = (p, tok = p.tok) => { if (!GAME_KEY || typeof tok !== 'string' || !/^[0-9a-f]{64}$/.test(tok)) return; p.tok = tok; const mine = p.signing = ask('nw_play', { p_token: tok }).then(d => { if (p.signing !== mine || !people.has(p.sid) || !d) return; const was = JSON.stringify(p.acc && [p.acc.shown, p.acc.crew, p.acc.traitor]); if (d.error) p.acc = null; else p.acc = { id: d.id, name: d.name, shown: RUDE.test(d.name.toLowerCase().replace(/_/g, '')) ? '' : d.name, crew: d.crew, traitor: d.traitor, friends: new Set(d.friends) }; if (p.room && was !== JSON.stringify(p.acc && [p.acc.shown, p.acc.crew, p.acc.traitor])) all(p.room, { t: 'me', id: p.id, me: pub(p) }, p); send(p, { t: 'you', acc: p.acc?.name || '' }); pals(p); moved(p); }); return mine; };
+function enter(p, r, me, near = 0) {
+  leave(p); p.me = cleanMe(me); p.room = r; p.busy = false; r.players.set(p.id, p); send(p, { t: 'in', room: rooms.indexOf(r), name: r.name, near, now: Date.now(), gone: [...r.gone].map(([id, [turn, until]]) => [id, turn, until]), camps: [...r.camps].map(([i, c]) => [i, ...c]), land: r.scars, event: r.event, l: [...r.players.values()].filter(q => q !== p).map(q => ({ id: q.id, me: pub(q), w: q.w, show: q.show || undefined })) }); all(r, { t: 'new', id: p.id, me: pub(p) }, p); lobby(); moved(p);
+}
 
 function unask(p, tell = true) { const q = p.asked; if (!q) return; p.asked = null; if (tell) send(q.to, { t: 'unask', id: p.id }); }
 function endDuel(p, why) {
   const d = p.duel; if (!d) return; const q = d.a === p ? d.b : d.a; if (d.on) over(d, q, why); p.duel = q.duel = null; send(q, { t: 'gone', id: p.id, why });
 }
-function over(d, winner, why) { if (!d.on) return; d.on = false; d.won = winner; d.a.ready = d.b.ready = false; for (const p of [d.a, d.b]) send(p, { t: 'over', won: p === winner, why }); }
-function leave(p) { const r = p.room; waves.leave(p); endDuel(p, 'left'); unask(p); for (const q of people.values()) if (q.asked?.to === p) { q.asked = null; send(q, { t: 'no', id: p.id, why: 'left' }); } if (!r) return; r.players.delete(p.id); p.show = null; p.room = null; if (!r.players.size) fresh(r); p.w = null; all(r, { t: 'bye', id: p.id }); lobby(); }
-function begin(d) { d.on = true; d.at = Date.now(); for (const p of [d.a, d.b]) { p.hp = 1000; p.heard = d.at; send(p, { t: 'go' }); } }
+function over(d, winner, why) { if (!d.on) return; d.on = false; d.won = winner; d.a.ready = d.b.ready = false; for (const p of [d.a, d.b]) send(p, { t: 'over', won: p === winner, why }); write(d, winner, why); }
+// the leaderboard: duels between two accounts that were really fought. One that a phone cheated in gives nobody a win, only a mark
+function write(d, w, why) {
+  const l = d.a === w ? d.b : d.a, A = w.acc?.id, B = l.acc?.id; d.saved = null; if (process.env.NW_TALK) console.log('duel', why, Date.now() - d.at, JSON.stringify([w.side, l.side])); if (!GAME_KEY || !A || !B || A === B) return;
+  if (why === 'refused') return void ask('nw_mark', { p_account: B, p_foe: A }, 3); if (Date.now() - d.at < 10000) return;
+  d.saved = ask('nw_result', { p_winner: A, p_loser: B }, 3).then(r => { if (r?.counted) send(w, { t: 'score', wins: r.wins, streak: r.streak, rank: r.rank }); return r?.duel; });
+}
+// a run against the waves of demons has ended (server/waves.js): true when it is on the leaderboard, which takes an account and a gang
+export const runEnded = async (p, { waves, kills }) => !!GAME_KEY && !!p.acc?.crew && !!(await ask('nw_run', { p_account: p.acc.id, p_waves: waves, p_kills: kills }, 3))?.stored;
+function leave(p) { const r = p.room; waves.leave(p); endDuel(p, 'left'); unask(p); for (const q of people.values()) if (q.asked?.to === p) { q.asked = null; send(q, { t: 'no', id: p.id, why: 'left' }); } if (!r) return; r.players.delete(p.id); p.show = null; p.room = null; if (!r.players.size) fresh(r); p.w = null; all(r, { t: 'bye', id: p.id }); lobby(); moved(p); }
+function begin(d) { d.on = true; d.at = Date.now(); for (const p of [d.a, d.b]) { p.side = newSide(d.at); p.heard = d.at; send(p, { t: 'go' }); } }
 
 const DO = {
-  join(p, m) { const r = rooms[m.room]; if (!r) return; leave(p); if (r.players.size >= CAP) { send(p, { t: 'full' }); return send(p, list()); } p.me = cleanMe(m.me); p.room = r; p.busy = false; r.players.set(p.id, p); send(p, { t: 'in', room: m.room, name: r.name, now: Date.now(), gone: [...r.gone].map(([id, [turn, until]]) => [id, turn, until]), camps: [...r.camps].map(([i, c]) => [i, ...c]), land: r.scars, event: r.event, l: [...r.players.values()].filter(q => q !== p).map(q => ({ id: q.id, me: q.me, w: q.w, show: q.show || undefined })) }); all(r, { t: 'new', id: p.id, me: p.me }, p); lobby(); },
+  join(p, m) { const r = rooms[m.room]; if (!r) return; if (r.players.size >= CAP && !r.players.has(p.id)) { leave(p); send(p, { t: 'full' }); return send(p, list()); } enter(p, r, m.me); },
+  // one button: to a friend or somebody of the crew (`to`), else to where friends are, else to the fullest server with a free place, so nobody lands in an empty world
+  async play(p, m) {
+    await p.signing; if (!people.has(p.sid)) return; const room = (r, more = 0) => r.players.size < CAP + more;
+    if (m.to) { const q = byName(m.to); if (!q?.room || !holds(p, q)) return send(p, { t: 'away', to: String(m.to).slice(0, 16) }); if (q.room === p.room) return send(p, { t: 'near', id: q.id }); if (!room(q.room, SPARE)) return send(p, { t: 'full' }); return enter(p, q.room, m.me, q.id); }
+    if (p.room) return; const mates = r => [...r.players.values()].filter(q => holds(p, q)).length, r = rooms.filter(r => room(r, mates(r) ? SPARE : 0)).sort((a, b) => mates(b) - mates(a) || b.players.size - a.players.size)[0]; if (!r) return send(p, { t: 'full' }); enter(p, r, m.me);
+  },
+  pals(p) { pals(p); },
+  // something changed in the database: friends, or the crew. `to` is who else it concerns; their phone looks for itself what is new
+  social(p, m) {
+    const now = Date.now(); if (!p.acc || now - (p.told || 0) < 150) return; p.told = now; const old = p.acc.crew?.tag, crew = tag => { if (m.crew && tag) for (const q of people.values()) if (q !== p && q.acc?.crew?.tag === tag) { signIn(q); send(q, { t: 'social' }); } }; crew(old); signIn(p)?.then(() => { const tag = p.acc?.crew?.tag; if (tag !== old) crew(tag); });
+    const q = m.to && byName(m.to); if (q && q !== p) { signIn(q); send(q, { t: 'social' }); }
+  },
+  // quick chat: only the number of a ready-made phrase
+  say(p, m) { const now = Date.now(); if (!p.room || !Number.isInteger(m.i) || m.i < 0 || m.i > 40 || now - (p.said || 0) < 1000) return; p.said = now; all(p.room, { t: 'say', id: p.id, i: m.i }, p); },
   leave(p) { leave(p); send(p, list()); },
-  me(p, m) { p.me = cleanMe(m.me); if (p.room) all(p.room, { t: 'me', id: p.id, me: p.me }, p); },
+  me(p, m) { p.me = cleanMe(m.me); if (p.room) all(p.room, { t: 'me', id: p.id, me: pub(p) }, p); },
   w(p, m) { const s = row(m.s, 14); if (!s || !p.room) return; waves.seen(p); p.w = s; p.busy = !!m.b; p.fresh = true; },
   crowd(p, m) {
     const r = p.room, ids = ids20(m.ids); if (!r || !ids) return; if (m.k !== 'out') { if (m.k === 'blow' || m.k === 'hunt') all(r, { t: 'crowd', k: m.k, id: p.id, ids }, p); return; }
@@ -88,13 +129,15 @@ const DO = {
   nah(p, m) { const q = p.room?.players.get(m.id); if (q?.asked?.to !== p) return; q.asked = null; send(q, { t: 'no', id: p.id, why: 'no' }); },
   // dressed and standing on the ring; also how a rematch is asked for, because the duel starts when both have said it
   ready(p) { const d = p.duel; if (!d || d.on) return; p.ready = true; const q = d.a === p ? d.b : d.a; if (q.ready) begin(d); else { d.at = Date.now(); send(q, { t: 'waits', id: p.id }); } },
-  s(p, m) { const d = p.duel, s = row(m.s, 20); if (!s || !d?.on) return; p.heard = Date.now(); p.hp = num(s[0], 0, 1000, p.hp); send(d.a === p ? d.b : d.a, { t: 's', s }); },
+  s(p, m) { const d = p.duel, s = row(m.s, 20); if (!s || !d?.on) return; p.heard = Date.now(); const v = state(p.side, s, p.heard), q = d.a === p ? d.b : d.a; send(q, { t: 's', s }); if (v.down) over(d, q, 'ko'); },
+  // what this phone saw land on the other one
+  hit(p, m) { const d = p.duel, s = row(m.s, 1); if (!s || !d?.on) return; const q = d.a === p ? d.b : d.a; if (landed(q.side, p.side, s[0], Date.now())) over(d, p, 'refused'); },
   // two beams locked: 1 it began, 2 the sender lost, 3 nobody won
   clash(p, m) { const d = p.duel, s = row(m.s, 1); if (s && d?.on) send(d.a === p ? d.b : d.a, { t: 'clash', s }); },
   stagger(p) { const d = p.duel; if (d?.on) send(d.a === p ? d.b : d.a, { t: 'stagger' }); },
   ko(p) { const d = p.duel; if (d?.on) over(d, d.a === p ? d.b : d.a, 'ko'); },
   // the winner eats the soul of the loser: both watch it, once a duel
-  eat(p) { const d = p.duel; if (!d || d.on || d.won !== p) return; d.won = null; send(d.a === p ? d.b : d.a, { t: 'eat' }); },
+  eat(p) { const d = p.duel; if (!d || d.on || d.won !== p) return; d.won = null; send(d.a === p ? d.b : d.a, { t: 'eat' }); d.saved?.then(id => { if (id) ask('nw_soul', { p_duel: id }, 3); }); },
   quit(p) { endDuel(p, 'left'); },
   waves(p, m) { waves.heard(p, m); },
   ping(p, m) { send(p, { t: 'pong', at: m.at }); },
@@ -105,9 +148,9 @@ function tick() {
   for (const r of rooms) { const l = []; for (const p of r.players.values()) if (p.fresh) { p.fresh = false; l.push([p.id, p.duel || p.show ? 1 : 0, ...p.w]); } if (l.length) all(r, { t: 'w', l }); }
   if (beat % (HEARTBEAT / 100) === 0) heartbeat(); if (beat % 5) return;
   for (const [sid, p] of people) {
-    if (!p.ws && now - p.lost > GRACE) { leave(p); people.delete(sid); continue; }
+    if (!p.ws && now - p.lost > GRACE) { leave(p); people.delete(sid); moved(p); continue; }
     if (p.asked && now - p.asked.at > ASK) { const q = p.asked.to; unask(p); send(p, { t: 'no', id: q.id, why: 'quiet' }); }
-    const d = p.duel; if (!d) continue; if (d.on) { if (now - p.heard > SILENT) endDuel(p, 'lost'); else if (now - d.at > ROUND) over(d, d.a.hp >= d.b.hp ? d.a : d.b, 'time'); } else if (d.a.ready !== d.b.ready && !p.ready && now - d.at > SETUP) endDuel(p, 'quiet');
+    const d = p.duel; if (!d) continue; if (d.on) { if (now - p.heard > SILENT) endDuel(p, 'lost'); else if (now - d.at > ROUND) over(d, d.a.side.hp >= d.b.side.hp ? d.a : d.b, 'time'); } else if (d.a.ready !== d.b.ready && !p.ready && now - d.at > SETUP) endDuel(p, 'quiet');
   }
   if (!people.size) { clearInterval(timer); timer = null; sure = 0; getCache().delete(KEY).catch(() => {}); }
 }
@@ -116,7 +159,7 @@ const wss = new WebSocketServer({ noServer: true, maxPayload: 16384 });
 const server = http.createServer(async (q, r) => { const lead = await leader().catch(e => String(e)); r.setHeader('content-type', 'application/json'); r.setHeader('cache-control', 'no-store'); r.end(JSON.stringify({ inst, lead, servers: rooms.map(x => [x.name, x.players.size, CAP]) })); });
 server.on('upgrade', (q, socket, head) => {
   let from = ''; try { from = new URL(q.headers.origin).host; } catch {} const here = q.headers['x-forwarded-host'] || q.headers.host;
-  if (from !== here || people.size > 200) { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return socket.destroy(); }
+  if (from !== here || people.size > 240) { socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return socket.destroy(); }
   wss.handleUpgrade(q, socket, head, ws => {
     let p = null, n = 0, since = Date.now(); const late = setTimeout(() => { if (!p) ws.close(); }, 10000);
     ws.on('error', () => {});
@@ -125,8 +168,8 @@ server.on('upgrade', (q, socket, head) => {
       const now = Date.now(); if (now - since > 1000) { since = now; n = 0; } if (++n > 150) return ws.close(1008); let m; try { m = JSON.parse(data); } catch { return; } if (!m || typeof m !== 'object') return;
       if (!p) {      // the first message says who this is; someone whose line dropped carries on where they were
         if (m.t !== 'hi' || typeof m.sid !== 'string' || !/^[\w-]{16,64}$/.test(m.sid)) return ws.close(1008); clearTimeout(late); if (!(m.n >= 15) && !people.has(m.sid) && !await first) { ws.send('{"t":"else"}'); return ws.close(4002); } if (p || ws.readyState !== 1) return; const known = people.get(m.sid);
-        if (known) { p = known; const old = p.ws; p.ws = ws; old?.close(4001); } else people.set(m.sid, p = { id: ++ids, ws, room: null, show: null, me: null, w: null, duel: null, asked: null, busy: false, ready: false, hp: 1000, heard: 0, lost: 0, fresh: false, held: [] });
-        timer ||= setInterval(tick, 100); send(p, { t: 'hi', id: p.id, inst, back: !!known && !!p.room, duel: !!p.duel }); for (const h of p.held.splice(0)) send(p, h); if (!p.room) send(p, list()); return;
+        if (known) { p = known; const old = p.ws; p.ws = ws; old?.close(4001); } else people.set(m.sid, p = { sid: m.sid, id: ++ids, acc: null, tok: null, signing: null, ws, room: null, show: null, me: null, w: null, duel: null, asked: null, busy: false, ready: false, side: newSide(now), heard: 0, lost: 0, fresh: false, held: [] });
+        timer ||= setInterval(tick, 100); send(p, { t: 'hi', id: p.id, inst, back: !!known && !!p.room, duel: !!p.duel }); for (const h of p.held.splice(0)) send(p, h); if (!p.room) send(p, list()); if (m.tok && m.tok !== p.tok) signIn(p, m.tok); return;
       }
       if (p.ws === ws && Object.hasOwn(DO, m.t)) DO[m.t](p, m);
     });
