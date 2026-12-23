@@ -1,4 +1,6 @@
-# Ninja world
+# Trap Alchemy
+
+Called "Ninja world" until 2026-12-23. The folder, the web address and the save keys keep the old name on purpose: players' saves hang on them. The title is `title.svg`; the same letters are in `loading.jpg`.
 
 A 3D open world action game for phones, played sideways: create a ninja, fly over a huge island, find scrolls, and fight 15 rivals. It is an installable web app and works offline once it has loaded.
 

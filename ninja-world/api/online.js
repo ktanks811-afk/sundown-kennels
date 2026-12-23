@@ -22,6 +22,10 @@ async function heartbeat() {
   sure = 0; for (const p of people.values()) if (!p.duel) send(p, { t: 'else' });      // another copy leads now
 }
 
+// which fighters of the open world were beaten and for how long they stay away, and what was cleared: the same for everybody on a server
+const REST = 150000, fresh = r => { r.gone = new Map(); r.camps = new Map(); r.scars = null; r.event = null; }; rooms.forEach(fresh);
+const ids20 = v => Array.isArray(v) && v.length && v.length <= 20 && v.every(i => Number.isInteger(i) && i >= 0 && i < 20000) ? v : null;
+
 const RUDE = /n[i1]gg|f[a4]gg?[o0]t|fuck|shit|cunt|bitch|rape|nazi|hitler|porn|penis|vagina|whore|slut|retard|k[i1]ke|pedo/;
 export const cleanName = (v, n = 16) => { const s = String(v ?? '').normalize('NFKC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, n); return !s || RUDE.test(s.toLowerCase().replace(/[ _.'-]/g, '')) ? 'Ninja' : s; };
 const num = (v, lo, hi, d = lo) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d, word = v => typeof v === 'string' && /^[a-z]{1,12}$/.test(v) ? v : null;
@@ -43,14 +47,30 @@ function endDuel(p, why) {
   const d = p.duel; if (!d) return; const q = d.a === p ? d.b : d.a; if (d.on) over(d, q, why); p.duel = q.duel = null; send(q, { t: 'gone', id: p.id, why });
 }
 function over(d, winner, why) { if (!d.on) return; d.on = false; d.won = winner; d.a.ready = d.b.ready = false; for (const p of [d.a, d.b]) send(p, { t: 'over', won: p === winner, why }); }
-function leave(p) { const r = p.room; endDuel(p, 'left'); unask(p); for (const q of people.values()) if (q.asked?.to === p) { q.asked = null; send(q, { t: 'no', id: p.id, why: 'left' }); } if (!r) return; r.players.delete(p.id); p.show = null; p.room = null; p.w = null; all(r, { t: 'bye', id: p.id }); lobby(); }
+function leave(p) { const r = p.room; endDuel(p, 'left'); unask(p); for (const q of people.values()) if (q.asked?.to === p) { q.asked = null; send(q, { t: 'no', id: p.id, why: 'left' }); } if (!r) return; r.players.delete(p.id); p.show = null; p.room = null; if (!r.players.size) fresh(r); p.w = null; all(r, { t: 'bye', id: p.id }); lobby(); }
 function begin(d) { d.on = true; d.at = Date.now(); for (const p of [d.a, d.b]) { p.hp = 1000; p.heard = d.at; send(p, { t: 'go' }); } }
 
 const DO = {
-  join(p, m) { const r = rooms[m.room]; if (!r) return; leave(p); if (r.players.size >= CAP) { send(p, { t: 'full' }); return send(p, list()); } p.me = cleanMe(m.me); p.room = r; p.busy = false; r.players.set(p.id, p); send(p, { t: 'in', room: m.room, name: r.name, l: [...r.players.values()].filter(q => q !== p).map(q => ({ id: q.id, me: q.me, w: q.w, show: q.show || undefined })) }); all(r, { t: 'new', id: p.id, me: p.me }, p); lobby(); },
+  join(p, m) { const r = rooms[m.room]; if (!r) return; leave(p); if (r.players.size >= CAP) { send(p, { t: 'full' }); return send(p, list()); } p.me = cleanMe(m.me); p.room = r; p.busy = false; r.players.set(p.id, p); send(p, { t: 'in', room: m.room, name: r.name, now: Date.now(), gone: [...r.gone].map(([id, [turn, until]]) => [id, turn, until]), camps: [...r.camps].map(([i, c]) => [i, ...c]), land: r.scars, event: r.event, l: [...r.players.values()].filter(q => q !== p).map(q => ({ id: q.id, me: q.me, w: q.w, show: q.show || undefined })) }); all(r, { t: 'new', id: p.id, me: p.me }, p); lobby(); },
   leave(p) { leave(p); send(p, list()); },
   me(p, m) { p.me = cleanMe(m.me); if (p.room) all(p.room, { t: 'me', id: p.id, me: p.me }, p); },
-  w(p, m) { const s = row(m.s, 12); if (!s || !p.room) return; p.w = s; p.busy = !!m.b; p.fresh = true; },
+  w(p, m) { const s = row(m.s, 14); if (!s || !p.room) return; p.w = s; p.busy = !!m.b; p.fresh = true; },
+  crowd(p, m) {
+    const r = p.room, ids = ids20(m.ids); if (!r || !ids) return; if (m.k !== 'out') { if (m.k === 'blow' || m.k === 'hunt') all(r, { t: 'crowd', k: m.k, id: p.id, ids }, p); return; }
+    const until = Date.now() + REST, l = []; for (const id of ids) { const g = r.gone.get(id); if (g && g[1] > Date.now()) continue; const e = [(g?.[0] || 0) + 1, until + id % 7 * 9000]; r.gone.set(id, e); l.push([id, ...e]); } if (l.length) all(r, { t: 'crowd', k: 'out', l });
+  },
+  camp(p, m) { const r = p.room, i = m.i; if (!r || !Number.isInteger(i) || i < 0 || i > 40) return; const c = [(r.camps.get(i)?.[0] || 0) + 1, Date.now()]; r.camps.set(i, c); all(r, { t: 'camp', l: [i, ...c] }); },
+  // big attacks on the land, and the whole land from the phone of the one who changed it last
+  scar(p, m) {
+    const r = p.room, xyz = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite); if (!r) return; if (m.k === 'land') { const L = m.land, ok = (q, n, l) => Array.isArray(q) && q.length <= n && q.every(v => Array.isArray(v) && v.length === l && v.every(Number.isFinite)); if (!ok(L?.land, 44, 8) || !ok(L.towers, 26, 2)) return; r.scars = { land: L.land, towers: L.towers }; return all(r, { t: 'scar', k: 'land', land: r.scars }, p); }
+    if (m.k === 'topple') { if (Number.isInteger(m.i) && xyz(m.d)) all(r, { t: 'scar', k: 'topple', i: m.i, d: m.d }, p); return; } if (m.k !== 'fire' && m.k !== 'impact' || !xyz(m.p) || m.k === 'fire' && !xyz(m.d) || !Array.isArray(m.c) || m.c.length !== 2 || !m.c.every(c => /^#[0-9a-f]{3,6}$/i.test(c))) return;
+    all(r, { t: 'scar', k: m.k, p: m.p, d: m.d, r: num(m.r, 1, 72), c: m.c, kind: word(m.kind) || 'beam', flat: !!m.flat, deep: num(m.deep, 0, 1, 0.5), quiet: !!m.quiet }, p);
+  },
+  // the one random event of a server: the player with the lowest number picks it
+  event(p, m) {
+    const r = p.room; if (!r) return; if (m.k === 'on') { const e = m.e, f = v => Number.isFinite(v) ? v : undefined; if (!e || !['meteor', 'raid', 'trader'].includes(e.type) || !Number.isFinite(e.x) || !Number.isFinite(e.z) || [...r.players.keys()].some(id => id < p.id)) return; r.event = { t: 'event', k: 'on', at: Date.now(), hits: 0, e: { type: e.type, x: num(e.x, -8000, 8000), z: num(e.z, -8000, 8000), side: f(e.side), shower: f(e.shower), place: word(e.place) || undefined, lo: f(e.lo), hi: f(e.hi), gang: f(e.gang), n: f(e.n) === undefined ? undefined : Math.round(num(e.n, 0, 9)) } }; return all(r, r.event, p); }
+    if (!r.event) return; if (m.k === 'hit') { const n = Math.round(num(m.n, 1, 4)); r.event.hits += n; all(r, { t: 'event', k: 'hit', id: p.id, n }, p); if (r.event.hits >= 9) r.event = null; } else if (m.k === 'won') { r.event = null; all(r, { t: 'event', k: 'won', id: p.id }, p); }
+  },
   // a fight in the open world, as the phone of the one who fights tells it: who is in it, how they move, and great moments. Everybody close enough can watch, see shows.js
   v(p, m) {
     if (!p.room) return; const send1 = o => { const s = JSON.stringify(o); for (const q of p.room.players.values()) if (q !== p && (o.k === 'on' || o.k === 'off' || near(p, q))) send(q, s); };
@@ -76,7 +96,7 @@ const DO = {
 
 function tick() {
   const now = Date.now(); beat++;
-  for (const r of rooms) { const l = []; for (const p of r.players.values()) if (p.fresh) { p.fresh = false; l.push([p.id, p.duel ? 1 : 0, ...p.w]); } if (l.length) all(r, { t: 'w', l }); }
+  for (const r of rooms) { const l = []; for (const p of r.players.values()) if (p.fresh) { p.fresh = false; l.push([p.id, p.duel || p.show ? 1 : 0, ...p.w]); } if (l.length) all(r, { t: 'w', l }); }
   if (beat % (HEARTBEAT / 100) === 0) heartbeat(); if (beat % 5) return;
   for (const [sid, p] of people) {
     if (!p.ws && now - p.lost > GRACE) { leave(p); people.delete(sid); continue; }

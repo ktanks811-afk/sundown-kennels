@@ -41,6 +41,7 @@ export function makeCamps(G, world, rings, hall, shop, kept) {
   for (const c of list) { c.fire = new THREE.Mesh(flame, fireMat); c.fire.position.set(c.x, c.y + 0.2, c.z + 9.6); c.smoke = new THREE.Mesh(smokeGeo, smokeMat); c.smoke.position.copy(c.fire.position); c.smoke.renderOrder = 3; world.group.add(c.fire, c.smoke); }
 
   const read = L => Array.isArray(L) && L.forEach((v, i) => { const c = list.find(c => c.i === i); if (!c || !Array.isArray(v)) return; const n = Math.max(0, Math.round(+v[0]) || 0), w = Math.min(Date.now(), +v[1] || 0); if (n > c.done || n === c.done && w > c.when) { c.done = n; c.when = w; } }); read(kept);
+  let net = null, own = null;      // on a server the camps are cleared for everybody; what the player did themselves is kept apart in `own`
   const home = c => !c.done || Date.now() - c.when > BACK, look = c => { c.fire.visible = c.smoke.visible = home(c); };
 
   // ---------- the bandits themselves: the usual rival as captain, and two copies of him
@@ -51,8 +52,10 @@ export function makeCamps(G, world, rings, hall, shop, kept) {
   const SPOTS = [[0, 2.4, 0], [-2.5, 3.6, 0.5], [2.7, 3.2, -0.5]], ready = () => crew.length === 2;
   const hide = () => { if (!shown) return; shown = null; G.rival?.show(false); for (const n of crew) n.show(false); };
   const api = {
-    list, home, ready, crewIn, hide, read, get shown() { return shown; }, get crew() { return crew; },
-    keep: () => ({ camps: LIST.map((_, i) => { const c = list.find(c => c.i === i); return c ? [c.done, c.when] : [0, 0]; }) }),
+    list, home, ready, crewIn, hide, read(L) { if (!own) return read(L); if (Array.isArray(L)) L.forEach((v, i) => { if (own[i] && Array.isArray(v) && +v[0] > own[i][0]) own[i] = [Math.round(+v[0]), Math.min(Date.now(), +v[1] || 0)]; }); }, get shown() { return shown; }, get crew() { return crew; },
+    // l: [camp, times cleared, when by this phone's clock]
+    server(n) { if (!n && !net) return; if (!net) own = api.keep().camps; net = n; for (const c of list) { [c.done, c.when] = n ? [0, 0] : own[c.i]; } if (n) for (const q of n.l) api.told(q); else own = null; api.step(); }, told([i, done, when]) { const c = net && list.find(c => c.i === i); if (c && done > c.done) { c.done = done; c.when = when; look(c); } }, first: c => !(own ? own[c.i][0] : c.done),
+    keep: () => own ? { camps: own } : ({ camps: LIST.map((_, i) => { const c = list.find(c => c.i === i); return c ? [c.done, c.when] : [0, 0]; }) }),
     sub(c) { const s = strength(Math.min(TOP, c.done)); return home(c) ? `${s.total} bandits, ${['Easy', 'Normal', 'Hard'][s.difficulty]}` : `Cleared, back in ${Math.max(1, Math.ceil((BACK - Date.now() + c.when) / 60000))} min`; },
     step() { for (const c of list) look(c); },
     show(c, pos, base, dt) {
@@ -65,7 +68,7 @@ export function makeCamps(G, world, rings, hall, shop, kept) {
       return { title: c.name, text: `\u201c${c.line}\u201d ${api.sub(c)}.`, name: c.boss, camp: c, once: true, palette: paint(c, 0), level, difficulty: s.difficulty, worth: [s.points, s.points, s.points], purse: [s.coins, s.coins, s.coins], weapon: c.weapon, loot: { crystal: s.crystal, iron: 2 },
         gang: { pair: s.pair, reserve: spare, list: [{ n: G.rival, name: c.boss, hp: s.boss, level, boss: true }, ...crew.map((q, i) => ({ n: q, name: NAMES[(c.i + i) % NAMES.length], hp: s.hp, level }))] } };
     },
-    cleared(c) { c.done++; c.when = Date.now(); look(c); G.save(); },
+    cleared(c) { c.done++; c.when = Date.now(); if (net) { own[c.i] = [own[c.i][0] + 1, c.when]; net.send(c.i); } look(c); G.save(); },
     wear,
   };
   api.step(); return api;

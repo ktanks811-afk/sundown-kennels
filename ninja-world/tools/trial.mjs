@@ -18,7 +18,7 @@ const swap = (file, ...pairs) => {
   writeFileSync(join(out, file), s);
 };
 swap('index.html',
-  ['<title>Ninja world</title>', '<title>Ninja world test</title>\n<meta name="claude:search" content="A 3D anime-style ninja fighting game to play on a phone or computer, as a test copy with its newest updates. Pick a power, fuse two elements into one, fight rivals and fly over an open island. Single player; the online duels are left out.">'],
+  ['<title>Trap Alchemy</title>', '<title>Trap Alchemy test</title>\n<meta name="claude:search" content="A 3D anime-style ninja fighting game to play on a phone or computer, as a test copy with its newest updates. Pick a power, fuse two elements into one, fight rivals and fly over an open island. Single player; the online duels are left out.">'],
   ['<link rel="manifest" href="manifest.webmanifest">', ''], ['<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">', ''],
   ['</style>', '#online,#wnet{display:none!important}#unlock{pointer-events:auto}body.nopower #unlock,#unlock[hidden]{display:none}\n</style>'],
   ['<button id="online"', '<button id="unlock" class="go">Unlock everything</button><button id="online"'],
