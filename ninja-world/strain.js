@@ -3,6 +3,7 @@
 //   strain = { race, el, list, last, v, root, seed }
 //     list     every blood in it, the biggest first: [{ race, el, n }], n its size. race and el are those of the biggest, so whatever only knows one soul still works
 //     last     the race eaten last, v which of ten variants its fused power is, root and seed numbers drawn from the order: root from the first soul, seed from all of them
+//   feed(strain, soul)       the strain with one more soul in it
 //   cleanStrain(x)            checks one from a save or the line; one plain soul { race, el } counts as a strain of one
 //   packStrain, readStrain    the same as a short text for the line
 //   strainName(race, strain)  the name of the new bloodline: the head stays, the end changes with every soul
@@ -22,6 +23,8 @@ export function strainOf(souls, bonus = () => 0) {
   const list = [...by.values()].map(o => ({ ...o, n: Math.min(35, o.n + Math.min(3, Math.max(0, Math.round(bonus(o.race) || 0)))) })).sort((a, b) => b.n - a.n || b.at - a.at).map(({ race, el, n }) => ({ race, el, n }));
   return { race: list[0].race, el: list[0].el, list, last: L.at(-1).race, v, root, seed };
 }
+// one more soul in a strain that came over the line; the same as if it had been eaten last
+export function feed(s, soul) { const q = cleanStrain(s), one = plainSoul(soul); if (!q || !one) return one ? strainOf([one]) : q; const seed = hash(q.seed, idx(one.race) * 15 + one.el), list = q.list.filter(o => o.race !== one.race), was = q.list.find(o => o.race === one.race); list.unshift({ ...one, n: Math.min(35, (was?.n || 0) + 1) }); list.sort((a, b) => b.n - a.n); return { race: list[0].race, el: list[0].el, list: list.slice(0, MOST), last: one.race, v: (q.v + 1 + seed % 9) % 10, root: q.root, seed }; }
 export function cleanStrain(s) {
   const one = plainSoul(s); if (!one) return null; if (!Array.isArray(s.list) || !s.list.length) return strainOf([one]);
   const seen = new Set(), list = s.list.map(q => { const c = plainSoul(q), n = Math.round(+q?.n); return c && n >= 1 && !seen.has(c.race) && seen.add(c.race) ? { ...c, n: Math.min(35, n) } : null; }).filter(Boolean).slice(0, MOST); if (!list.length) return strainOf([one]);

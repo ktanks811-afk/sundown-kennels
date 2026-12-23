@@ -116,11 +116,11 @@ export const TRICKS = {
 function bolt(f, C, dmg, react) { const g = f.game, p = f.foe.pos.clone(), w = Math.random() * 6; whip(g.fx, 0.28, (v, u, o) => o.set(p.x + Math.sin(v * 17 + w) * 0.28 * (1 - v) + (1 - v) * 0.8 * Math.cos(w), 6.5 * (1 - v), p.z + Math.cos(v * 13 + w) * 0.28 * (1 - v)), (v, u) => 0.075 * (1 - u), [solid('#ffffff'), light(C.col[0], 0.8)]); g.fx.ring(p.clone().setY(0.05), C.col[0], { size: 1.5, life: 0.35 }); g.fx.flash(p.clone().setY(0.5), C.col[1], 0.9); g.sound?.play('heavy'); g.shake(0.5); if (f.foe.pos.distanceTo(p) < 1.2) blow(f, C, dmg, react, { heavy: true }, 7); }
 function stone(f, C, dmg, react, size = 0.42) { const g = f.game, to = f.foe.chest(V()), from = f.pos.clone().setY(size > 0.6 ? 4.5 : 0.2).add(right(f).multiplyScalar(0.7)); g.fx.add(0.4, put => { put(new THREE.DodecahedronGeometry(size), toon('#7c6656')); put(new THREE.DodecahedronGeometry(size * 1.05), light(C.col[0], 0.35)); }, (_, u, t, dt, m) => { m.position.copy(from).lerp(to, ease(Math.min(1, u * 2))); m.rotation.set(u * 5, u * 3, 0); m.scale.setScalar(smooth((1 - u) * 5) + 0.01); }, from.clone()); later(f, 0.12, () => { if (blow(f, C, dmg, react, { heavy: true })) { g.shake(0.8); g.fx.spray(to, ['#7c6656', '#97806c', C.col[0]], { n: 16, speed: 5 }); } }); }
 
-// A hybrid fights with the tricks of both races: the first of its own, the first of the soul, and so on, one for each moment.
+// A blended blood fights with the tricks of what is in it: the first of its own, then those of the biggest strands, one for each moment.
 const mixed = new Map(), DUO_OPENS = [1, 1, 4, 7];
 const listOf = (race, soul) => {
-  if (!soul || soul.race === race) return TRICKS[race].map((q, i) => ({ ...q, race, step: OPENS[i] })); const key = race + soul.race; if (mixed.has(key)) return mixed.get(key);
-  const out = [], next = r => TRICKS[r].find(q => !out.some(o => o.on === q.on)); for (let i = 0; i < 4; i++) { const r = i % 2 ? soul.race : race; out.push({ ...next(r), race: r, step: DUO_OPENS[i] }); } mixed.set(key, out); return out;
+  const L = (soul?.list || (soul ? [soul] : [])).map(q => q.race).filter(r => r !== race).slice(0, 3); if (!L.length) return TRICKS[race].map((q, i) => ({ ...q, race, step: OPENS[i] })); const who = L.length > 2 ? [race, ...L] : [race, L[0], race, L[1] || L[0]], key = who.join(); if (mixed.has(key)) return mixed.get(key);
+  const out = [], next = r => TRICKS[r].find(q => !out.some(o => o.on === q.on)); for (let i = 0; i < 4; i++) { const r = who[i]; out.push({ ...next(r), race: r, step: DUO_OPENS[i] }); } mixed.set(key, out); return out;
 };
 // A final form has the tricks of three bloods: its own when a heavy blow lands or it slips away, one soul's in every chain, the other's out of a teleport
 const trio = new Map(), listOfThree = d => {

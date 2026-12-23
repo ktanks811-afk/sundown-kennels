@@ -14,7 +14,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.Mat
 // below which part of their health a rival can be bitten; how long the bite, the giant rising and the end take; how long the ring takes to close
 export const WEAK = 0.38; const HIT = 0.36, BITE = 1.05, RISE = 1.9, FALL = 1.15, GONE = 2.1, LIMIT = 48, GIANT = 1.8;
 // what the soul is like in the mind, by how likely the player is to endure it
-export const giantOf = odds => ({ full: Math.round(340 + 460 * (1 - odds)), power: 0.85 + 1.25 * (1 - odds), speed: 0.92 + 0.16 * (1 - odds), tough: 1 });
+export const giantOf = odds => ({ full: Math.round(340 + 460 * (1 - odds)), power: 0.85 + 1.25 * (1 - odds) + 0.4 * Math.max(0, 1 - odds / 0.3), speed: 0.92 + 0.16 * (1 - odds), tough: 1 });
 const twisted = soul => { const f = { ...frameOf(strainOf(Array(5).fill(soul)), 1.5) }; f.tall = 0; f.arm += 0.26; f.hunch += 0.22; return f; };
 
 export function makeSoulMind(G, g, { say, soulOf, onEnd }) {
@@ -27,7 +27,7 @@ export function makeSoulMind(G, g, { say, soulOf, onEnd }) {
   // ---------- the bite
   const bite = () => {
     if (!api.ready) return false; const me = g.hero, s = g.rival, soul = soulOf(s); if (!soul) return false; tried = true; g.auto?.on && g.auto.set(false); if (g.sky.on) g.sky.grounding(); g.xray?.end(); teachDemon(me.n); Q = { me, s, soul, early: true, phase: 'bite', t: 0, hit: false, sky: g.sky.allowed }; g.sky.allowed = false; g.slow = 1; g.bullet = 0; me.want = s.want = null; me.casting = s.casting = null; me.charging = s.charging = false; sound.charge(false); fx.clear(); G.cutin.clear(); facing();
-    fx.vanish(me.pos.clone(), me.colors[0]); s.pos.y = 0; me.pos.copy(s.pos).addScaledVector(dir, -1.5).setY(0); fx.vanish(me.pos.clone(), me.colors[0]); me.n.show(true); s.n.show(true); me.n.object.rotation.y = Math.atan2(dir.x, dir.z); s.n.object.rotation.y = Math.atan2(-dir.x, -dir.z); for (const f of [me, s]) { f.n.speed = 1; f.n.travel = false; f.n.rest = 'Idle'; f.freeze = 0; } s.n.play('Stagger'); me.n.play('D_Bite'); sound.play('appear'); sound.play('roar', { depth: 0.7, level: 40 }); document.body.classList.add('minding'); return true;
+    fx.vanish(me.pos.clone(), me.colors[0]); s.pos.y = 0; me.pos.copy(s.pos).addScaledVector(dir, -1.5).setY(0); fx.vanish(me.pos.clone(), me.colors[0]); me.n.show(true); s.n.show(true); me.n.object.rotation.y = Math.atan2(dir.x, dir.z); s.n.object.rotation.y = Math.atan2(-dir.x, -dir.z); for (const f of [me, s]) { f.n.speed = 1; f.n.travel = false; f.n.rest = 'Idle'; f.freeze = 0; } Q.hits = me.n.onHit; me.n.onHit = null; s.n.play('Stagger'); me.n.play('D_Bite'); sound.play('appear'); sound.play('roar', { depth: 0.7, level: 40 }); document.body.classList.add('minding'); return true;
   };
   const biting = dt => {
     Q.t += dt; const { me, s } = Q, hold = Q.hit && Q.t < HIT + 0.3 ? 0.06 : 1; me.n.update(dt * hold); s.n.update(dt * hold * 0.6); me.pos.y = s.pos.y = 0; if (!Q.hit) { a.copy(s.pos).addScaledVector(dir, -1.5 + 0.72 * ease(Q.t / HIT)); me.pos.set(a.x, 0, a.z); }
@@ -37,7 +37,7 @@ export function makeSoulMind(G, g, { say, soulOf, onEnd }) {
 
   // ---------- inside
   const into = () => {
-    const { me, s, soul } = Q, T = Q.tones = colors(soul), M = giantOf(G.grind.odds(soul)), keep = f => ({ hp: f.hp, shown: f.shown, full: f.full, energy: f.energy, pos: f.pos.clone(), yaw: f.n.object.rotation.y, dead: f.dead, risen: f.risen, ult: f.ult, big: f.big, name: f.name, grunt: f.grunt, foe: f.foe, form: f.n.form ? f.into || f.level : 0 });
+    if (Q.hits) { Q.me.n.onHit = Q.hits; Q.hits = null; } const { me, s, soul } = Q, T = Q.tones = colors(soul), M = giantOf(G.grind.odds(soul)), keep = f => ({ hp: f.hp, shown: f.shown, full: f.full, energy: f.energy, pos: f.pos.clone(), yaw: f.n.object.rotation.y, dead: f.dead, risen: f.risen, ult: f.ult, big: f.big, name: f.name, grunt: f.grunt, foe: f.foe, form: f.n.form ? f.into || f.level : 0 });
     Object.assign(Q, { phase: 'rise', t: 0, over: null, left: 0, kept: [keep(me), keep(s)], was: { state: g.state, winner: g.winner, clock: g.clock, posed: g.posed, told: g.told, rival: g.rival, gang: g.gang, team: g.team, ward: g.ward, mind: g.mind, wreck: g.wreck, ai: g.ai }, others: g.all.filter(f => f !== me && f !== s && !f.gone), frame: s.n.build?.want });
     fx.clear(); sound.play('fall', { level: 0 }); sound.play('timebreak', { level: 100 }); sound.play('slowin'); motion.burst('#ffffff', 1); shake(1.6); document.body.classList.add('minding'); document.body.classList.remove('won');
     for (const f of Q.others) { f.n.show(false); f.want = null; } Q.hidden = [stage.ground, G.explore?.land, ...stage.rocks.map(q => q.o)].filter(q => q?.visible); for (const q of Q.hidden) q.visible = false; Object.assign(g, { rival: s, gang: null, team: null, ward: null, mind: null, wreck: null, state: 'fight', slow: 1, bullet: 0, told: false });
@@ -61,7 +61,7 @@ export function makeSoulMind(G, g, { say, soulOf, onEnd }) {
     if (!kept) return; for (const q of Q.hidden) q.visible = true; Object.assign(g, was); for (const [i, f] of [me, s].entries()) { const k = kept[i]; Object.assign(f, { hp: k.hp, shown: k.shown, full: k.full, energy: k.energy, dead: k.dead, risen: k.risen, ult: k.ult, big: k.big, name: k.name, grunt: k.grunt, foe: k.foe, want: null, combo: 0, away: 0, freeze: 0, doom: 0, casting: null, dazed: 0, safe: 0.4 }); f.pos.copy(k.pos).setY(0); f.n.object.rotation.set(0, k.yaw, 0); f.n.show(true); f.n.speed = 1; f.n.travel = true; f.n.rest = 'Idle'; f.n.play(k.dead ? 'KnockOut' : 'Idle'); if (k.dead) f.n.actions.KnockOut.time = f.n.moves.KnockOut.length || f.n.actions.KnockOut.getClip().duration; }
     for (const f of Q.others) { f.n.show(true); f.away = 0; }
   };
-  const close = () => { const q = Q; if (!q) return null; giveBack(); g.sky.allowed = q.sky ?? g.sky.allowed; Q = null; place.set({ k: 0 }, 0); document.body.classList.remove('minding', 'inmind'); return q; };
+  const close = () => { const q = Q; if (!q) return null; if (q.hits) q.me.n.onHit = q.hits; giveBack(); g.sky.allowed = q.sky ?? g.sky.allowed; Q = null; place.set({ k: 0 }, 0); document.body.classList.remove('minding', 'inmind'); return q; };
   const out = () => { const { win } = Q.over, q = close(); sound.play('timebreak', { level: 100 }); motion.burst('#ffffff', 1); if (q.early && !win) { const n = q.kept[1].form; if (n) q.s.n.transform(n, { instant: true }); } onEnd(win, q.soul, q.early); };
 
   const api = {
