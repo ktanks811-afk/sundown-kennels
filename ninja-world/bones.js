@@ -1,6 +1,6 @@
 // The skeleton inside every fighter, seen only in an x-ray hit (xray.js). No model file: every bone is built here, once, around the joints of the rig that all ninjas share.
 //   const bones = new Bones(ninja);       bones.show(true);  bones.show(false)          the parts hang on the ninja's own joints, so they move along
-//   const hit = bones.pick(a, b, last)    the group of bones closest to the line from a to b (the weapon), in world coordinates: { key, label, at }
+//   const hit = bones.pick(a, b, last, lying)  the group of bones closest to the line from a to b (the weapon), in world coordinates: { key, label, at }
 //   bones.crack(hit.key, at, dir, clean)  gets them ready to break at that point; clean: a blade, a flat cut. Otherwise the break is jagged
 //   bones.bend(key, k)                    0 is whole, 1 is broken through. The caller decides how fast
 //   bones.mend()
@@ -103,6 +103,9 @@ for (const [k, s] of [['L', 1], ['R', -1]]) Object.assign(GROUPS, { ['collar' + 
 // how eagerly a place is chosen when several are about as close
 const LIKE = { ribsL: 0.17, ribsR: 0.17, skull: 0.12, jaw: 0.13, spine: 0.10, forearmL: -0.10, forearmR: -0.10, collarL: -0.04, collarR: -0.04, pelvis: 0 };
 
+// somebody who lies in the air has the feet towards the weapon: they would always be the closest
+const LYING = { ribsL: 0.45, ribsR: 0.45, spine: 0.30, pelvis: 0.25, thighL: 0.15, thighR: 0.15, shinL: -0.5, shinR: -0.5, forearmL: -0.3, forearmR: -0.3 };
+
 export class Bones {
   constructor(ninja) {
     this.n = ninja; this.on = false; let skin; ninja.model.traverse(o => { if (!skin && o.isSkinnedMesh && o.skeleton.bones.some(b => b.name === 'Hips')) skin = o; }); const S = skin.skeleton; this.joints = {}; S.bones.forEach((b, i) => { this.joints[b.name] = { b, inv: S.boneInverses[i].clone().multiply(skin.bindMatrix) }; });
@@ -120,9 +123,9 @@ export class Bones {
   }
   // a point of the pose the bones were made in, where it is now, and back
   world(key, v, out = V()) { const p = this.list.find(q => q.key === key), J = this.joints[p.bone]; return out.copy(v).applyMatrix4(J.inv).applyMatrix4(J.b.matrixWorld); }
-  pick(a, b, last = null) {
+  pick(a, b, last = null, lying = false) {
     this.n.object.updateWorldMatrix(true, true); const seg = new THREE.Line3(a, b), q = V(), c = V(); let best = null, far = 1e9;
-    for (const key in GROUPS) { const G = GROUPS[key]; if (!G) continue; this.world(key, G[1], c); seg.closestPointToPoint(c, true, q); const d = q.distanceTo(c) - (LIKE[key] || 0) + (key === last ? 0.10 : 0); if (d < far) { far = d; best = { key, label: G[0], at: c.clone(), touch: q.clone(), d }; } }
+    for (const key in GROUPS) { const G = GROUPS[key]; if (!G) continue; this.world(key, G[1], c); seg.closestPointToPoint(c, true, q); const d = q.distanceTo(c) - ((lying ? LYING : LIKE)[key] || 0) + (key === last ? 0.10 : 0); if (d < far) { far = d; best = { key, label: G[0], at: c.clone(), touch: q.clone(), d }; } }
     return best;
   }
   middle(key, out) { return this.world(key, GROUPS[key][1], out); }
