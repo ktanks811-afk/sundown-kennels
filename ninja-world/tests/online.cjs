@@ -26,7 +26,8 @@ const hp=w=>w.ev(()=>{const f=__g.G.duel.fight;return [Math.round(f.hero.hp),Mat
 // Kira walks up and strikes, Ryu stands
 for(let i=0;i<14;i++){await k.ev(()=>{const d=__g.G.duel;d.pad.y=d.fight.hero.pos.distanceTo(d.fight.rival.pos)>1.3?1:0;d.fight.press('attack')});await both(9);if(i===6){await k.shot('hit');await r.shot('hit2')}}
 await k.ev(()=>{__g.G.duel.pad.y=0});await both(20);const a=await hp(k),c=await hp(r);ok('blows land on the other phone',c[0]<1000,JSON.stringify([a,c]));ok('both show the same health',Math.abs(a[1]-c[0])<3&&Math.abs(a[0]-c[1])<3);
-// guard, special and powering up arrive
+// guard, special and powering up arrive. The last blow may have thrown Ryu into the air, where nobody can guard: wait for the landing
+for(let i=0;i<30&&!await r.ev(()=>__g.G.duel.fight.hero.n.current==='Idle');i++)await both(5);
 await r.ev(()=>{__g.G.duel.pad.guard=true});ok('guard is seen',await till(()=>/Guard/.test(__g.G.duel.fight.rival.n.current),k,4),await k.ev(()=>__g.G.duel.fight.rival.n.current));await r.ev(()=>{__g.G.duel.pad.guard=false;__g.G.duel.fight.hero.energy=1});await both(5);await r.ev(()=>__g.G.duel.fight.press('power'));await both(110);ok('power up is seen',await k.ev(()=>!!__g.G.duel.fight.rival.form),await k.ev(()=>JSON.stringify([__g.G.duel.fight.rival.form?.name,document.querySelector('#h1 b').textContent])));await k.shot('power');
 await r.ev(()=>{__g.G.duel.fight.hero.energy=1;__g.G.duel.fight.press('special')});await both(45);await k.shot('special');await both(80);console.log('after special',JSON.stringify([await hp(k),await hp(r)]));
 // the learned powers: both phones agree on what they did
