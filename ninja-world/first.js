@@ -15,7 +15,7 @@ const rowsFor = likes => ODDS.map(o => ({ ...o, chance: likes.includes('Dragon')
 export const chanceOf = (likes = []) => Object.fromEntries(rowsFor(likes).flatMap(o => { const all = o.elements.reduce((n, e) => n + weight(e, likes), 0); return o.elements.map(e => [e, o.chance * weight(e, likes) / all]); }));
 export const rollPower = (random = Math.random, likes = []) => { let n = random() * 100; const L = Object.entries(chanceOf(likes)); return (L.find(([, c]) => (n -= c) < 0) || L[0])[0]; };
 const rarityOf = el => ODDS.find(o => o.elements.includes(el)), firstForm = el => FORMS.find(f => f.element === el);
-const MARK = { Ember: '炎', Storm: '雷', Tide: '潮', Frost: '氷', Gale: '風', Stone: '岩', Venom: '毒', Blossom: '花', Lunar: '月', Solar: '陽', Void: '虚', Crystal: '晶', Crimson: '紅', Spirit: '霊', Dragon: '龍' };
+export const MARK = { Ember: '炎', Storm: '雷', Tide: '潮', Frost: '氷', Gale: '風', Stone: '岩', Venom: '毒', Blossom: '花', Lunar: '月', Solar: '陽', Void: '虚', Crystal: '晶', Crimson: '紅', Spirit: '霊', Dragon: '龍' };
 const NAMES = ['Kazuro', 'Rengo', 'Shiro', 'Mizuki', 'Tarou', 'Akane', 'Hibari', 'Jinta', 'Yoru', 'Suzume', 'Daichi', 'Kohaku', 'Ryoma', 'Tsubaki', 'Arashi', 'Homura'];
 
 const CSS = `#first{position:fixed;inset:0;z-index:1;pointer-events:none;display:none}body.first #first{display:block}body.first:not(.making) #home0,body.first #home0,body.first #dock,body.first #side,body.first #card{display:none}body.making #first{display:none}

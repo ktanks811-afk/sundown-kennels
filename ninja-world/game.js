@@ -70,7 +70,7 @@ const start = async saved => { try {
   const everything = () => { let world = null; try { world = explore ? explore.state() : JSON.parse(localStorage.getItem('ninja-world-v1')); } catch {} return { ...(G.maker.saved ? { outfit: G.maker.saved } : {}), ...(world ? { world } : {}), game: G.keep() }; };
   const copy = async () => { const t = pack(everything()); $('code').value = t; try { await navigator.clipboard.writeText(t); $('brought').textContent = 'Copied. Paste it here on another phone or computer to carry on there.'; } catch { $('code').select(); $('brought').textContent = 'This is your code. Copy it from the box.'; } }; $('copy').onclick = copy;
 
-  makeAccount(G, everything);
+  const account = makeAccount(G, everything);
 
   // ---------- every frame
   let last = performance.now(); const pad = makePad(G, { dojo, first, world: () => explore }), step = dt => { pad.step(dt); mode.step(dt); G.story?.step(dt); G.origins?.step(dt); G.kin.step(dt, mode === dojo ? dojo.alone() : !G.duel?.on && explore.calm()); }, draw = () => { mode.draw(); G.cutin.draw(renderer); };
@@ -83,6 +83,6 @@ const start = async saved => { try {
   const rivalIn = loadNinja('rival.glb', { moves: G.hero, ...RIVAL, onProgress: e => loaded('rival', e.loaded / 4097136) }).then(async r => { r.show(false); stage.scene.add(r.object); G.rival = r; G.armory.rivalReady(r); teach(r); teachCounters(r); G.duel = makeDuel(G); dojo.rivalReady(); });
   rivalIn.catch(e => { console.error(e); $('fight').textContent = 'Rival did not load'; });
   try { const x = await makeExplore(G, saved?.world); loaded('world', 1); await Promise.all([rivalIn.catch(() => {}), clothesIn]); await x.crowd.load().catch(console.error); if (!window.__manual) { await Promise.all([renderer.compileAsync(x.scene, x.camera), renderer.compileAsync(stage.scene, camera)]).catch(() => {}); loaded('warm', 0.5); await breathe(); warm(x.scene, x.camera); await breathe(); G.rival?.show(true); warm(stage.scene, camera); G.rival?.show(false); } explore = G.explore = x; G.online = makeOnline(G, () => enter()); G.story = makeStory(G, { enter, home: () => setMode(dojo) }, kept.story); $('enter').textContent = 'Enter the world'; G.origins = makeOrigins(G, { toWorld: enter, press: (id, then) => id === 'enter' ? enter(then) : $(id).click() }); arrived($('enter'), $('drills'), $('toshop'), $('online'), $('hstory')); } catch (e) { console.error(e); $('enter').textContent = 'Try again'; $('enter').onclick = () => location.reload(); arrived($('enter')); }
-  await reveal(); ready(); stayFresh(() => idle() > 20000 && atHome());
+  await reveal(); account.greet(); ready(); stayFresh(() => idle() > 20000 && atHome());
 } catch (e) { console.error(e); if (/fetch|import|network/i.test(e?.message)) return self.retryLoad(); $('load').hidden = false; $('load').className = 'said'; $('lmsg').textContent = 'The game could not start here. Try reloading, or open it in another browser.'; } };
 const hot = self.claude?.hot; hot?.ready ? hot.ready(start) : start(hot?.data);

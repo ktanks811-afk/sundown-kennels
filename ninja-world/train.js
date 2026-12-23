@@ -7,6 +7,7 @@ export const TOP = 20;
 // Points needed to go from level n to the next one.
 // About 45,000 in all, or some 300 wins; the first ones come quickly.
 export const cost = n => 300 + 60 * (n - 1) + 14 * (n - 1) ** 2;
+export const levelFor = xp => { let n = 1, left = xp; while (n < TOP && left >= cost(n)) left -= cost(n++); return { n, left, need: n < TOP ? cost(n) : 0 }; };
 // A dummy teaches less the higher the level: its points are divided by it.
 // What each kind of training is worth: rivals the most, then practice fights, then the dummy. Fights are listed Easy, Normal, Hard.
 export const WORTH = { hit: 1, heavy: 2, special: 8, practice: [120, 200, 320], rival: [300, 500, 800] };
@@ -14,7 +15,7 @@ export const WORTH = { hit: 1, heavy: 2, special: 8, practice: [120, 200, 320], 
 export function makeTraining(G) {
   // the element in use: the ninja's own, or one won from a rival
   const start = el => FORMS.findIndex(f => f.element === el), owns = el => !!G.power && (el === G.power || (G.fusion?.has(el) ?? G.grind.has(el))), inUse = () => { const el = FORMS[G.level - 1]?.element; return owns(el) ? el : G.power; }, base = () => start(inUse());
-  const split = () => { let n = 1, left = G.xp; while (n < TOP && left >= cost(n)) left -= cost(n++); return { n, left, need: n < TOP ? cost(n) : 0 }; };
+  const split = () => levelFor(G.xp);
   const api = {
     get level() { return split().n; }, get part() { const { left, need } = split(); return need ? left / need : 1; },
     owns, get element() { return inUse(); },
