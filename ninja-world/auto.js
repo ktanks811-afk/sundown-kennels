@@ -54,9 +54,9 @@ export function makeAuto({ G, fight: g, calm, onChange }) {
       if (g.lock) { next.tap = (next.tap || 0) + dt; const L = g.lock; L.auto = (L.auto || 0) + dt * [3.6, 5.4, 7.2][g.difficulty] * (0.7 + 0.6 * Math.sin(L.t * 2.4) ** 2); while (L.auto > 1) { L.auto--; lockTap(h); } return; }
       if (F || S.glide || S.up || g.gang) return;
       // into the sky once both have shown something, and down again after a while
-      if (S.allowed && next.fly < 0 && !S.on && (h.form || r.form || next.fly < -8) && !h.wild && !r.wild) { const f = R() < 0.5 ? h : r; if (f.free && f.foe.free) { S.press(f, 'fly'); next.fly = 1; } }
+      if (S.allowed && !g.demon?.out && next.fly < 0 && !S.on && (h.form || r.form || next.fly < -8) && !h.wild && !r.wild) { const f = R() < 0.5 ? h : r; if (f.free && f.foe.free) { S.press(f, 'fly'); next.fly = 1; } }
       else if (S.on && next.land < 0 && h.free && r.free) { S.press(h, 'fly'); next.land = 1; }
-      if (next.flurry < 0 && ready(h) && ready(r) && Math.abs(h.lift - r.lift) < 1.5 && h.pos.distanceTo(r.pos) < 3.2) { next.flurry = 13 + R() * 9; flurry = makeFlurry(g, h, r, () => { flurry = null; }); g.emit('flurry', h); }
+      if (next.flurry < 0 && !g.demon?.out && ready(h) && ready(r) && Math.abs(h.lift - r.lift) < 1.5 && h.pos.distanceTo(r.pos) < 3.2) { next.flurry = 13 + R() * 9; flurry = makeFlurry(g, h, r, () => { flurry = null; }); g.emit('flurry', h); }
     },
     drive, note(type, who, d) { if (!api.on) return; if (type === 'pose' || type === 'devour' || type === 'result') return api.set(false, true); if (type === 'caught') { const P = mind(who); Object.assign(P, { plan: 'combo', hits: 4, start: true, t: 1.2 }); } if (type === 'takeoff') next.land = 15 + R() * 10; if (type === 'touchdown') next.fly = 14 + R() * 10; cinema.note(type, who, d); },
     get directing() { return api.on && !g.scene && !g.feast && !g.duo && !g.ultra && !g.lock && !g.view && !(g.state === 'over' && g.posed) && g.state !== 'idle'; },

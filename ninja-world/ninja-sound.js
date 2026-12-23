@@ -4,7 +4,7 @@ import { SIZES, RATE, FILE, REAL, FEEL } from './hits.js';
 //   const sound = new Sound();  sound.unlock();            // call unlock() from a tap or key press; browsers require it
 //   sound.play('hit');  sound.strike(contact(from, foe, S, guard));  sound.special('Frost', 'cast');  sound.special('Frost', 'land');
 //   sound.charge(true); sound.charge(false);  sound.muted = true;
-const LOUD = { slowin: 2, xray: 2.4, bone: 2, gush: 2.4, swing: 5, bigswing: 4, hit: 2.8, heavy: 1.6, guard: 3.2, dodge: 4, dash: 2.6, vanish: 3.4, appear: 3.6, shot: 2.6, thud: 1.8, down: 2, empty: 3, slash: 4, cut: 2.6, clang: 2.2, kiswing: 3, chain: 3, throw: 4, eat: 3, draw: 2.6, ready: 2.6, read: 3, catch: 2.4, shatter: 1.8, bell: 2.4 };
+const LOUD = { heartbeat: 1.8, whisper: 2, slowin: 2, xray: 2.4, bone: 2, gush: 2.4, swing: 5, bigswing: 4, hit: 2.8, heavy: 1.6, guard: 3.2, dodge: 4, dash: 2.6, vanish: 3.4, appear: 3.6, shot: 2.6, thud: 1.8, down: 2, empty: 3, slash: 4, cut: 2.6, clang: 2.2, kiswing: 3, chain: 3, throw: 4, eat: 3, draw: 2.6, ready: 2.6, read: 3, catch: 2.4, shatter: 1.8, bell: 2.4 };
 export class Sound {
   constructor(ctx = null) { this.ctx = ctx; this.muted = false; this.last = {}; this.was = {}; this.yells = new Map(); this.boost = 1; this.near = 1; if (ctx) this.build(); }
   unlock() { if (!this.ctx) { const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) return; this.ctx = new C(); this.build(); } if (this.ctx.state !== 'running') this.ctx.resume?.()?.catch?.(() => {}); }
@@ -131,6 +131,9 @@ export class Sound {
       // an x-ray hit: time slowing down, the body turning to glass, the bone, the blood
       case 'slowin': this.tone(t, 0.9, 0.5, 210, 38, { type: 'triangle', attack: 0.02, big: true }); this.noise(t, 0.8, 0.4, 3200, 160, { q: 1.2, attack: 0.05, big: true }); break;
       case 'xray': this.tone(t, 0.45, 0.16, 900, 2700, { type: 'triangle', attack: 0.02, wobble: 60, rate: 34, big: true }); this.noise(t, 0.3, 0.16, 5200, 8000, { q: 5, attack: 0.03 }); for (const d of [0.38, 0.72]) { this.tone(t + d, 0.14, 0.7, 62, 40); this.tone(t + d + 0.13, 0.12, 0.45, 54, 36); } break;
+      case 'heartbeat': for (const [d, v] of [[0, 1], [0.17, 0.75]]) { this.tone(t + d, 0.20, v, 74, 34, { attack: 0.006, big: true }); this.noise(t + d, 0.05, 0.25 * v, 240, 90, { q: 0.8, big: true }); } break;
+      // a breath with a voice under it, never a word
+      case 'whisper': for (let i = 0; i < 5; i++) { const s = t + i * 0.085 * r + Math.random() * 0.03; this.noise(s, 0.10, 0.26, 1500 + Math.random() * 1800, 2600 + Math.random() * 1500, { q: 2.6, attack: 0.03 }); this.tone(s, 0.12, 0.08 + 0.16 * depth, 62 + Math.random() * 16, 48, { type: 'sawtooth', attack: 0.03, wobble: 6, rate: 23 }); } break;
       case 'bone': this.noise(t, 0.022, 1.0, 5200, 2400, { q: 0.5 }); this.noise(t + 0.028 * r, 0.03, 0.9, 2600, 1100, { q: 0.8 }); for (let i = 0; i < 6; i++) this.noise(t + 0.05 + i * 0.024 * r, 0.018, 0.65 - i * 0.08, 3600 - i * 330, 1500, { q: 2.2 }); this.tone(t, 0.07, 0.8, 420 * r, 120, { type: 'square' }); this.tone(t, 0.6, 1.0, 96, 28, { big: true }); break;
       case 'gush': this.noise(t, 0.45, 0.55, 1700, 340, { q: 0.8, attack: 0.03 }); for (let i = 0; i < 6; i++) this.tone(t + 0.08 + i * 0.05 * r, 0.05, 0.16, 300 + Math.random() * 260, 150, { attack: 0.004 }); break;
       case 'empty': this.tone(t, 0.09, 0.2, 190, 140, { type: 'square' }); break;

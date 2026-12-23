@@ -22,7 +22,7 @@ export function makeFinals(fight) {
   const quake = f => { const T = tones(f), p = f.pos.clone(); T.forEach((c, i) => soon(f, i * 0.07, () => g.fx.ring(p.clone().setY(p.y + 0.06), c, { size: 3 + 1.3 * i, life: 0.5, width: 0.18 }))); g.fx.boom(p.clone().setY(p.y + 0.6), T, 1.2); g.fx.dust(p.clone(), 1.8); g.shake(1.5); g.sound?.play('impact', { level: 200 }); if (!g.sky.on) g.wreck?.crater(p, 1.2); hit(f, 60, 'KnockDown', { reach: 3.8, heavy: true, pierce: true }); };
   const api = {
     reset(f) { f.ascended = false; f.n.dna = f.kin?.dna || null; f.sunk = 0; },
-    ready: f => !!(f.kin?.dna && (!f.ascended || g.practice) && !f.side && f === g.player && !f.asleep && g.state === 'fight' && f.form?.race && !f.form.final && f.energy >= FUSE && f.free && !f.demon && !f.wild && !f.frozen && !g.lock && !g.scene && !g.realm && !g.demon?.scene && !g.sky.busy(f)),
+    ready: f => !!(f.kin?.dna && (!f.ascended || g.practice) && !f.side && f === g.player && !f.asleep && g.state === 'fight' && f.form?.race && !f.form.final && f.energy >= FUSE && f.free && !f.demon && !f.wild && !f.frozen && !g.lock && !g.scene && !g.realm && !g.demon?.out && !g.sky.busy(f)),
     press(f, k) {
       if (g.ascend) return true; if (k !== 'power' || !api.ready(f)) return false; f.ascended = true; f.want = null; f.face(1); f.into = FINAL; f.n.dna = f.kin.dna;
       if (g.net) { f.energy = 1; f.n.transform(FINAL); g.emit('ascend', f, false); } else g.emit('ascend', f, true); return true;
