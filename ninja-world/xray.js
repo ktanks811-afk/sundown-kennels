@@ -12,7 +12,7 @@ export const GAP = 10; const SWING = 1.05, HOLD = 1.4, LAST = 2.1, OUT = 0.45, B
 
 export function makeXray({ G, fight: g, calm, say }) {
   const { stage, sound } = G, kept = new WeakMap(), of = n => { let b = kept.get(n); if (!b) kept.set(n, b = new Bones(n)); return b; }, a = V(), b = V(), c = V(), side = V(), p = V(), l = V(); let S = null, since = 1e9, last = null, warmed = false, set = null;
-  const style = document.createElement('style'); style.textContent = 'body.xray :is(#hud,#air,#pad,#swap,#swapt,#combo,#quit,#grow,#danger,#team,#eat,#shard,#auto){visibility:hidden!important}body.xray #banner{top:auto;bottom:5%}'; document.head.append(style);
+  const style = document.createElement('style'); style.textContent = 'body.xray :is(#hud,#air,#pad,#swap,#swapt,#combo,#quit,#grow,#danger,#team,#eat,#shard,#auto,#goal){visibility:hidden!important}body.xray #banner{top:auto;bottom:5%}'; document.head.append(style);
   // the dark around the two, with lines that rush away from the blow
   const build = () => set ||= (() => {
     const u = { k: { value: 0 }, burst: { value: 0 }, mid: { value: new THREE.Vector2() }, t: { value: 0 } }, dome = new THREE.Mesh(new THREE.SphereGeometry(7.5, 24, 14), new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, uniforms: u, vertexShader: 'varying vec4 q;varying vec3 d;void main(){d=normalize(position);q=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=q;}',

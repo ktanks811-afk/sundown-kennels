@@ -92,6 +92,8 @@ export function makeStory(G, { enter, home }, kept) {
     first ? go() : cut(go);
   }
   // who the player is in this story, when it is not their own ninja: as strong as the training so far, with this person's element, blood and weapon
+  // a rival with a part of their strength, for fights that last longer than a knockout
+  const tamed = (level, rank, k) => { const e = FORMS[level - 1].element, s = statsFor(e, G.training.might(rank, e)); return { ...s, power: s.power * k }; };
   const self = () => { const id = B.hero; if (!id) return null; const c = CAST[id], rank = G.training.level, level = levelOf(id, rank), e = FORMS[level - 1].element; return { name: c.name, level, stats: statsFor(e, G.training.might(rank, e)), kin: kinOf(id, Math.round(rank * 1.25)), ranks: G.skills.ranks(), techs: c.techs || rivalTechs(level), ult: rivalUlt(c.name, e), tint: FORMS[c.el * 20].glow, weapon: c.weapon }; };
   const GANG = { who: ['raider', 'digger'], name: 'Bandit', hp: 210, boss: 620, more: 0 };
   const fight = f => {
@@ -100,7 +102,7 @@ export function makeStory(G, { enter, home }, kept) {
     // a gang uses the two other bodies; one of them is the person to protect when that is what the fight is about
     const crew = X().camps.crew, Q = f.gang && { ...GANG, ...f.gang }, guard = f.task?.kind === 'guard', mob = guard ? crew.slice(0, 1) : crew, pay = f.final ? 700 : 260 + 40 * run.i; for (const n of crew) n.show(false);
     if (Q) mob.forEach((n, i) => { dress(n, Q.who[i % Q.who.length], rank); n.show(true); n.arms.equip(CAST[Q.who[i % Q.who.length]].weapon, { quiet: true }); }); if (guard) dress(crew[1], f.task.who, rank);
-    X().versus(r, { title: c.name, name: c.name, palette: { cloth: c.cloth, hair: c.hair, glow: c.glow }, level, kin: blood ? kinOf(f.who, Math.round(rank * 1.25)) : null, form: f.form ? awakened({ race: 'novan', rank: 30, level, path: 2 }) : 0, line: f.line, weapon: c.weapon, worth: [pay, pay, pay], purse: [0, 0, 0], pose: 'aura', breakAt: f.breakAt || 0, air: f.air, me, task: f.task && { ...f.task, ...(guard ? { who: crew[1], name: CAST[f.task.who].name, lost: `${CAST[f.task.who].name} is down` } : {}) },
+    X().versus(r, { title: c.name, name: c.name, palette: { cloth: c.cloth, hair: c.hair, glow: c.glow }, level, kin: blood ? kinOf(f.who, Math.round(rank * 1.25)) : null, form: f.form ? awakened({ race: 'novan', rank: 30, level, path: 2 }) : 0, stats: f.might ? tamed(level, rank, f.might) : null, line: f.line, weapon: c.weapon, worth: [pay, pay, pay], purse: [0, 0, 0], pose: 'aura', breakAt: f.breakAt || 0, air: f.air, me, task: f.task && { ...f.task, ...(guard ? { who: crew[1], name: CAST[f.task.who].name, lost: `${CAST[f.task.who].name} is down` } : {}) },
       gang: Q ? { pair: !!Q.pair, reserve: Array.from({ length: Q.more }, () => ({ name: Q.name, hp: Q.hp })), list: [{ n: G.rival, name: c.name, hp: Q.boss, level, boss: true }, ...mob.map(n => ({ n, name: Q.name, hp: Q.hp, level }))] } : null,
       onLeave() { const w = run === mine && mine.going; for (const n of [G.hero, G.rival, ...crew]) { undress(n); if (n !== G.rival && n !== G.hero) n.show(false); } if (!w && run === mine) stop(); },
       tale() { const on = () => { mine.going = true; cut(() => { G.duel.leave(); mine.going = false; clearBack(); stepOn(); }); }; if (!f.final || B.hero) return on(); decide(on); } });

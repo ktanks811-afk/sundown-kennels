@@ -2,7 +2,7 @@
 //   { kind: 'hype', need: 100, time: 80 }      the crowd: combos fill the bar, different moves more than the same one again; being hit empties it a little
 //   { kind: 'quick', time: 60 }                the knockout before the bell
 //   { kind: 'hold', time: 60 }                 still standing when the time is up; the rival cannot be beaten
-//   { kind: 'steal', n: 3, thing, floor }      every knockdown makes the rival drop a piece, which has to be picked up before they take it back, and gives some health. floor: health they keep until then; with it the fight goes on to the knockout, without it the last piece ends it
+//   { kind: 'steal', n: 3, thing, floor }      a knockdown, or enough hits, makes the rival drop a piece, which has to be picked up before they take it back, and gives some health. floor: health they keep until then; with it the fight goes on to the knockout, without it the last piece ends it
 //   { kind: 'spare', need: 100 }               somebody who must not be hurt: guarding, dodging and staying close fill the bar, hitting them empties it. Each of these gives some health
 //   { kind: 'guard', who: ninja, name, hp }    somebody to protect while a gang goes for them (gang.js); with time: until then, without: until all are beaten
 // slam: the two or three words at the start. lost: what the result says when it goes wrong. endless: do not count how many of the gang are left.
@@ -16,6 +16,7 @@ export const goalBox = (() => { let box = null; return game => { if (box) return
   set(text, k = null, late = false) { if (word.textContent !== text) word.textContent = text; word.classList.toggle('late', late); bar.hidden = k === null; if (k !== null) fill.style.transform = `scaleX(${Math.max(0, Math.min(1, k)).toFixed(3)})`; },
   dots(n, of) { if (dots.children.length !== of) dots.replaceChildren(...Array.from({ length: of }, () => el('u'))); [...dots.children].forEach((u, i) => u.classList.toggle('on', i < n)); }, pop(motion) { motion.pop(word, 1.7); } }; }; })();
 
+const EASE = { hype: 9, hold: 7, steal: 9, spare: 10 };
 export function makeTask({ G, fight, foe, spec, say, calm }) {
   const { fx, sound, motion } = G, hud = goalBox(G.game), hero = fight.hero, rival = fight.rival, scene = G.stage.scene, K = spec.kind, tones = { hype: ['#ffd23f', '#ff7a1f'], quick: ['#ff8a2e', '#ff3d5a'], hold: ['#8fc4ff', '#4dffd2'], steal: ['#ffd84a', '#fff6c8'], spare: ['#ff9ac0', '#fff0f6'], guard: ['#ffe27a', '#5fd35a'] }[K];
   let t = 0, meter = spec.from || 0, began = false, last = '', run = 0, level = 0, got = 0, wasDown = false, rest = 0, piece = null, ward = null, over = false; const mend = n => { hero.hp = Math.min(hero.full || 1000, hero.hp + n); }, add = n => { meter = Math.max(0, Math.min(spec.need || 100, meter + n)); };
@@ -23,7 +24,7 @@ export function makeTask({ G, fight, foe, spec, say, calm }) {
   const lasting = K === 'hype' || K === 'spare' || K === 'hold' && !fight.gang; if (lasting) fight.first.floor = 1; if (K === 'steal') fight.first.floor = spec.floor || 1;
   // a piece of what was stolen lies on the ground and shines until somebody takes it
   const geo = new THREE.OctahedronGeometry(0.2, 0), mat = new THREE.MeshBasicMaterial({ color: spec.color || '#ffd84a', fog: false }), rayG = new THREE.CylinderGeometry(0.13, 0.22, 7, 10, 1, true).translate(0, 3.5, 0), rayM = new THREE.MeshBasicMaterial({ color: spec.color || '#ffd84a', transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
-  const drop = from => { const a = Math.random() * 6.283, p = from.pos.clone().setY(0.55); p.x += Math.sin(a) * 1.7; p.z += Math.cos(a) * 1.7; const r = Math.hypot(p.x, p.z); if (r > 6.8) { p.x *= 6.8 / r; p.z *= 6.8 / r; } const m = new THREE.Mesh(geo, mat), ray = new THREE.Mesh(rayG, rayM); ray.position.y = -0.55; m.add(ray); m.position.copy(p); scene.add(m); piece = { m, t: 0 }; sound.play('shatter'); fx.flash(p.clone(), spec.color || '#ffd84a', 1); fx.ring(p.clone().setY(0.05), spec.color || '#ffd84a', { size: 1.8, life: 0.5 }); }, lift = () => { piece?.m.removeFromParent(); piece = null; };
+  const drop = from => { run = 0; const a = Math.random() * 6.283, p = from.pos.clone().setY(0.55); p.x += Math.sin(a) * 1.7; p.z += Math.cos(a) * 1.7; const r = Math.hypot(p.x, p.z); if (r > 6.8) { p.x *= 6.8 / r; p.z *= 6.8 / r; } const m = new THREE.Mesh(geo, mat), ray = new THREE.Mesh(rayG, rayM); ray.position.y = -0.55; m.add(ray); m.position.copy(p); scene.add(m); piece = { m, t: 0 }; sound.play('shatter'); fx.flash(p.clone(), spec.color || '#ffd84a', 1); fx.ring(p.clone().setY(0.05), spec.color || '#ffd84a', { size: 1.8, life: 0.5 }); }, lift = () => { piece?.m.removeFromParent(); piece = null; };
   const api = {
     get lost() { return over ? spec.lost || 'Time is up' : ''; }, get meter() { return meter; }, get got() { return got; }, get left() { return (spec.time || 0) - t; }, get piece() { return piece; }, ward,
     note(type, who, d) {
@@ -32,6 +33,7 @@ export function makeTask({ G, fight, foe, spec, say, calm }) {
         if (type === 'damage' && who.side && d > 1) { const move = hero.n.current, fresh = move !== last; last = move; run = fresh ? run + 1 : 0; add(Math.min(9, d * 0.075) * (0.7 + 0.09 * Math.min(12, hero.combo)) * (fresh ? 1 : 0.45)); const L = Math.floor(meter / (spec.need || 100) * 4); if (L > level && L < 4) { level = L; say(['', 'They look up!', 'They\u2019re on their feet!', 'They\u2019re roaring!'][L], 1); sound.play('cheer'); motion.burst(tones[0], 0.8); hud.pop(motion); for (let i = 0; i < 8; i++) fx.later(i * 0.05, () => { const a = i / 8 * 6.283, p = V(Math.sin(a) * 8, 0.4, Math.cos(a) * 8); fx.spray(p, tones, { n: 9, speed: 4.5, gravity: 5, life: 1 }); }); } }
         if (type === 'damage' && who === hero) add(-Math.min(6, d * 0.05)); if (type === 'dodged' && who === hero) add(2); if (type === 'repel' && who === hero) add(4);
       }
+      if (K === 'steal' && type === 'damage' && who === fight.first && got < spec.n && !piece && rest <= 0 && (run += d) >= 125) drop(who);
       if (K === 'spare') {
         const with_ = n => { add(n); mend(n * 3); hud.pop(motion); fx.ring(hero.pos.clone().setY(0.05), tones[0], { size: 1.7, life: 0.4 }); };
         if (type === 'dodged' && who === hero) with_(9); if (type === 'repel' && who === hero) with_(14); if (type === 'damage' && who === hero && /^Guard/.test(hero.n.current)) with_(4); if (type === 'damage' && who.side && d > 1) { add(-Math.min(14, 4 + d * 0.12)); hud.pop(motion); }
@@ -41,6 +43,7 @@ export function makeTask({ G, fight, foe, spec, say, calm }) {
     step(dt) {
       if (over) return; t += dt; rest -= dt; const f = fight.first, left = (spec.time || 0) - t;
       if (lasting) f.hp = Math.min(f.full || 1000, f.hp + dt * (K === 'hold' ? 26 : 60));       // nobody falls here, so their bar comes back
+      if (EASE[K] && !hero.dead && !(K === 'hold' && fight.gang)) mend(EASE[K] * dt);          // these last longer than a knockout, so the player's bar comes back a little too
       if (K === 'hype') { hud.set(clock(left), meter / (spec.need || 100), left < 10); if (meter >= (spec.need || 100)) { sound.play('cheer'); return 'won'; } }
       if (K === 'quick') hud.set(clock(left), null, left < 10);
       if (K === 'hold') { hud.set(clock(left), t / spec.time, left < 10); if (left <= 0) return 'won'; }

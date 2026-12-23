@@ -57,7 +57,7 @@ export const HOUSE = [
       { say: ['masked', 'I don\u2019t know you.'], cam: face('masked', { a: -14, d: 1.8, fov: 20, push: 0.3 }), on(S) { S.a.masked.turn(180); } },
       { say: ['oren', 'That\u2019s all right. I\u2019ve got time.'], cam: over('masked', 'oren', { side: 0.75, d: 1.9, fov: 32 }) },
       { d: 1.6, solid: 0.5, cam: body('masked', { a: 16, d: 3.4, h: 0.1, look: 1.35, push: 0.8, fov: 33 }), on(S) { S.a.masked.play('PowerUp'); S.sfx('freeze'); S.lines('#cfe0ff'); S.cut('masked', '#cfe0ff'); } }] }) },
-    { fight: () => ({ who: 'masked', off: -1, sky: [0.72, 0], air2: { petal: 1 }, line: 'Draw your sword.', task: { kind: 'spare', need: 100, word: 'Remember', slam: 'Don\u2019t hurt her!' } }) },
+    { fight: () => ({ who: 'masked', off: -1, might: 0.8, sky: [0.72, 0], air2: { petal: 1 }, line: 'Draw your sword.', task: { kind: 'spare', need: 100, word: 'Remember', slam: 'Don\u2019t hurt her!' } }) },
     { scene: () => ({ cast: { oren: 'hero', masked: 'rival', vask: 0 }, sky: [0.76, 0], score: 'sad', air: { petal: 1 }, begin(S) { S.a.oren.put(-0.75, 0, 90).play('S_stand'); S.a.masked.put(0.85, 0, -90).play('S_stand'); S.a.vask.show(false); }, shots: [
       { say: ['masked', 'Why won\u2019t you hit me?'], cam: face('masked', { a: 20, d: 1.9, fov: 21 }) },
       { say: ['oren', 'Because you always win the argument afterwards.'], cam: face('oren', { a: -20, d: 1.9, fov: 21 }) },

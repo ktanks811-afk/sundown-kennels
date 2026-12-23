@@ -60,7 +60,7 @@ export const RUNNIN = [
       { d: 1.6, cam: face('morrow', { a: -30, d: 2.2, fov: 23 }), on(S) { S.music('dread'); } },
       { say: ['morrow', 'And this one? You don\u2019t even know what it is.'], cam: over('nix', 'morrow', { side: 0.75, d: 1.9, fov: 32 }), on(S) { S.a.morrow.play('S_offer'); parcel(S, 'morrow', 0.8); } },
       { say: ['nix', 'Don\u2019t need to know. I said I\u2019d carry it.'], cam: face('nix', { a: 12, d: 1.6, up: -0.05, fov: 19, push: 0.35 }), at: [[1.7, S => { S.a.nix.play('PowerUp'); S.sfx('burst', { level: 200 }); S.lines(MINT[0]); S.cut('nix', MINT[0]); S.shake(1.1); }]] }] }) },
-    { fight: () => ({ who: 'morrow', off: -2, sky: [0.9, 0], line: 'You\u2019ll run out before I do.', task: { kind: 'steal', n: 3, thing: 'The box', color: '#4dffd2', slam: 'Steal it back!' } }) },
+    { fight: () => ({ who: 'morrow', off: -2, might: 0.78, sky: [0.9, 0], line: 'You\u2019ll run out before I do.', task: { kind: 'steal', n: 3, thing: 'The box', color: '#4dffd2', slam: 'Steal it back!' } }) },
     { scene: () => ({ cast: { nix: 'hero', morrow: 'rival' }, sky: [0.94, 0], score: 'sad', air: { light: 0.5 }, begin(S) { S.a.nix.put(-1.2, 0, 90); S.a.morrow.put(1.4, 0.2, -90).play('S_kneel'); parcel(S, 'nix', 0.8); S.bag.shelf = Array.from({ length: 10 }, (_, i) => S.sky.lamp(S.at(Math.sin(i * 2.4) * (4 + i * 0.4), 2.2 + (i % 4), 5 + Math.cos(i * 1.7) * 3), 0.8, ['#a88bff', '#ff9ac8', '#ffd98a'][i % 3])); }, shots: [
       { d: 2.4, solid: 0.6, cam: body('nix', { a: 28, d: 3.6, h: 0.4, look: 1.25, push: 0.7, fov: 33 }), on(S) { S.a.nix.play('S_fist'); hum(S); } },
       { say: ['morrow', 'Go on. Turn it over. Read the bottom.'], cam: face('morrow', { a: 24, d: 2.1, up: 0.05, fov: 23 }) },
