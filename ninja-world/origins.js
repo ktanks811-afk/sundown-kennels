@@ -69,7 +69,7 @@ export function makeOrigins(G, { toWorld, press }) {
     return [row(4, tile('body', ICON.body, 'Body', '', make('body'), { slim: true }), tile('hair', ICON.hair, 'Hair', '', make('hair'), { slim: true }), tile('face', ICON.face, 'Face', '', make('look'), { slim: true }), tile('clothes', ICON.clothes, 'Clothes', '', make('top'), { slim: true })),
       row(2, tile('race', race?.mark || '\u8840', 'Race', race?.name || 'Choose', () => K.page('race'), { color: race?.glow[0] }), tile('souls', soul ? raceOf(soul.race).mark : '\u9b42', `Souls ${K.souls.length}`, soul ? `${raceOf(soul.race).name} ${elementAt(soul.el)}` : 'Pure', () => K.page('souls'), { color: soul ? raceOf(soul.race).glow[0] : '' }),
         tile('path', ICON.path, `Light ${S.light}, dark ${S.dark}`, way ? `${['', 'Light', 'Dark'][way]} path ${K.tier}/${TIERS.length}` : 'No path yet', () => K.page('path'), { color: ['', '#ffd45a', '#ff4a6a'][way] }), tile('reborn', '\u8ee2', `Body ${K.stage}/4`, K.born ? `Reborn ${K.born}/5` : 'Never reborn', () => K.page('path')),
-        tile('pose', ICON.pose, 'Win pose', POSES.find(p => p.id === G.poses.id)?.name, () => press('hpose')), tile('title', '\u540d', 'Title', G.hunt.title, () => turn('record'))),
+        tile('pose', ICON.pose, 'Win pose', POSES.find(p => p.id === G.poses.id)?.name, () => press('hpose')), G.demon.stage ? tile('demon', '\u9b54', `Demon ${G.demon.stage}/5`, G.demon.name, () => K.page('souls'), { color: G.demon.colors[0] }) : tile('title', '\u540d', 'Title', G.hunt.title, () => turn('record'))),
       el('div', { className: 'obars' }, ...[['Power', 'power'], ['Speed', 'speed'], ['Toughness', 'tough']].flatMap(([n, k]) => bar(n, s[k] / top[k] / 1.15, Math.round(s[k] * 100))))];
   };
   P.powers = () => {

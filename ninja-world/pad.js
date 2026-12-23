@@ -6,7 +6,7 @@ import { shut } from './duel.js';
 const $ = id => document.getElementById(id), A = 0, B = 1, X = 2, Y = 3, LB = 4, RB = 5, LT = 6, RT = 7, VIEW = 8, START = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15, R3 = 11, L3 = 10;
 const FIGHT = { [X]: 'attack', [Y]: 'heavy', [A]: 'dodge', [B]: 'shot', [RB]: 'vanish', [RT]: 'special', [UP]: 'power', [L3]: 'fly', 8: 'ult' };
 const TEAM = { [LEFT]: 'tag', [R3]: 'team' };      // only in a tag team fight
-const TECH = { [X]: 't:0', [Y]: 't:1', [B]: 't:2', [A]: 'auto' };
+const TECH = { [X]: 't:0', [Y]: 't:1', [B]: 't:2', [A]: 'auto', [RB]: 'demon' };
 // which buttons can be picked on each screen, and the one to begin on
 const SCREENS = {
   saga: ['#saga:not(:has(#songs)) button, #songs button', '#songs [aria-pressed=true], #sagaplay:not(:disabled), #sagarow [aria-pressed=true], #shelf button'], tale: ['#talepick:not([hidden]) button, #talewon.on button', '#talewon.on .go, #talepick button'],
