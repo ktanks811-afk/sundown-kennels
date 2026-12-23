@@ -3,6 +3,7 @@
 import { face, body, over, two, around, free } from './story-scene.js';
 import { Snare, STUFFS } from './story-snare.js';
 import { RATE, MOUTH } from './voice-first.js';
+import { BROTHERS } from './book-trap2.js';
 const HELL = ['#ff2a2a', '#3a0a14'], GREEN = ['#4dffb0', '#eafff6'];
 
 export const LINES = [
@@ -72,4 +73,5 @@ export const TRAP = [
       { d: 2.0, cam: face('mira', { a: 24, d: 1.8, fov: 22, push: 0.35 }), on(S) { S.music('dread'); S.G.explore.sky.hold(...NIGHT); S.a.mira.put(1.6, -2.4, 0).play('S_grim'); S.gaze('mira', null); S.sfx('eye'); S.sky.drift('light', 0); } },
       { d: 3.8, solid: 1.2, cam: free([0.9, 1.9, -7.6], [0.6, 2.3, -6.4], [0, 1.8, 10], [0, 2.4, 10], { fov: 42 }), on(S) { S.stars(0.1, true); S.G.explore.sky.hold(0.78, 0.2); S.a.rin.put(-0.4, -2.5, 0).play('S_stand'); S.a.kaito.put(-1.9, -2.2, 6).play('S_stand'); S.a.mira.put(1.4, -2.4, -4).play('S_stand'); S.a.hybrid.show(false); },
         at: Array.from({ length: 9 }, (_, i) => [0.4 + i * 0.22, S => { const w = (i * 0.618 % 1 - 0.5) * 26, z = 26 + (i * 7 % 5) * 3, h = 1.5 + (i % 3) * 0.7; for (const s of [-0.34, 0.34]) S.sky.lamp(S.at(w + s, h, z), 0.8, '#ff2a2a', '#ffd0a0'); S.sfx('eye', { level: 0.4 }); }]) }] }) }] },
+  BROTHERS,
 ];

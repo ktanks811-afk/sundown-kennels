@@ -2,6 +2,7 @@
 //   const scene = new Scene(G, stageUi, { ring, north, cast, stars, sky, shots, end })
 //   scene.step(dt, camera)     explore.js calls this instead of the player's own movement; places are measured from the ring's middle
 // A shot is { d: seconds, cam, say: ['kaji', 'text'], on(S), at: [[seconds, S => ...], ...], choice: [{ text, way }], pick(S, way) }. With a line to read, a shot lasts at least as long as reading takes.
+// A shot with `trace` waits for the player to draw the rune S.bag.rune (story-rune.js): S.finger is where the screen is touched, -1 to 1 both ways, S.stick what a controller or the arrow keys say. Then trace(S) is called, and a moment later comes the next shot.
 // With a recording (voice: { time, seek, wait }) the scene follows it instead: `from` is where in the recording a shot starts, end_ where the scene ends, lines are [from, to, who, text], and mouth and rate say how far mouths are open (tools/voice.py). Presses do nothing then, only Skip does.
 // In a script x is to the right and z leads away towards the landmark behind the ring, so the same picture works at every ring. face is in degrees, clockwise: 0 looks at the landmark, 90 to the right, 180 at the usual camera.
 // Cameras: face, body, over, two, around, free. Each returns (S, u, t, c) => sets c.p, c.l, c.fov and c.roll; u runs 0 to 1 through the shot.
@@ -56,7 +57,7 @@ class Actor {
 // ---------- the scene
 export class Scene {
   constructor(G, ui, o) {
-    this.G = G; this.ui = ui; this.o = o; this.north = o.north || 0; this.a = {}; this.shots = [...o.shots]; this.i = -1; this.t = 0; this.held = V(); this.kept = V(); this.c = { p: V(), l: V(), fov: 40, roll: 0, fresh: true }; this.jolt = 0; this.slow = 1; this.bag = {}; this.clock = 0; this.quiet = false; this.over = false; this.lead = o.lead || 1; this.eyes = {}; this.waited = 0;
+    this.G = G; this.ui = ui; this.o = o; this.north = o.north || 0; this.a = {}; this.shots = [...o.shots]; this.i = -1; this.t = 0; this.held = V(); this.kept = V(); this.c = { p: V(), l: V(), fov: 40, roll: 0, fresh: true }; this.jolt = 0; this.slow = 1; this.bag = {}; this.clock = 0; this.quiet = false; this.over = false; this.lead = o.lead || 1; this.eyes = {}; this.waited = 0; this.finger = null; this.stick = [0, 0]; this.drawn = 0;
     if (o.voice) this.shots = o.shots.map((s, i) => ({ ...s, d: (o.shots[i + 1]?.from ?? o.end_) - s.from }));
     this.sky = new SkyShow(G.stage.scene, G.calm); const free = [...G.explore.camps.crew]; for (const [id, part] of Object.entries(o.cast)) { const n = part === 'hero' ? G.hero : part === 'rival' ? G.rival : free[part]; this.a[id] = new Actor(this, id, n); }
   }
@@ -105,24 +106,31 @@ export class Scene {
   // ---------- running
   flush() { this.quiet = true; for (const [, f] of this.cues || []) f(this); this.cues = []; this.quiet = !!this.fast; }
   next() {
-    this.flush(); this.stop = 0; const s = this.shot = this.shots[++this.i]; if (!s) { this.finish(); return; } this.t = 0; this.c.fresh = true; this.slow = s.slow || 1; this.cues = (s.at || []).map(c => [...c]); s.on?.(this);
+    this.flush(); this.stop = 0; const s = this.shot = this.shots[++this.i]; if (!s) { this.finish(); return; } this.t = 0; this.drawn = 0; this.finger = null; this.c.fresh = true; this.slow = s.slow || 1; this.cues = (s.at || []).map(c => [...c]); s.on?.(this);
     const text = typeof s.say?.[1] === 'function' ? s.say[1](this) : s.say?.[1]; this.d = this.o.voice ? s.d : Math.max(s.d || 0, text ? 1.15 + text.length * 0.056 : 0) || 2; if (s.wipe && !this.quiet) this.ui.cutTo(); if (!this.o.voice) this.ui.say(text ? this.who(s.say[0]) : null, text); if (s.choice) this.ui.choose(s.choice, way => { this.o.chose?.(way); const more = s.pick?.(this, way) || []; this.shots.splice(this.i + 1, 0, ...more); this.chosen = true; this.next(); });
   }
   // a press goes on to the next picture; the first press of a long line only finishes writing it
-  press() { if (this.over || this.o.voice || this.shot?.choice || this.t < 0.22) return; if (this.ui.finishLine() && this.t < 0.9) return; if (this.shot?.solid && this.t < this.shot.solid) return; this.next(); }
+  press() { if (this.over || this.o.voice || this.shot?.choice || this.shot?.trace || this.t < 0.22) return; if (this.ui.finishLine() && this.t < 0.9) return; if (this.shot?.solid && this.t < this.shot.solid) return; this.next(); }
   // past everything up to the next choice
   skip() { if (this.over) return; let n = 0; this.fast = true; while (!this.over && !this.shot?.choice && n++ < 200) this.next(); this.fast = this.quiet = false; }
   finish() { if (this.over) return; this.over = true; this.flush(); this.ui.say(null); this.o.end(this); }
   step(dt, camera) {
     const T = this.o.time?.(); if (T != null) { if (this.heard != null && Math.abs(T - this.heard - this.told) < 1) dt = clamp(dt + (T - this.heard - this.told) * 0.2, 0, 0.1); else { this.heard = T; this.told = 0; } this.told += dt; }
     if (this.o.voice && !this.over) dt = this.follow(dt); this.clock += dt; const c = this.c, G = this.G; if (this.stop > 0) { this.stop -= dt; dt = 0.0001; } const h = dt * this.slow;
-    if (!this.over) { this.t += dt; for (let i = 0; i < this.cues.length; i++) if (this.t >= this.cues[i][0]) { const [[, f]] = this.cues.splice(i--, 1); f(this); if (this.over) return; } if (this.t >= this.d && !this.shot.choice) { const late = this.t - this.d; this.next(); if (this.o.time || this.o.voice) this.t = late; } }
+    if (!this.over) { this.t += dt; for (let i = 0; i < this.cues.length; i++) if (this.t >= this.cues[i][0]) { const [[, f]] = this.cues.splice(i--, 1); f(this); if (this.over) return; } if (this.t >= this.d && !this.shot.choice && !this.shot.trace) { const late = this.t - this.d; this.next(); if (this.o.time || this.o.voice) this.t = late; } }
     if (this.o.lines) this.speak();
     for (const k in this.a) this.a[k].step(h); G.fx.update(h); this.sky.tall = G.view.h; const s = this.shot || this.last; this.last = s; if (s?.cam) { s.cam(this, clamp(this.t / this.d), this.t, c); c.fresh = false; }
     // a hand held camera breathes a little
     const q = G.calm ? 0 : 0.012 * (c.fov / 30); camera.position.copy(c.p); camera.position.x += q * Math.sin(this.clock * 0.9); camera.position.y += q * Math.sin(this.clock * 1.27 + 1); v1.copy(c.l); this.jolt *= Math.exp(-dt * 5.5); if (this.jolt > 0.01) { v1.x += this.jolt * 0.05 * Math.sin(this.clock * 67); v1.y += this.jolt * 0.05 * Math.sin(this.clock * 79 + 1); } camera.up.set(0, 1, 0); camera.lookAt(v1); if (c.roll) camera.rotateZ(c.roll * D); { const fov = c.fov * WIDE; if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); } }
+    if (this.shot?.trace && !this.over) { camera.updateMatrixWorld(); this.draw(dt, camera); }
     if (this.hands) { const [w, l, up] = this.hands; if (l.gone) this.hands = null; else if (!l.end) this.bone(w, 'RightFingers1', l.at).y += up; }
     this.sky.step(h || dt, camera); const U = G.explore.world.uniforms.stars; U.value += (this.wantStars - U.value) * (1 - Math.exp(-dt * 1.8)); s?.tick?.(this, h, this.t);
+  }
+  // the finger on the screen is a place on the ground
+  draw(dt, camera) {
+    const R = this.bag.rune; if (this.drawn) { if ((this.drawn += dt) > 0.75) this.next(); return; } if (!R) return;
+    if (this.finger) { v1.set(this.finger[0], this.finger[1], 0.5).unproject(camera).sub(camera.position).normalize(); if (v1.y < -0.02) R.drag(v1.multiplyScalar((0.05 - camera.position.y) / v1.y).add(camera.position)); } else R.lift();
+    R.steer(...this.stick, camera, dt); if (R.done) { this.drawn = 1e-3; this.finger = null; this.shot.trace(this); }
   }
   // the picture waits for the recording to start, and keeps its pace. Without sound it runs by itself
   follow(dt) {

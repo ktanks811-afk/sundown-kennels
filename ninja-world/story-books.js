@@ -9,7 +9,7 @@ import { RUNNIN } from './book-runnin.js';
 import { HOUSE } from './book-house.js';
 import { TRAP } from './book-trap.js';
 export const BOOKS = [
-  { id: 'trap', name: 'Trap Alchemy', mark: '\u932c', color: '#4dffb0', hero: 'rin', wear: ['rin', 'mira', 'kaito', 'hybrid', 'hybrid2', 'hybrid3', 'villager', 'pip'], art: 'trap', cover: 'trapcover.jpg', end: 'To be continued', eps: TRAP },
+  { id: 'trap', name: 'Trap Alchemy', mark: '\u932c', color: '#4dffb0', hero: 'rin', wear: ['rin', 'mira', 'kaito', 'hybrid', 'hybrid2', 'hybrid3', 'villager', 'pip', 'domp', 'kt5'], art: 'trap', cover: 'trapcover.jpg', end: 'To be continued', eps: TRAP },
 ];
 export const OLD = [
   { id: 'starless', name: 'Starless', mark: '星', color: '#a58cff', hero: null, art: '', cover: '8.jpg', eps: EPISODES },

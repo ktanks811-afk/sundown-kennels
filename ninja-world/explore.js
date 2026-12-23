@@ -52,7 +52,7 @@ export async function makeExplore(G, saved) {
   for (const n of ['up', 'down', 'boost']) { const b = $(n), on = v => e => { e.preventDefault(); if (v && n === 'up' && !hold.up) tapUp = true; hold[n] = v; b.classList.toggle('on', v); }; b.addEventListener('pointerdown', e => { try { b.setPointerCapture(e.pointerId); } catch {} on(true)(e); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, on(false)); }
   const letGo = () => { dropStick(); drag.clear(); pinch = 0; tapUp = false; Object.assign(joy, { x: 0, y: 0, lx: 0, ly: 0, up: false, down: false, boost: false }); for (const k in keys) keys[k] = false; for (const k in hold) { hold[k] = false; $(k).classList.remove('on'); } };
   for (const n of ['strike', 'cast', 'form']) { const b = $(n); b.addEventListener('pointerdown', e => { e.preventDefault(); ACT[n](); }); b.addEventListener('click', e => { if (e.detail === 0) ACT[n](); }); }
-  addEventListener('keydown', e => { if (!active || duel() || e.repeat || e.metaKey || e.ctrlKey && e.code !== 'ControlLeft' || document.querySelector('dialog[open]')) return; if (e.code === 'KeyM') { $('atlas').classList.contains('on') ? shutMap() : atlas(); return; } if (e.code === 'Escape') shutMap(); if (busyScreen()) return; if (e.code === 'Space') { e.preventDefault(); tapUp = true; } const a = { KeyJ: 'strike', KeyU: 'cast', KeyP: 'form', KeyQ: 'swap', KeyB: 'beast' }[e.code]; if (a) ACT[a](); keys[e.code] = true; }); addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', letGo);
+  addEventListener('keydown', e => { if (!active || duel() || e.repeat || e.metaKey || e.ctrlKey && e.code !== 'ControlLeft' || document.querySelector('dialog[open]')) return; if (e.code === 'KeyM') { $('atlas').classList.contains('on') ? shutMap() : atlas(); return; } if (e.code === 'Escape') shutMap(); if (busyScreen()) return; if (e.code === 'Space') { e.preventDefault(); tapUp = true; } const a = { KeyJ: 'strike', KeyU: 'cast', KeyP: 'form', KeyQ: 'swap', KeyB: 'beast', KeyL: 'lock' }[e.code]; if (a) ACT[a](); keys[e.code] = true; }); addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', letGo);
   pad.classList.toggle('off', !touch);
 
   // ---------- speed lines, rings and dust
@@ -144,7 +144,7 @@ export async function makeExplore(G, saved) {
 
   // ---------- rivals: the closest one stands on the ring; step onto it and the challenge opens
   let closest = null, worn = null, declined = null, turn = Math.PI, dueling = null;
-  // both fighters stand on the ring, against a rival here or another player
+  // both fighters stand on the ring, or wherever they met (r.free), against a rival here or another player
   const mount = r => { beast.end(true); dueling = r; G.duel.fight.wreck.scar = r.dojo ? null : scarBy; G.duel.fight.sky.env = airOf(r); A.solo.end(); slide.set(0, 0, 0); casting = 0; acting = leaping = false; boosting = false; aura.visible = lines.visible = false; if (r.beam) r.beam.visible = false; hero.object.rotation.set(0, 0, 0); base.set(r.x, r.y, r.z); world.uniforms.shade.value.w = 0; };
   // the land as sky.js sees it, measured from the ring the fight began on
   // a blow in a duel that is too big for the ring: p is in ring coordinates. It goes on past whoever it was meant for
@@ -153,6 +153,9 @@ export async function makeExplore(G, saved) {
     // high enough that no wall stands right beside the fight
     let high = 36; for (; high < 190; high += 14) { let walls = 0; for (let i = 0; i < 12; i++) for (const d of [12, 26, 42, 56]) { const x = r.x + Math.sin(i * 0.5236) * d, z = r.z + Math.cos(i * 0.5236) * d, y = r.y + high; if (y - 5 < world.heightAt(x, z) || world.near(x, z).some(s => y > s.y0 - 4 && y < s.y1 + 4 && Math.hypot(s.x - x, s.z - z) < s.r)) walls++; } if (walls < 3) break; }
     return { high, top: 900, room: 1500, reach: 620,
+      // for fights all over the map: what one stands on, out of walls, a crater of its own, trees that fly aside
+      under: (x, z, y) => Math.max(0, world.floorAt(x + r.x, z + r.z, y + r.y + 0.6)) - r.y, push(p) { const q = new THREE.Vector3(p.x + r.x, p.y + r.y, p.z + r.z); if (!world.pushOut(q, 0.6)) return false; p.x = q.x - r.x; p.z = q.z - r.z; return true; }, wet: p => world.heightAt(p.x + r.x, p.z + r.z) < 0.4,
+      scar(p, size) { const x = p.x + r.x, z = p.z + r.z; if (Math.abs(world.heightAt(x, z) - p.y - r.y) > 2 || hall.near({ x, y: p.y + r.y, z }, 40) || shop.inside({ x, y: p.y + r.y, z }, 20)) return false; return !!scars.impact(new THREE.Vector3(x, p.y + r.y, z), size, ['#ffd9a0', '#ffffff'], { deep: 0.3 }); }, smash: (p, d) => smash(p.x + r.x, p.y + r.y + 1, p.z + r.z, 3.2, d),
       // somebody was knocked through it: a rock tower comes down for good; a mountain keeps a dent, dug once the fight is over so nobody falls through
       broke(s, d) { if (!s.giant) return false; scars.topple(s.giant, new THREE.Vector3(d.x, 0, d.z).normalize()); return true; }, dent(p) { dents.push(new THREE.Vector3(r.x, r.y, r.z).add(p)); }, fell(p) { scars.impact(new THREE.Vector3(r.x, r.y, r.z).add(p), 18, ['#ffd9a0', '#ffffff'], { deep: 0.34 }); },
       get tones() { return TONE[world.biomeAt(camera.position.x, camera.position.z)] || TONE[1]; }, floor: (x, z) => Math.max(0, H(x, z)) - r.y,
@@ -160,7 +163,18 @@ export async function makeExplore(G, saved) {
       normal(p, out) { const x = p.x + r.x, z = p.z + r.z, h = world.heightAt(x, z); if (Math.abs(h - p.y - r.y) > 14) return out; const n = new THREE.Vector3(world.heightAt(x - 3, z) - world.heightAt(x + 3, z), 6, world.heightAt(x, z - 3) - world.heightAt(x, z + 3)).normalize(); return n.dot(out) > 0.15 ? n : out; } }; }, LAND = { kind: 'mountain' };
   // while a duel is in the air its origin travels
   const carry = () => { const K = G.duel.fight.sky; if (dueling) base.set(dueling.x + K.at.x, dueling.y + K.at.y, dueling.z + K.at.z); return K; };
-  const dismount = r => { dueling = null; G.duel.fight.wreck.scar = null; for (const p of dents.splice(0)) scars.impact(p, 15, ['#ff9a4a', '#ffffff'], { deep: 0.5, quiet: true }); declined = r; const h = hero.object.position; if (Math.hypot(h.x, h.z) < 3) { h.set(0, 0, -4); hero.object.rotation.y = 0; } pos.copy(hero.object.position).add(base); pos.y = r.y; seat.copy(hero.object.position); seat.y = 0; facing = yaw = hero.object.rotation.y; pitch = -0.08; vel.set(0, 0, 0); lean = roll = speed = 0; flying = false; { const K = G.duel.fight.sky; K.env = null; if (K.left) { pos.y = Math.max(base.y, world.floorAt(pos.x, pos.z, base.y + 2) + 1); flying = true; } } hook(); hero.aura.dim = 0.7; hero.rest = 'Idle'; save(); };
+  const dismount = r => { if (r.free) return part(r); dueling = null; G.duel.fight.wreck.scar = null; for (const p of dents.splice(0)) scars.impact(p, 15, ['#ff9a4a', '#ffffff'], { deep: 0.5, quiet: true }); declined = r; const h = hero.object.position; if (Math.hypot(h.x, h.z) < 3) { h.set(0, 0, -4); hero.object.rotation.y = 0; } pos.copy(hero.object.position).add(base); pos.y = r.y; seat.copy(hero.object.position); seat.y = 0; facing = yaw = hero.object.rotation.y; pitch = -0.08; vel.set(0, 0, 0); lean = roll = speed = 0; flying = false; { const K = G.duel.fight.sky; K.env = null; if (K.left) { pos.y = Math.max(base.y, world.floorAt(pos.x, pos.z, base.y + 2) + 1); flying = true; } } hook(); hero.aura.dim = 0.7; hero.rest = 'Idle'; save(); };
+  // a fight all over the map begins and ends where they are, without a cut
+  const part = r => {
+    dueling = null; G.duel.fight.wreck.scar = null; G.duel.fight.sky.env = null; for (const p of dents.splice(0)) scars.impact(p, 15, ['#ff9a4a', '#ffffff'], { deep: 0.5, quiet: true }); const o = hero.object, eye0 = camera.position.clone(); camera.getWorldDirection(dir); yaw = Math.atan2(dir.x, dir.z); pitch = clamp(Math.asin(clamp(dir.y, -1, 1)), -1.1, 0.8); pos.copy(o.position).add(base); facing = o.rotation.y; o.rotation.set(0, facing, 0); const f = Math.max(0, world.floorAt(pos.x, pos.z, pos.y + 1)); if (pos.y < f) pos.y = f; flying = pos.y - f > 0.6 || f <= 0.05; vel.copy(G.duel.fight.hero.v || vel.set(0, 0, 0)).clampLength(0, 120); lean = roll = 0; seat.set(0, 0, 0); hook(); hero.aura.dim = 0.7; hero.rest = 'Idle'; dist = 9; sinceLook = 9;
+    const cp = Math.cos(pitch); slide.copy(eye0).sub(pos).sub(V1.set(0, 1.9, 0)).addScaledVector(V1.set(Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp), dist).clampLength(0, 14); save();
+  };
+  const roam = (foe, at, foeYaw) => {
+    const s = { ...stick }; letGo(); if (s.id !== null) Object.assign(stick, s); const r = { x: pos.x, y: pos.y, z: pos.z, free: true, event: null }, form = hero.form?.level || hero.into || 0, { onLeave } = foe; camera.getWorldDirection(dir); const cam = camera.position.clone().sub(pos), was = vel.clone().clampLength(0, 90);
+    G.duel.versus({ ...foe, free: { ...foe.free, at: at.clone().sub(pos), yaw: facing, foeYaw, form, cam, look: cam.clone().addScaledVector(dir, 12) }, onStart: () => mount(r), onLeave() { const f = hero.form?.level || 0; dismount(r); worn = null; if (left0) hero.transform(left0, { instant: true }); onLeave(f); } }); G.duel.fight.hero.v.copy(was);
+  };
+  // the form the player was in when a free fight ended stays on
+  let left0 = 0;
   const challenge = r => {
     if (r.event) { letGo(); vel.set(0, 0, 0); sound.play('gong'); G.duel.offer({ ...events.offer(r), look: lookOf(world.biomeAt(r.x, r.z)), onStart: () => mount(r), onDecline() { declined = r; }, onLeave() { dismount(r); camps.hide(); worn = null; } }); return; }
     letGo(); vel.set(0, 0, 0); const old = G.beaten.has(r.i); sound.play('gong');
@@ -266,7 +280,7 @@ export async function makeExplore(G, saved) {
   scars = makeScars(G, { world, scene, camera, pos, fx: events.fx, pieces, puff, smash, dust: (x, z) => DUST[world.biomeAt(x, z)], shakeBy(v) { if (!calm) shake = Math.max(shake, v); }, changed: () => save(), busyAt: (x, z, r) => !!events.now && Math.hypot(events.now.x - x, events.now.z - z) < r * 1.6 + 45 || !!grounds?.near(x, z, r + 14),
     keepers: [...rings.map(r => [r.x, r.z, 16]), ...camps.list.map(c => [c.x, c.z, 34]), ...hall.all.map(d => [d.x, d.z, 60]), [shop.x, shop.z, 34], ...titans.list.map(t => [t.x, t.z, 62]), ...places.scrolls.map(s => [s.o.position.x, s.o.position.z, 8])] }); scars.read(store.scars);
   // everybody else who lives here and wants a fight (fighters.js)
-  const crowd = makeCrowd(G, { world, scene, pos, vel, base, camps, taken: [...rings, ...camps.list, ...hall.all, shop, ...titans.list, ...P.filter(p => p.id === 'arena')], puff, hoop, banner, smash, pieces, versus, usable: () => usable() && !titans.on && !beast.on, yaw: () => yaw, facing: () => facing, flying: () => flying, shakeBy(v) { if (!calm) shake = Math.max(shake, v); } });
+  const crowd = makeCrowd(G, { world, scene, pos, vel, base, camps, taken: [...rings, ...camps.list, ...hall.all, shop, ...titans.list, ...P.filter(p => p.id === 'arena')], puff, hoop, banner, smash, pieces, versus, roam, view: () => camera, usable: () => usable() && !titans.on && !beast.on, yaw: () => yaw, facing: () => facing, flying: () => flying, shakeBy(v) { if (!calm) shake = Math.max(shake, v); } });
   // where players duel each other: a ring anywhere on open ground, or a dojo (grounds.js)
   grounds = makeGrounds(G, { world, scene, pos, rings, hall, taken: () => [...rings, ...camps.list, ...hall.all, shop, ...titans.list, ...(events.now ? [events.now] : [])], puff, smash });
   const marks = $('marks').getContext('2d'), healB = $('heal'), mapScars = () => { const w = marks.canvas.width; marks.setTransform(1, 0, 0, 1, 0, 0); marks.clearRect(0, 0, w, w); marks.setTransform(w / S, 0, 0, w / S, w / 2, w / 2); scars.paint(marks, 34); crowd.map(marks); healB.hidden = !scars.count || !!G.online?.joined; healB.textContent = 'Heal the land'; };
@@ -296,6 +310,7 @@ export async function makeExplore(G, saved) {
   if (store.gps) { const p = pins.find(([p]) => keyOf(p) === store.gps)?.[0]; if (p) gps.to(p); }
   if (!goBack(store)) visit(P[0]);
 
+  ACT.lock = () => { if (usable()) crowd.lock(); };
   // ---------- every frame
   let saveT = 5;
   const size = () => { camera.aspect = view.w / view.h; camera.updateProjectionMatrix(); }; size(); count();
@@ -310,7 +325,7 @@ export async function makeExplore(G, saved) {
     adopt(s) { if (!s || !Array.isArray(s.found) || !Array.isArray(s.scrolls)) throw new Error('Not map progress'); for (const f of s.found) if (P.some(p => p.id === f)) found.add(f); for (const i of s.scrolls) if (places.scrolls[i]) got.add(i); goBack(s); scars.read(s.scars); hideGot(); count(); save(); },
     step(dt) {
       clock += dt;
-      if (dueling) { G.duel.update(dt, camera); if (dueling) { const K = carry(); camera.position.add(base); if (!K.deep) ground(); pos.copy(G.duel.fight.hero.pos).add(base); speed = 0; effects(dt); } }
+      if (dueling) { G.duel.update(dt, camera); if (dueling) { const K = carry(); camera.position.add(base); if (!K.deep) ground(); pos.copy(G.duel.fight.hero.pos).add(base); speed = 0; if (dueling.free) { const h = G.duel.fight.hero; vel.copy(h.v); if (h.sprint) vel.setLength(200); speed = calm ? 0 : vel.length(); left0 = h.dead || h.wild ? 0 : h.n.form?.level || 0; far = pos.y - Math.max(0, world.floorAt(pos.x, pos.z, pos.y)); world.uniforms.shade.value.set(pos.x, pos.z, 0.9 + far * 0.03, clamp(0.5 - far * 0.008, 0, 0.5)); } effects(dt); } }
       else if (play) { play.step(dt, camera); if (play) { camera.position.add(base); ground(); effects(dt); } }
       else if (market.on) { market.step(dt, camera); if (market.on) { camera.position.add(base); effects(dt); } }
       else if (beast.on) { ridden(dt); effects(dt); titans.step(dt, busyScreen()); titans.frame(dt, camera); gps.step(dt, { pos, yaw, flying, speed }); drawMini(dt); }
