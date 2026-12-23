@@ -59,7 +59,9 @@ export function makeAuto({ G, fight: g, calm, onChange }) {
       if (next.flurry < 0 && !g.demon?.out && ready(h) && ready(r) && Math.abs(h.lift - r.lift) < 1.5 && h.pos.distanceTo(r.pos) < 3.2) { next.flurry = 13 + R() * 9; flurry = makeFlurry(g, h, r, () => { flurry = null; }); g.emit('flurry', h); }
     },
     drive, note(type, who, d) { if (!api.on) return; if (type === 'pose' || type === 'devour' || type === 'result') return api.set(false, true); if (type === 'caught') { const P = mind(who); Object.assign(P, { plan: 'combo', hits: 4, start: true, t: 1.2 }); } if (type === 'takeoff') next.land = 15 + R() * 10; if (type === 'touchdown') next.fly = 14 + R() * 10; cinema.note(type, who, d); },
-    get directing() { return api.on && !g.scene && !g.feast && !g.duo && !g.ultra && !g.lock && !g.view && !(g.state === 'over' && g.posed) && g.state !== 'idle'; },
+    get directing() { return api.on && !g.scene && !g.feast && !g.duo && !g.ultra && !g.lock && !g.view && !(g.state === 'over' && g.posed) && g.state !== 'idle' && !(g.sky.free && !g.sky.free.stood && !g.sky.flight && g.sky.free.gap > 12); },
+    // both rushed at each other in a free fight: every tap of the player counts
+    clash(h, r) { if (flurry) return; flurry = makeFlurry(g, h, r, () => { flurry = null; }); g.emit('flurry', h); },
     view: (...p) => cinema.view(...p), cut: () => cinema.cut(), get fov() { return cinema.fov; }, get roll() { return cinema.roll; }, get shot() { return cinema.shot; },
   };
   const cinema = makeCinema(g, calm, api); press(on, () => api.set(true)); press(off, () => api.set(false));
@@ -114,7 +116,7 @@ export function makeAuto({ G, fight: g, calm, onChange }) {
 const BEAT = 0.15, PLACES = 3, PER = 6, BLOWS = ['Jab', 'Cross', 'Hook', 'Kick', 'Uppercut', 'Roundhouse'];
 function makeFlurry(g, h, r, done) {
   const fx = g.fx, s = g.sound, both = [h, r], was = both.map(f => f.n.onHit), base = g.sky.on ? (h.lift + r.lift) / 2 : 0, C = h.pos.clone().lerp(r.pos, 0.5).setY(base), first = C.clone(), at = V(); let w = Math.atan2(r.pos.x - h.pos.x, r.pos.z - h.pos.z), t = 0, beat = -1, place = 0, gone = 0, over = false, lunge = 0, end = 0;
-  const strong = f => Math.max(0.2, f.stats.power * f.stats.tough) * (0.6 + 0.4 * f.hp / (f.full || 1000)), wins = R() < strong(h) / (strong(h) + strong(r)) ? h : r, loses = wins.foe;
+  const strong = f => Math.max(0.2, f.stats.power * f.stats.tough) * (0.6 + 0.4 * f.hp / (f.full || 1000)), taken = R(); let taps = 0, wins = null, loses = null;
   for (const f of both) { f.n.onHit = null; f.n.travel = false; f.want = f.casting = null; f.freeze = 0; f.charging = false; f.n.rest = 'Idle'; }
   const meet = () => {
     const [x, y] = R() < 0.5 ? [h, r] : [r, h], name = BLOWS[Math.floor(R() * BLOWS.length)], M = x.n.moves[name], N = R() < 0.55 ? 'GuardHit' : BLOWS[Math.floor(R() * 3)]; x.n.speed = (M.hit || 0.2) / 0.07; x.n.play(name); y.n.speed = N === 'GuardHit' ? 1.6 : (y.n.moves[N].hit || 0.2) / 0.07; y.n.play(N); lunge = 1;
@@ -125,16 +127,17 @@ function makeFlurry(g, h, r, done) {
     step(dt) {
       t += dt; const n = Math.floor(t / BEAT), dir = V(Math.sin(w), 0, Math.cos(w)); lunge *= Math.exp(-dt * 14);
       if (gone > 0) { if ((gone -= dt) <= 0) { // they appear again, already at it
-        place++; const q = R() * 6.28, m = g.sky.on ? 4.5 : 3.4; C.copy(first).add(V(Math.sin(q) * m, g.sky.on ? (R() - 0.5) * 3 : 0, Math.cos(q) * m)); if (!g.sky.on && Math.hypot(C.x, C.z) > 5) C.setLength(5).setY(0); w = R() * 6.28; for (const f of both) f.n.show(true); set(); for (const f of both) fx.vanish(f.pos.clone(), f.colors[0]); s?.play('appear'); if (!g.sky.on) { fx.dust(C.clone().setY(0.05), 1.6); g.wreck?.crater(C.clone(), 0.8); } beat = n; meet(); } }
-      else if (n > beat && end === 0) { beat = n; if (n >= PLACES * PER) { end = 0.0001; wins.n.speed = 1.1; wins.n.play('Kick'); loses.n.speed = 1; loses.n.play('GuardHit'); s?.play('bigswing'); } else if (n > 0 && n % PER === 0) { gone = 0.16; for (const f of both) { fx.vanish(f.pos.clone(), f.colors[0]); f.n.show(false); } s?.play('vanish'); h.chest(at).lerp(r.chest(V()), 0.5); fx.ring(at.clone(), '#ffffff', { size: 3.4, life: 0.4, flat: false, dir: at.clone().add(V(0, 0.3, 1)) }); g.shake(1); } else meet(); }
+        place++; const q = R() * 6.28, m = g.sky.on ? 4.5 : 3.4; C.copy(first).add(V(Math.sin(q) * m, g.sky.on ? (R() - 0.5) * 3 : 0, Math.cos(q) * m)); if (!g.sky.on && Math.hypot(C.x, C.z) > 5) C.setLength(5).setY(0); w = R() * 6.28; if (g.sky.free) { g.sky.free.keep(C); } for (const f of both) f.n.show(true); set(); for (const f of both) fx.vanish(f.pos.clone(), f.colors[0]); s?.play('appear'); if (!g.sky.on) { fx.dust(C.clone().setY(0.05), 1.6); g.wreck?.crater(C.clone(), 0.8); } beat = n; meet(); } }
+      else if (n > beat && end === 0) { beat = n; if (n >= PLACES * PER) { end = 0.0001; const u = strong(h) * (g.sky.free && !g.auto.on ? 0.55 + 0.05 * Math.min(22, taps) : 1); wins = taken < u / (u + strong(r)) ? h : r; loses = wins.foe; wins.n.speed = 1.1; wins.n.play('Kick'); loses.n.speed = 1; loses.n.play('GuardHit'); s?.play('bigswing'); } else if (n > 0 && n % PER === 0) { gone = 0.16; for (const f of both) { fx.vanish(f.pos.clone(), f.colors[0]); f.n.show(false); } s?.play('vanish'); h.chest(at).lerp(r.chest(V()), 0.5); fx.ring(at.clone(), '#ffffff', { size: 3.4, life: 0.4, flat: false, dir: at.clone().add(V(0, 0.3, 1)) }); g.shake(1); } else meet(); }
       w += dt * 0.9; if (!gone) set(); for (const f of both) { const p = f.pos.clone(); f.n.update(gone > 0 ? 0 : dt); f.pos.copy(p); f.lift = p.y; if ((f.chip -= dt) <= 0) f.shown += (f.hp - f.shown) * (1 - Math.exp(-dt * 6)); }
       if (end > 0 && (end += dt) > (wins.n.moves.Kick.hit || 0.3) / 1.1) api.end(true);
       function set() { const k = 0.62 - 0.12 * lunge; h.pos.copy(C).addScaledVector(dir, -k); r.pos.copy(C).addScaledVector(dir, k); h.n.object.rotation.y = w; r.n.object.rotation.y = w + Math.PI; }
     },
+    tap(k) { if (!/^(attack|heavy|special)$/.test(k)) return; taps++; g.shake(0.25); s?.play('swing'); },
     drop() { if (over) return; over = true; both.forEach((f, i) => { f.n.onHit = was[i]; f.n.travel = true; f.n.speed = 1; f.n.show(true); }); },
     end(blow = false) {
-      if (over) return; if (gone > 0) for (const f of both) f.n.show(true); api.drop(); done(); if (g.state !== 'fight') return; for (const f of both) { f.last = null; f.lift = base; f.pos.y = base; }
-      if (!blow) { for (const f of both) f.n.play('Idle'); return; } wins.combo += 2; wins.comboT = 1.5; wins.struck = true; loses.safe = 0; const p = loses.chest(V()); fx.boom(p, wins.colors, 1.3); g.shake(1.8); g.slowmo(0.45); s?.play('ko'); loses.take(wins, { dmg: 80, react: 'KnockDown', freeze: 0.12, heavy: true, pierce: true, skill: 'heavy' });
+      if (over) return; if (gone > 0) for (const f of both) f.n.show(true); api.drop(); done(); if (g.state !== 'fight') return; for (const f of both) { f.last = null; if (g.sky.free) f.lift = f.pos.y; else { f.lift = base; f.pos.y = base; } }
+      if (!blow || !wins) { for (const f of both) f.n.play('Idle'); return; } wins.combo += 2; wins.comboT = 1.5; wins.struck = true; loses.safe = 0; const p = loses.chest(V()); fx.boom(p, wins.colors, 1.3); g.shake(1.8); g.slowmo(0.45); s?.play('ko'); loses.take(wins, { dmg: 80, react: 'KnockDown', freeze: 0.12, heavy: true, pierce: true, skill: 'heavy' });
     },
   };
   puff(fx, C, 1); return api;
