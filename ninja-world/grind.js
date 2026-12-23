@@ -15,7 +15,7 @@ import { WIDER } from './skills.js';
 import { raceCost } from './lineage.js';
 import { SOUL } from './soul.js';
 // what opens at which level; the beast goes by the level of the race
-export const OPENS = { awaken: 5, fuse: 8, ult: 10, beast: 15 }, NAMES = { awaken: 'Race form', fuse: 'Fusion', ult: 'Ultimate', beast: 'Giant beast' };
+export const OPENS = { awaken: 5, fuse: 8, ult: 10, beast: 5 }, NAMES = { awaken: 'Race form', fuse: 'Fusion', ult: 'Ultimate', beast: 'Giant beast' };
 export const PIECES = 20;                                         // pieces of an element that open it, once its master is beaten
 // what it takes to hold a soul: the strength of the one who eats against the one who is eaten. Both run on the scale of training levels, 1 to 20
 const HARD = [0, 2.5, 5, 9], mighty = (level, race, born) => level + race * 0.4 + born * 3;
