@@ -3,12 +3,14 @@
 //   fight.sky.at                 how far the fight has moved from the ring it began on. Both fighters always stay near the stage's origin, and the land moves past
 //   fight.sky.press(fighter, k)  'fly' takes off or goes back down, 'up' and 'down' are quick bursts; during a flight: attack chases, dodge recovers
 //   fight.sky.cue                { k, label } while a button does something special
+//   fight.sky.free              a fight all over the map instead of round a ring, see roam.js. null in every other fight
 //   fight.sky.env                what is around: { inside(p), floor(x, z), high, top, room, reach, tones, broke(solid, dir), dent(p), fell(p) }, all measured from the ring. explore.js and dojo.js give one each
 // Everything drawn at height 0 still fits: while somebody casts, both come to the same height, and that height is 0.
 import * as THREE from 'three';
 import { Kit, propMaterial, rng } from './kit.js';
 import { Pieces, Craters } from './wreck.js';
 import { setClothFloor } from './ninja-fighter.js';
+import { Roam } from './roam.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), Z = V(0, 0, 1), clamp = THREE.MathUtils.clamp, R = Math.random, ease = (k, dt) => 1 - Math.exp(-k * dt), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const a = V(), b = V(), c = V(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = V(), CAST = /^(Sig|Blast|Art|T_|K_)/, GAP = 7, CHAIN = 3, HOLE = 5;
 const big = f => Math.max(1, f.big || 1);
@@ -26,14 +28,16 @@ export class Sky {
   get place() { return this.env || this.home; }
   can() { const g = this.g; return this.allowed && g.state === 'fight' && !!this.place && !g.lock && !g.scene; }
   // nobody can do anything of their own while being thrown, chasing or on the way down
-  busy(f) { const F = this.flight; return !!this.glide || !!F && (f === F.who || !!F.chase || f === F.by && F.back) || f.float > 0 || f.grounded; }
+  busy(f) { const F = this.flight; if (f.sprint) return true; return !!this.glide || !!F && (f === F.who || !!F.chase || f === F.by && F.back) || f.float > 0 || f.grounded; }
   get fov() { return this.wide; }
 
   // ---------- beginning and end of a fight
   clear() { this.flight = this.glide = null; this.flat = this.rise = this.wide = this.rush = 0; this.follow = 0; this.isles = []; this.left = false; }
   begin(allowed) { this.end(); this.left = false; this.escaped = undefined; this.allowed = allowed; this.at.set(0, 0, 0); this.moor(); }
+  // everywhere and in the air from the first moment
+  roam(o) { this.free = this.wander ||= new Roam(this); this.on = true; this.air(true); this.free.begin(o); }
   end() {
-    const g = this.g; this.left = this.on; this.on = false; this.flight = this.glide = null; this.wide = this.rush = this.follow = 0; this.air(false); for (const f of [g.hero, g.rival]) if (f) { this.settle(f); f.lift = 0; } if (!this.scene) return;
+    const g = this.g; this.left = this.on; this.free?.end(); this.free = null; this.on = false; this.flight = this.glide = null; this.wide = this.rush = this.follow = 0; this.air(false); for (const f of [g.hero, g.rival]) if (f) { this.settle(f); f.lift = 0; } if (!this.scene) return;
     for (const o of this.scars) { this.group.remove(o); o.geometry.dispose(); } this.scars.length = 0; for (const i of this.isles) { this.group.remove(i.o); i.o.geometry.dispose(); } this.isles = []; this.craters.clear(); this.lines.visible = false; for (const t of this.tails) t.visible = false; for (const p of this.pp) p.t = 9; for (const p of this.pieces.p) p.t = 9; this.home?.mend?.();
   }
   settle(f) { f.grounded = false; f.float = f.spin = f.chained = f.dropV = 0; f.hover = 0; f.hoverT = 0; f.burst = 0; f.tilt = f.bank = 0; f.last = null; f.trailed = 0; const o = f.n.object; o.rotation.x = o.rotation.z = 0; o.rotation.order = 'YXZ'; if (f.base !== undefined) { f.n.model.position.y = f.base; f.base = undefined; } }
@@ -46,13 +50,13 @@ export class Sky {
   moor() { this.group.position.copy(this.at).negate(); this.earth?.position.copy(this.group.position); }
   // the origin moves by v, and nothing seems to
   shift(v) {
-    const g = this.g; if (v.lengthSq() < 1e-10) return; this.at.add(v); this.moor(); b.copy(v).negate(); for (const f of [g.hero, g.rival]) { f.pos.add(b); f.lift = f.pos.y; f.last?.add(b); f.n.shift?.(b); } for (const o of g.fx.root.children) o.position.add(b); for (const r of this.riders) r.add(b);
+    const g = this.g; if (v.lengthSq() < 1e-10) return; this.at.add(v); this.moor(); b.copy(v).negate(); for (const f of [g.hero, g.rival]) { f.pos.add(b); f.lift = f.pos.y; f.last?.add(b); f.n.shift?.(b); } for (const o of g.fx.root.children) o.position.add(b); for (const e of g.fx.list) e.shift?.(b); for (const r of this.riders) r.add(b);
     g.wild?.shift(b);
   }
 
   // ---------- buttons
   press(f, k) {
-    const g = this.g, F = this.flight; if (k === 'fly' || k === 'up' || k === 'down') { if (g.state !== 'fight' || F || this.glide) return true; if (k === 'fly') this.on ? this.land() : this.takeoff(f); else if (this.on && !(f.burst > 0) && !this.flat) { f.burst = 0.22; f.burstWay = k === 'up' ? 1 : -1; f.safe = Math.max(f.safe, 0.2); g.sound?.play('dodge'); g.fx.ring(f.chest(V()), '#ffffff', { size: 1.1, life: 0.3 }); } return true; }
+    const g = this.g, F = this.flight; if (this.free) return this.free.press(f, k); if (k === 'fly' || k === 'up' || k === 'down') { if (g.state !== 'fight' || F || this.glide) return true; if (k === 'fly') this.on ? this.land() : this.takeoff(f); else if (this.on && !(f.burst > 0) && !this.flat) { f.burst = 0.22; f.burstWay = k === 'up' ? 1 : -1; f.safe = Math.max(f.safe, 0.2); g.sound?.play('dodge'); g.fx.ring(f.chest(V()), '#ffffff', { size: 1.1, life: 0.3 }); } return true; }
     if (!this.on) return false; if (this.glide || f.grounded) return true;
     if (F) { if (f === F.who) { if (/^(dodge|vanish)$/.test(k)) this.recover(); } else if (/^(attack|heavy|vanish)$/.test(k)) this.chase(); return true; }
     if (f.float > 0 && f.n.current === 'Launch') { if (/^(dodge|vanish)$/.test(k) && f.float < 0.55) { f.float = 0; this.upright(f); f.safe = 0.3; } return true; }
@@ -75,7 +79,7 @@ export class Sky {
   touch() { const g = this.g; this.glide = null; this.on = false; this.at.set(0, 0, 0); this.moor(); this.air(false); for (const f of [g.hero, g.rival]) { this.settle(f); f.lift = 0; f.pos.y = 0; f.n.rest = 'Idle'; f.n.play('Idle'); g.fx.dust(f.pos.clone().setY(0.05), 1.7); g.wreck?.crater(f.pos, 1); } g.sound?.play('thud'); g.shake(1.2); g.emit('touchdown', g.hero); this.dropRocks(); }
 
   // straight back to the ring, for a scene that needs level ground
-  grounding() { if (!this.on) return; const { hero: h, rival: r } = this.g, at = [h, r].map(f => f.pos.clone()), clips = [h, r].map(f => f.n.current); this.end(); this.at.set(0, 0, 0); this.moor(); [h, r].forEach((f, i) => { f.pos.set(at[i].x, 0, at[i].z).clampLength(0, 5); f.n.object.rotation.x = f.n.object.rotation.z = 0; if (f.dead && clips[i] !== 'KnockOut') f.n.play('KnockOut'); }); }
+  grounding() { if (!this.on) return; if (this.free) return this.free.grounding(); const { hero: h, rival: r } = this.g, at = [h, r].map(f => f.pos.clone()), clips = [h, r].map(f => f.n.current); this.end(); this.at.set(0, 0, 0); this.moor(); [h, r].forEach((f, i) => { f.pos.set(at[i].x, 0, at[i].z).clampLength(0, 5); f.n.object.rotation.x = f.n.object.rotation.z = 0; if (f.dead && clips[i] !== 'KnockOut') f.n.play('KnockOut'); }); }
 
   // great rocks torn out of the ground by the power of the start, so there is always something to go through
   raiseRocks() {
@@ -102,7 +106,7 @@ export class Sky {
   }
   // returns true when the fall has become a flight
   fling(by, f, S) {
-    const g = this.g; if (!this.on) { if (S.react === 'Launch' && !by.side && this.can()) this.follow = 0.75; return false; } if (this.glide || f.dead || f.grounded || g.state !== 'fight') return this.glide ? false : (this.juggle(f, 0.4), true); if (this.flight) return true; if ((by.chained || 0) >= CHAIN) { by.chained = 0; this.juggle(f, 0.32); return true; }
+    const g = this.g; if (this.free && this.on) return this.free.fling(by, f, S); if (!this.on) { if (S.react === 'Launch' && !this.free && !by.side && this.can()) this.follow = 0.75; return false; } if (this.glide || f.dead || f.grounded || g.state !== 'fight') return this.glide ? false : (this.juggle(f, 0.4), true); if (this.flight) return true; if ((by.chained || 0) >= CHAIN) { by.chained = 0; this.juggle(f, 0.32); return true; }
     const dir = a.copy(f.pos).sub(by.pos).setY(0).lengthSq() > 0.01 ? a.normalize().clone() : V(0, 0, by.side ? -1 : 1), start = f.pos.clone().add(this.at), W = this.route(start, dir), hard = big(by) > 1.5 ? 1.2 : 1, D = g.difficulty;
     this.flight = { who: f, by, start, ...W, s: 0, t: 0, end: (W.d2 || 55) + 34, v: Math.max(105, W.d1 / 0.8) * hard, chase: null, back: null, over: 0, ring: 0, in: false, out: false, aiChase: by.side ? (R() < [0.35, 0.62, 0.85][D] ? 0.28 + R() * 0.35 : 99) : 99, aiSave: f.side ? (R() < [0.08, 0.2, 0.34][D] ? 0.3 + R() * 0.3 : 99) : 99 };
     f.want = by.want = null; f.casting = null; f.float = 0; f.bound = 0; this.tumble(f); g.shake(1.3); g.slowmo(0.12); const at = f.chest(V()); g.fx.ring(at.clone(), '#ffffff', { size: 3.2, life: 0.4, flat: false, dir: at.clone().add(W.dir) }); g.fx.ring(at.clone(), by.colors[0], { size: 5, life: 0.55, flat: false, dir: at.clone().add(W.dir) }); g.fx.flash(at, '#fff6d0', 1.5, 0.2); g.sound?.play('beam'); g.sound?.play('bigswing'); this.wind.copy(W.dir); g.emit('flung', f, W.what ? 'rock' : 'sky'); return true;
@@ -113,7 +117,7 @@ export class Sky {
   chase() { const F = this.flight, g = this.g; if (!F || F.chase || F.back || F.t < 0.08) return; const f = F.by; if (f.dead || CAST.test(f.n.current) && !f.free) return; F.chase = { v: 60 }; f.want = null; f.n.rest = 'Idle'; f.n.play('Fly'); f.safe = Math.max(f.safe, 0.4); const at = f.chest(V()); g.fx.ring(at, f.colors[0], { size: 2.6, life: 0.4, flat: false, dir: at.clone().add(F.dir) }); g.fx.flash(at, f.colors[1], 0.9); g.sound?.play('dash'); g.sound?.play('vanish'); g.shake(0.8); g.emit('chase', f); }
   // catching yourself before the crash
   recover() { const F = this.flight, g = this.g; if (!F || F.back || F.in || F.t < 0.18) return; const f = F.who; g.sound?.play('appear'); g.fx.ring(f.chest(V()), '#ffffff', { size: 3, life: 0.4, flat: false, dir: f.chest(V()).add(F.dir) }); this.puff(a.copy(f.pos).add(this.at), 6, 0.7, 6); f.safe = 0.5; F.by.chained = 0; if (F.chase) { F.by.n.play('Idle'); } this.comeBack(F); g.emit('recovered', f); }
-  comeBack(F) { const f = F.who, o = F.by; if (F.mid) f.pos.copy(F.mid); this.upright(f); f.n.play('Fly'); F.chase = null; F.back = { t: 0, from: f.pos.clone(), to: null }; F.back.dur = clamp(f.pos.distanceTo(o.pos) / 260, 0.35, 0.9); }
+  comeBack(F) { if (this.free) return this.free.release(F); const f = F.who, o = F.by; if (F.mid) f.pos.copy(F.mid); this.upright(f); f.n.play('Fly'); F.chase = null; F.back = { t: 0, from: f.pos.clone(), to: null }; F.back.dur = clamp(f.pos.distanceTo(o.pos) / 260, 0.35, 0.9); }
   // the chaser is there: the other one hangs in the air for a moment, open to the next blow
   caught(F) {
     const g = this.g, f = F.who, o = F.by; this.flight = null; this.snap = !!o.side; if (F.mid) f.pos.copy(F.mid); o.chained = (o.chained || 0) + 1; o.pos.copy(f.pos).addScaledVector(a.copy(F.dir).setY(0).normalize(), -1.35 * (big(o) + big(f)) / 2); o.pos.y = f.pos.y; this.shift(V().copy(f.pos).lerp(o.pos, 0.5)); f.lift = f.pos.y; o.lift = o.pos.y; o.comboT = 2.2; o.gain(0.06); this.juggle(f, 1.15); f.face(1); o.n.rest = 'Idle'; o.n.play('Idle'); o.n.object.rotation.x = o.n.object.rotation.z = 0; o.face(1); f.last = o.last = null; o.rest = 0; g.slowmo(0.22); const at = o.chest(V()); g.fx.ring(at, o.colors[0], { size: 2.4, life: 0.35, flat: false, dir: at.clone().add(F.dir) }); g.sound?.play('appear'); g.shake(0.7); g.emit('caught', o);
@@ -137,7 +141,7 @@ export class Sky {
 
   // ---------- a fighter who is thrown, chasing, hanging or falling. Returns true when nothing else may move it
   hold(f, dt) {
-    if (!this.on) return false; const n = f.n, F = this.flight, G = this.glide, g = this.g; const mine = F && (f === F.who || f === F.by && F.chase), hang = !mine && f.float > 0 && n.current === 'Launch'; if (f.float > 0 && !hang) { f.float = 0; f.spin = 0; f.wasDown = false; }
+    if (!this.on) return false; if (this.free) { const q = this.free.hold(f, dt); if (q !== undefined) return q; } const n = f.n, F = this.flight, G = this.glide, g = this.g; const mine = F && (f === F.who || f === F.by && F.chase), hang = !mine && f.float > 0 && n.current === 'Launch'; if (f.float > 0 && !hang) { f.float = 0; f.spin = 0; f.wasDown = false; }
     if (!(mine || hang || G || f.grounded || f.dead || f.down)) return false; for (const k of ['freeze', 'safe', 'cool', 'rest', 'dazed']) f[k] = Math.max(0, f[k] - dt); if (!(F && f === F.by) && (f.comboT -= dt) <= 0) f.combo = 0; if ((f.chip -= dt) <= 0) f.shown += (f.hp - f.shown) * ease(6, dt); f.charging = false; f.want = f.want && !mine ? f.want : null; if (f.away) { f.away = 0; n.show(true); } n.travel = false; const o = n.object;
     if (f.dead) { if (g.state !== 'over' && !g.team?.mate(f.side)) g.knockout(f); f.dropV = Math.min(70, (f.dropV || 4) + dt * 34); const low = this.place.floor(this.at.x + f.pos.x, this.at.z + f.pos.z) - this.at.y; if (n.current !== 'Launch' && !f.fell) this.tumble(f); if (!f.fell) { f.pos.y -= f.dropV * dt; f.pos.addScaledVector(f.dropD ||= a.copy(f.pos).sub(f.foe.pos).setY(0).normalize().clone(), dt * 9); o.rotation.x -= dt * 7; if (f.pos.y <= low) { f.fell = true; f.pos.y = low; const p = f.pos.clone().add(this.at); this.craters.add(p, 3.2, this.place.tones[0]); this.place.fell?.(p.clone()); this.puff(p, 14, 2, 12, this.place.tones[1]); this.pieces.burst(p, this.place.tones, { n: 24, size: 0.6, speed: 9, up: 11 }); g.sound?.play('crash'); o.rotation.x = 0; n.play('KnockOut'); } } n.speed = n.current === 'Launch' && n.time > 0.42 ? 1e-4 : 1; n.update(dt); f.lift = f.pos.y; return true; }
     if (f.grounded) { if (n.current === 'GetUp') n.rest = 'Idle'; f.grounded -= dt; if (typeof f.grounded !== 'number' || f.grounded <= 0) { if (f.down) f.grounded = 0.01; else { f.grounded = false; f.climb = 1; if (n.current !== 'Fly') { n.rest = 'Idle'; n.play('Fly'); } g.fx.lift = null; g.fx.ring(f.pos.clone(), '#ffffff', { size: 2.4, life: 0.4 }); this.air(true); g.sound?.play('dash'); } } f.pos.y = f.lift = -this.at.y; n.speed = 1; n.update(dt); f.pos.y = f.lift; return true; }
@@ -149,7 +153,7 @@ export class Sky {
 
   // ---------- every frame, after both fighters
   step(dt) {
-    const g = this.g; if (g.feast) this.grounding(); this.follow = Math.max(0, this.follow - dt); if (!this.scene) return; this.draw(dt); if (!this.on) return; const { hero: h, rival: r } = g, E = this.place, F = this.flight;
+    const g = this.g; if (g.feast) this.grounding(); this.follow = Math.max(0, this.follow - dt); if (!this.scene) return; this.draw(dt); if (this.free) return void this.free.step(dt); if (!this.on) return; const { hero: h, rival: r } = g, E = this.place, F = this.flight;
     if (this.glide) { const G = this.glide; G.t += dt; const u = smooth(G.t / G.dur); this.at.copy(G.from).multiplyScalar(1 - u); h.lift = G.lifts[0] * (1 - u); r.lift = G.lifts[1] * (1 - u); h.pos.y = h.lift; r.pos.y = r.lift; this.moor(); this.rush = 1; if (G.t >= G.dur) this.touch(); return; }
     if (F && (h.dead || r.dead)) { if (F.by.n.current === 'Fly') { F.by.n.rest = 'Idle'; F.by.n.play('Idle'); } this.flight = null; return; }
     if (F) { this.fly(F, dt); this.moor(); return; }
@@ -190,6 +194,7 @@ export class Sky {
 
   // ---------- the camera. A: the player's ninja, line: from it to the rival. Returns false when the usual camera should do it
   view(camAt, look, line, dt, tall, calm) {
+    if (this.free) { const q = this.free.view(camAt, look, line, dt, tall, calm); if (q !== undefined) return q; }
     if (!this.on) { this.wide += (0 - this.wide) * ease(6, dt); return false; } const g = this.g, h = g.hero, r = g.rival, F = this.flight, k = Math.max(big(h), 1), side = b.set(-line.z, 0, line.x); let wide = 9, snap = 4.8;
     if (g.state === 'over') { const W = g.winner, y = W.n.object.rotation.y + 0.45 + (calm ? 0 : 0.3 * Math.sin(g.time * 0.4)); a.set(W.pos.x + Math.sin(y) * 4.2 * big(W), W.pos.y + 0.7, W.pos.z + Math.cos(y) * 4.2 * big(W)); if (!g.posed) { a.copy(W.pos).add(V(0, 3.4, 0)).addScaledVector(line, W === h ? -4.5 : 4.5); c.copy(W.foe.pos).clampLength(0, 60); } else c.copy(W.pos).setY(W.pos.y + 1.15); camAt.lerp(a, ease(3, dt)); look.lerp(c, ease(5, dt)); this.wide += (0 - this.wide) * ease(4, dt); return this.clear1(camAt, W, 1); }
     if (F && !F.back) {
@@ -211,6 +216,7 @@ export class Sky {
     const lens = this.riders[0]; this.pieces.eye = this.on && lens ? this.lens.copy(lens).add(this.at) : null; this.pieces.step(dt); this.craters.step(dt); const g = this.g, t = g.time; for (const i of this.isles) { i.t += dt; const u = smooth(i.t / 1.3); i.o.position.y = i.low + (i.p.y - i.low) * u + 0.5 * Math.sin(t * 0.7 + i.bob) * u; i.o.rotation.y += dt * 0.03; const cam = this.riders[0]; i.o.visible = !cam || a.copy(i.o.position).sub(this.at).distanceTo(cam) > i.r + 2; }
     if (this.puffs.count) { let any = false; this.pp.forEach((p, i) => { p.t += dt; const u = p.t / p.life; if (u < 1) { any = true; p.p.addScaledVector(p.v, dt); p.v.multiplyScalar(Math.exp(-dt * 2.6)); } this.puffs.setMatrixAt(i, M.compose(p.p, Q.identity(), S.setScalar(u < 1 ? p.s * (0.3 + 0.9 * Math.sqrt(u)) * (1 - u ** 3) * clamp((p.p.distanceTo(this.lens) - 3) / 9, 0, 1) + 1e-4 : 0))); }); this.puffs.instanceMatrix.needsUpdate = true; if (!any) this.puffs.count = 0; }
     const F = this.flight, fast = this.on ? this.rush : 0; this.rush = 0; this.blow = (this.blow || 0) + ((this.on ? fast ? 1 : 0.16 : 0) - (this.blow || 0)) * ease(7, dt); const L = this.lines, cam = this.riders[0]; L.visible = this.blow > 0.02 && !!cam && !g.calm; if (L.visible) { L.material.opacity = 0.62 * this.blow; if (!fast) this.wind.lerp(a.set(0.8, 0, 0.6), ease(2, dt)).normalize(); Q.setFromUnitVectors(Z, this.wind); S.set(1, 1, 1.5 + 15 * this.blow); const sp = 14 + 190 * this.blow; this.lp.forEach((p, i) => { p.z -= sp * dt; if (p.z < -32) { p.z += 64; p.x = (R() - 0.5) * 28; p.y = (R() - 0.5) * 20; if (Math.hypot(p.x, p.y) < 3) p.x += 5 * Math.sign(p.x || 1); } L.setMatrixAt(i, M.compose(a.copy(p).applyQuaternion(Q).add(cam), Q, S)); }); L.instanceMatrix.needsUpdate = true; }
+    if (this.free && !F) return this.free.streaks(dt);
     [F && !F.back && F.end - F.s > 5 ? F.who : null, F?.chase ? F.by : null].forEach((f, i) => { const T = this.tails[i], U = T.material.uniforms; U.t.value = t; U.k.value += ((f ? f.side ? 1 : 0.6 : 0) - U.k.value) * ease(f ? 14 : 8, dt); if (f) { T.position.copy(i ? f.pos : F.mid || f.pos).y += 1; T.quaternion.setFromUnitVectors(Z, F.dir); U.c.value.set(f.colors[0]); T.scale.setScalar(big(f)); } T.visible = U.k.value > 0.03 && !!F; });
   }
 }
