@@ -4,7 +4,7 @@
 //   sound.charge(true); sound.charge(false);  sound.muted = true;
 const LOUD = { slowin: 2, xray: 2.4, bone: 2, gush: 2.4, swing: 5, bigswing: 4, hit: 2.8, heavy: 1.6, guard: 3.2, dodge: 4, dash: 2.6, vanish: 3.4, appear: 3.6, shot: 2.6, thud: 1.8, down: 2, empty: 3, slash: 4, cut: 2.6, clang: 2.2, kiswing: 3, chain: 3, throw: 4, eat: 3, draw: 2.6, ready: 2.6, read: 3, catch: 2.4, shatter: 1.8, bell: 2.4 };
 export class Sound {
-  constructor(ctx = null) { this.ctx = ctx; this.muted = false; this.last = {}; this.boost = 1; if (ctx) this.build(); }
+  constructor(ctx = null) { this.ctx = ctx; this.muted = false; this.last = {}; this.boost = 1; this.near = 1; if (ctx) this.build(); }
   unlock() { if (!this.ctx) { const C = globalThis.AudioContext || globalThis.webkitAudioContext; if (!C) return; this.ctx = new C(); this.build(); } if (this.ctx.state !== 'running') this.ctx.resume?.()?.catch?.(() => {}); }
   sleep() { this.charge(false); this.rain(0); if (this.ctx?.state === 'running') this.ctx.suspend().catch(() => {}); }
   build() {
@@ -16,13 +16,14 @@ export class Sound {
     this.room = c.createConvolver(); this.room.buffer = ir; const wet = c.createGain(); wet.gain.value = 0.35; this.room.connect(wet); wet.connect(this.out);
     const s = this.shaper = new Float32Array(257); for (let i = 0; i < 257; i++) { const x = i / 128 - 1; s[i] = Math.tanh(x * 3); }
   }
-  env(t, a, peak, len) { peak *= this.boost; const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + len); return g; }
+  env(t, a, peak, len) { peak *= this.boost * this.near; const g = this.ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + len); return g; }
   wire(node, big) { node.connect(this.out); if (big) node.connect(this.room); }
   // filtered noise: f0 to f1 is the filter sweep
   noise(t, len, vol, f0, f1, { type = 'bandpass', q = 1, attack = 0.004, big = false } = {}) { const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = this.env(t, attack, vol, len); s.buffer = this.white; s.loop = true; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + attack + len); s.connect(f); f.connect(g); this.wire(g, big); s.start(t, Math.random()); s.stop(t + attack + len + 0.05); }
   tone(t, len, vol, f0, f1, { type = 'sine', attack = 0.003, big = false, wobble = 0, rate = 20 } = {}) { const c = this.ctx, o = c.createOscillator(), g = this.env(t, attack, vol, len); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + attack + len); if (wobble) { const l = c.createOscillator(), k = c.createGain(); l.frequency.value = rate; k.gain.value = wobble; l.connect(k); k.connect(o.frequency); l.start(t); l.stop(t + attack + len + 0.05); } o.connect(g); this.wire(g, big); o.start(t); o.stop(t + attack + len + 0.05); }
   // A shouted roar: a rough voice source through vowel filters. depth 0 is lighter, 1 is deeper.
   roar(t, len, depth = 0.3, vol = 0.5) {
+    vol *= this.near;
     const c = this.ctx, base = 190 - 85 * depth, src = c.createGain(), dist = c.createWaveShaper(), g = c.createGain(); dist.curve = this.shaper; src.gain.value = 0.5;
     for (const [k, v] of [[1, 0.6], [1.013, 0.5], [0.5, 0.4]]) { const o = c.createOscillator(), a = c.createGain(); o.type = 'sawtooth'; a.gain.value = v; o.frequency.setValueAtTime(base * 0.8 * k, t); o.frequency.linearRampToValueAtTime(base * 1.45 * k, t + len * 0.35); o.frequency.linearRampToValueAtTime(base * 1.6 * k, t + len * 0.8); o.frequency.linearRampToValueAtTime(base * 0.9 * k, t + len); const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = 27 + 5 * k; lg.gain.value = base * 0.09; l.connect(lg); lg.connect(o.frequency); for (const x of [o, l]) { x.start(t); x.stop(t + len + 0.1); } o.connect(a); a.connect(src); }
     const n = c.createBufferSource(), ng = c.createGain(); n.buffer = this.white; n.loop = true; ng.gain.value = 0.22; n.connect(ng); ng.connect(src); n.start(t); n.stop(t + len + 0.1); src.connect(dist);
@@ -86,6 +87,8 @@ export class Sound {
     }
     this.boost = 1;
   }
+  // the same sounds from further away: loud() gives 0 to 1. For fights that are only watched, see show.js
+  afar(loud) { const at = f => (...a) => { const k = loud(); if (k < 0.04) return; this.near = k; try { f(...a); } finally { this.near = 1; } }; return { play: at((...a) => this.play(...a)), special: at((...a) => this.special(...a)), charge() {}, ready: () => true }; }
   // Each element has its own voice: one sound for the cast and one for the impact.
   special(el, part) {
     el = this.voice?.(el, part) || el;                              // the race specials borrow voices, see race-arts.js

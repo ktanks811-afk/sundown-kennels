@@ -27,6 +27,16 @@ const style = `#ultword{position:fixed;left:46%;right:18px;bottom:14%;z-index:3;
 body.ultra :is(#hud,#air,#pad,#swap,#swapt,#combo,#quit,#grow,#danger,#team,#eat){visibility:hidden!important}body.ultra #banner{top:11%}@media (prefers-reduced-motion:reduce){#ultword.on b{animation:none}}`;
 let words = null; const dom = () => words ||= (() => { const el = (id, ...kids) => { const e = document.createElement('div'); e.id = id; e.append(...kids.map(k => document.createElement(k))); return e; }, w = { name: el('ultword', 'b'), ring: el('ultring', 'i', 'i', 'b'), bars: el('ultbars', 'i', 'i') }; document.head.append(Object.assign(document.createElement('style'), { textContent: style })); document.getElementById('quit').after(w.bars, w.name, w.ring); w.name.setAttribute('aria-live', 'polite'); return w; })();
 
+// The same ultimate on the phone of somebody who only watches (show.js): the poses arrive by themselves, this adds the light. at(t) follows the scene's own clock.
+export function watchUlt(g, f, recipe) {
+  const R = cleanUlt(recipe), o = f.foe; if (!R) return null; teachUlt(f.n, R.pose, R.shape); const n = f.n, fx = g.fx, sound = g.sound, C = hue(R.el), Sh = SHAPES[R.shape], Fi = FINISHES[R.finish], LET = START + CHARGE, OUT = LET + LEAVE, FIN = OUT + Sh.travel + Sh.hold, BLOW = FIN + Fi.blow; let t = 0, cue = 0, over = false;
+  const dir = () => { const d = o.pos.clone().sub(f.pos).setY(0); if (d.lengthSq() < 0.01) d.set(0, 0, 1); return d.normalize(); }, who = () => { const d = dir(); return { el: R.el, colors: C, dir: d, side: V(-d.z, 0, d.x), size: 1, hands: out => t < LET ? HOLD[R.pose](n, out, d) : mid(n, out) }; };
+  const shaped = () => { const w = who(), from = mid(n, V()); if (Sh.prep > 0.3) from.copy(f.pos).addScaledVector(w.dir, 0.4).setY(1.35); return { ...w, from, to: o.pos.clone().setY(1.25), floor: o.pos.clone().setY(0), beat() {}, crack: () => sound.play('shatter'), slice: () => sound.play('cut'), lock: () => sound.play('clang') }; };
+  const CUES = [[START, () => { sound.play('gather', { level: 260 }); gather(fx, { ...who(), wait: 0.6 }, OUT - START, () => over || t > OUT); }], [0.78, () => { const d = dir(); sound.play('burst', { level: 220 }); rune(fx, R.el, f.pos.clone().addScaledVector(d, -1.7).setY(2), f.pos.clone().addScaledVector(d, 4).setY(1.2), 2.7, OUT - 0.53, C); fx.dust(f.pos.clone().setY(0.05), 2); }],
+    [OUT - Sh.prep, () => { Sh.make(fx, shaped()); sound.special(R.el, 'cast'); }], [OUT, () => { sound.play(R.shape === 'beam' ? 'beam' : 'burst', { level: 260 }); fx.dust(f.pos.clone().setY(0.05), 2.4); }], [FIN, () => Fi.make(fx, shaped())], [BLOW, () => { sound.play('crash'); sound.play('burst', { level: 300 }); sound.special(R.el, 'land'); }]].sort((a, b) => a[0] - b[0]);
+  return { at(now) { t = Math.max(t, now); while (cue < CUES.length && t >= CUES[cue][0]) CUES[cue++][1](); }, end() { over = true; } };
+}
+
 export function makeUlts({ fight: g, stage, sound, motion, calm, land = () => null }) {
   const D = dom(), mine = f => f === g.hero;
   // may it start right now; if not, a press waits a little

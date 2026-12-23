@@ -23,10 +23,13 @@ async function heartbeat() {
 }
 
 const RUDE = /n[i1]gg|f[a4]gg?[o0]t|fuck|shit|cunt|bitch|rape|nazi|hitler|porn|penis|vagina|whore|slut|retard|k[i1]ke|pedo/;
-export const cleanName = v => { const s = String(v ?? '').normalize('NFKC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16); return !s || RUDE.test(s.toLowerCase().replace(/[ _.'-]/g, '')) ? 'Ninja' : s; };
+export const cleanName = (v, n = 16) => { const s = String(v ?? '').normalize('NFKC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, n); return !s || RUDE.test(s.toLowerCase().replace(/[ _.'-]/g, '')) ? 'Ninja' : s; };
 const num = (v, lo, hi, d = lo) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d, word = v => typeof v === 'string' && /^[a-z]{1,12}$/.test(v) ? v : null;
 const cleanMe = m => ({ name: cleanName(m?.name), level: Math.round(num(m?.level, 1, 300)), weapon: word(m?.weapon) || 'fists', tool: word(m?.tool), ranks: Array.isArray(m?.ranks) ? m.ranks.slice(0, 40).map(v => Math.round(num(v, 1, 5))) : [], pose: word(m?.pose), kin: /^[a-z]{3,10}(\.\d{1,2}){5}(\.\d{1,2}\.\d{1,2})?$/.test(m?.kin) ? m.kin : '', forged: /^[0-3]{10,16}$/.test(m?.forged) ? m.forged : '', life: Math.round(num(m?.life, 1, 5)), fusion: Array.isArray(m?.fusion) ? m.fusion.slice(0, 4).map(v => Math.round(num(v, 0, 14))) : [], outfit: m?.outfit && typeof m.outfit === 'object' && JSON.stringify(m.outfit).length < 5000 ? m.outfit : null });
 const row = (s, n) => Array.isArray(s) && s.length <= n && s.every(v => Number.isFinite(v) || typeof v === 'string' && v.length < 24) ? s : null;
+
+const near = (p, q) => !p.w || !q.w || Math.hypot(p.w[0] - q.w[0], p.w[2] - q.w[2]) < 900, plain = (v, n) => Array.isArray(v) && v.length <= n && v.every(x => Number.isFinite(x) || typeof x === 'string' && /^[\w#.@-]{0,40}$/.test(x)) ? v : 0;
+const cleanCast = c => !Array.isArray(c?.r) || c.r.length !== 3 || !c.r.every(Number.isFinite) || !Array.isArray(c.f) || c.f.length > 4 || !c.f.every(Array.isArray) ? null : { r: c.r, up: plain(c.up, 2), out: plain(c.out, 8) || [], f: c.f.map(q => [q[0] ? cleanName(q[0], 24) : '', ...[1, 2, 3, 4, 5].map(i => plain([q[i]], 1)?.[0] ?? 0), plain(q[6], 7), plain(q[7], 6), ...[8, 9, 10, 11].map(i => plain([q[i]], 1)?.[0] ?? 0), plain(q[12], 4) || []]) };
 
 // what a player whose line just dropped must still hear waits until they are back; positions do not
 const send = (p, m) => { if (p.ws?.readyState === 1) p.ws.send(typeof m === 'string' ? m : JSON.stringify(m)); else if (typeof m !== 'string' && m.t !== 's' && p.held.length < 40) p.held.push(m); };
@@ -40,14 +43,20 @@ function endDuel(p, why) {
   const d = p.duel; if (!d) return; const q = d.a === p ? d.b : d.a; if (d.on) over(d, q, why); p.duel = q.duel = null; send(q, { t: 'gone', id: p.id, why });
 }
 function over(d, winner, why) { if (!d.on) return; d.on = false; d.won = winner; d.a.ready = d.b.ready = false; for (const p of [d.a, d.b]) send(p, { t: 'over', won: p === winner, why }); }
-function leave(p) { const r = p.room; endDuel(p, 'left'); unask(p); for (const q of people.values()) if (q.asked?.to === p) { q.asked = null; send(q, { t: 'no', id: p.id, why: 'left' }); } if (!r) return; r.players.delete(p.id); p.room = null; p.w = null; all(r, { t: 'bye', id: p.id }); lobby(); }
+function leave(p) { const r = p.room; endDuel(p, 'left'); unask(p); for (const q of people.values()) if (q.asked?.to === p) { q.asked = null; send(q, { t: 'no', id: p.id, why: 'left' }); } if (!r) return; r.players.delete(p.id); p.show = null; p.room = null; p.w = null; all(r, { t: 'bye', id: p.id }); lobby(); }
 function begin(d) { d.on = true; d.at = Date.now(); for (const p of [d.a, d.b]) { p.hp = 1000; p.heard = d.at; send(p, { t: 'go' }); } }
 
 const DO = {
-  join(p, m) { const r = rooms[m.room]; if (!r) return; leave(p); if (r.players.size >= CAP) { send(p, { t: 'full' }); return send(p, list()); } p.me = cleanMe(m.me); p.room = r; p.busy = false; r.players.set(p.id, p); send(p, { t: 'in', room: m.room, name: r.name, l: [...r.players.values()].filter(q => q !== p).map(q => ({ id: q.id, me: q.me, w: q.w })) }); all(r, { t: 'new', id: p.id, me: p.me }, p); lobby(); },
+  join(p, m) { const r = rooms[m.room]; if (!r) return; leave(p); if (r.players.size >= CAP) { send(p, { t: 'full' }); return send(p, list()); } p.me = cleanMe(m.me); p.room = r; p.busy = false; r.players.set(p.id, p); send(p, { t: 'in', room: m.room, name: r.name, l: [...r.players.values()].filter(q => q !== p).map(q => ({ id: q.id, me: q.me, w: q.w, show: q.show || undefined })) }); all(r, { t: 'new', id: p.id, me: p.me }, p); lobby(); },
   leave(p) { leave(p); send(p, list()); },
   me(p, m) { p.me = cleanMe(m.me); if (p.room) all(p.room, { t: 'me', id: p.id, me: p.me }, p); },
   w(p, m) { const s = row(m.s, 12); if (!s || !p.room) return; p.w = s; p.busy = !!m.b; p.fresh = true; },
+  // a fight in the open world, as the phone of the one who fights tells it: who is in it, how they move, and great moments. Everybody close enough can watch, see shows.js
+  v(p, m) {
+    if (!p.room) return; const send1 = o => { const s = JSON.stringify(o); for (const q of p.room.players.values()) if (q !== p && (o.k === 'on' || o.k === 'off' || near(p, q))) send(q, s); };
+    if (m.k === 'on') { const c = cleanCast(m.c); if (!c) return; p.show = c; send1({ t: 'v', k: 'on', id: p.id, c }); } else if (!p.show) return; else if (m.k === 'off') { p.show = null; send1({ t: 'v', k: 'off', id: p.id }); }
+    else if (m.k === 'f' && Array.isArray(m.s) && m.s.length < 6 && m.s.every(s => row(s, 20))) send1({ t: 'v', k: 'f', id: p.id, s: m.s }); else if (m.k === 'e' && row(m.e, 8)) send1({ t: 'v', k: 'e', id: p.id, e: m.e });
+  },
   ask(p, m) { const q = p.room?.players.get(m.to); if (!q || q === p || p.duel) return send(p, { t: 'no', id: m.to, why: 'left' }); if (!free(q) || q.asked || [...p.room.players.values()].some(o => o.asked?.to === q)) return send(p, { t: 'no', id: q.id, why: 'busy' }); unask(p); p.asked = { to: q, ring: Math.round(num(m.ring, 0, 99)), at: Date.now() }; send(q, { t: 'ask', id: p.id }); },
   unask(p) { unask(p); },
   yes(p, m) { const q = p.room?.players.get(m.id), a = q?.asked; if (a?.to !== p || p.duel || q.duel) return send(p, { t: 'unask', id: m.id }); q.asked = null; unask(p); const d = { a: q, b: p, on: false, at: Date.now() }; q.duel = p.duel = d; q.ready = p.ready = false; send(q, { t: 'duel', id: p.id, ring: a.ring }); send(p, { t: 'duel', id: q.id, ring: a.ring }); },
@@ -90,7 +99,7 @@ server.on('upgrade', (q, socket, head) => {
       const now = Date.now(); if (now - since > 1000) { since = now; n = 0; } if (++n > 150) return ws.close(1008); let m; try { m = JSON.parse(data); } catch { return; } if (!m || typeof m !== 'object') return;
       if (!p) {      // the first message says who this is; someone whose line dropped carries on where they were
         if (m.t !== 'hi' || typeof m.sid !== 'string' || !/^[\w-]{16,64}$/.test(m.sid)) return ws.close(1008); clearTimeout(late); if (!(m.n >= 15) && !people.has(m.sid) && !await first) { ws.send('{"t":"else"}'); return ws.close(4002); } if (p || ws.readyState !== 1) return; const known = people.get(m.sid);
-        if (known) { p = known; const old = p.ws; p.ws = ws; old?.close(4001); } else people.set(m.sid, p = { id: ++ids, ws, room: null, me: null, w: null, duel: null, asked: null, busy: false, ready: false, hp: 1000, heard: 0, lost: 0, fresh: false, held: [] });
+        if (known) { p = known; const old = p.ws; p.ws = ws; old?.close(4001); } else people.set(m.sid, p = { id: ++ids, ws, room: null, show: null, me: null, w: null, duel: null, asked: null, busy: false, ready: false, hp: 1000, heard: 0, lost: 0, fresh: false, held: [] });
         timer ||= setInterval(tick, 100); send(p, { t: 'hi', id: p.id, inst, back: !!known && !!p.room, duel: !!p.duel }); for (const h of p.held.splice(0)) send(p, h); if (!p.room) send(p, list()); return;
       }
       if (p.ws === ws && Object.hasOwn(DO, m.t)) DO[m.t](p, m);

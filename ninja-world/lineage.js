@@ -23,8 +23,10 @@ export const raceCost = n => Math.round(200 + 40 * (n - 1) + 5.5 * (n - 1) ** 2)
 const WAY = [null, { name: 'Light', hair: ['#c79a3a', '#fff8dc'], glow: ['#ffd45a', '#fffbe6'], does: ['Powering up heals you', 'Energy returns faster', 'Radiant final form'] }, { name: 'Dark', hair: ['#0c0610', '#8a1030'], glow: ['#e0123a', '#7a2ad0'], does: ['Your blows heal you', 'Specials hit harder', 'Eclipse final form'] }];
 
 // ---------- the body outside any form. stage 0 to 4 is reached at levels 5, 10, 15 and 20
-export function bodyLook({ race = null, stage = 0, path = 0, tier = 0, born = 0, bare = false, soul = null } = {}) {
-  const R = raceOf(race), W = WAY[path], w = W ? 0.16 * tier : 0; if (bare || (!R && !stage && !born && !soul)) return soul && { soul }; if (soul) return fused(bodyLook({ race, stage, path, tier, born: Math.max(born, R ? 0 : 0.01) }), race, stage, soul);
+// src: the same in one word, for the phones of the other players (show.js)
+export function bodyLook(k = {}) { const L = plainLook(k); return L && k.race ? { ...L, src: packKin({ rank: 1, path: 0, tier: 0, born: 0, ...k, born: Math.round(k.born || 0) }, k.bare ? 5 : k.stage || 0) } : L; }
+function plainLook({ race = null, stage = 0, path = 0, tier = 0, born = 0, bare = false, soul = null } = {}) {
+  const R = raceOf(race), W = WAY[path], w = W ? 0.16 * tier : 0; if (bare || (!R && !stage && !born && !soul)) return soul && { soul }; if (soul) return fused(plainLook({ race, stage, path, tier, born: Math.max(born, R ? 0 : 0.01) }), race, stage, soul);
   const hair = (R?.hair || ['#1b3a66', '#8ff0ff']).map((c, i) => mix(W ? mix(c, W.hair[i], w) : c, '#ffffff', i ? 0.13 * born : 0)), glow = (R?.glow || ['#35e0e6', '#d8ffff']).map((c, i) => W ? mix(c, W.glow[i], w) : c), fur = mix(hair[1], hair[0], 0.12);
   hair[0] = mix(hair[0], hair[1], 0.09 * stage);
   return { hair, k: [0, 0.3, 0.52, 0.74, 0.95][stage], shape: stage > 1 ? { Wild: 0.12 * stage, PowerUp: 0.07 * stage } : {}, eye: [0, 0.45, 0.7, 0.9, 1][stage], glow: glow[0], tip: glow[1], aura: Math.min(1, [0, 0, 0.32, 0.5, 0.72][stage] + 0.06 * born + 0.05 * tier),

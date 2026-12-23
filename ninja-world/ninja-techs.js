@@ -228,7 +228,7 @@ function realmTick(f, dt) {
 // ---------- beam clash: two great attacks let go at the same moment lock in the middle
 const beaming = f => /^(Sig|Blast)/.test(f.n.current) && !!f.casting, PULL = 17, LONG = 6.5;
 export function beamLock(f) {
-  const g = f.game, o = f.foe; f.shots++; if (g.lock) return true; f.released = g.time; if (g.state !== 'fight' || o.dead || o.grunt || f.grunt || o.away || held(o)) return false; const m = o.n.moves[o.n.current], left = beaming(o) && o.n.time < m.hit ? (m.hit - o.n.time) / (o.n.speed || 1) : 9, both = left < 0.6 || beaming(o) && g.time - o.released < 0.45; if (!both) return false; startLock(g); g.net?.send('clash', [1]); return true;
+  const g = f.game, o = f.foe; f.shots++; if (g.net?.show) return false; if (g.lock) return true; f.released = g.time; if (g.state !== 'fight' || o.dead || o.grunt || f.grunt || o.away || held(o)) return false; const m = o.n.moves[o.n.current], left = beaming(o) && o.n.time < m.hit ? (m.hit - o.n.time) / (o.n.speed || 1) : 9, both = left < 0.6 || beaming(o) && g.time - o.released < 0.45; if (!both) return false; startLock(g); g.net?.send('clash', [1]); return true;
 }
 export function startLock(g) {
   if (g.lock) return; const a1 = g.hero, b1 = g.rival, C = [a1.colors, b1.colors]; for (const f of [a1, b1]) { f.shots++; f.casting = null; f.want = null; f.combo = 0; f.tapped = 0; f.away = 0; f.n.show(true); f.n.rest = 'Idle'; f.n.play('T_lock'); }
@@ -239,12 +239,12 @@ export function lockTick(g, dt) {
   const L = g.lock; if (!L) return; L.t += dt; const { a: h, b: r } = L; if (g.state !== 'fight') { g.lock = null; return; }
   if (!r.puppet && !g.practice) { L.mash += dt * [3.6, 5.4, 7.2][g.difficulty] * (0.75 + 0.5 * Math.sin(L.t * 2.1 + 1) ** 2) * (r.hp < 300 ? 1.12 : 1); while (L.mash > 1) { L.mash--; lockTap(r); } }
   const gap = h.tapped * (1 + 0.04 * (h.rank('special') - 1)) - r.tapped * (1 + 0.04 * (r.rank('special') - 1)); L.push = clamp(gap / PULL, -1, 1); L.shown += (L.push - L.shown) * (1 - Math.exp(-dt * 9)); L.beat = (L.beat || 0) - dt; if (L.beat < 0) { L.beat = 0.7; g.sound?.play('beam'); g.fx.dust(h.pos.clone().setY(0.05), 1.2); g.fx.dust(r.pos.clone().setY(0.05), 1.2); g.shake(0.4); }
-  if (L.t < 0.8) return; const late = L.t > LONG, lose = gap <= -PULL || late && gap < -1.5, win = gap >= PULL || late && gap > 1.5;
+  if (g.net?.show || L.t < 0.8) return; const late = L.t > LONG, lose = gap <= -PULL || late && gap < -1.5, win = gap >= PULL || late && gap > 1.5;
   if (g.net) { if (lose) { g.net.send('clash', [2]); return settle(g, r); } if (late && !win) { g.net.send('clash', [3]); return settle(g, null); } if (win && late && L.t > LONG + 1.5) return settle(g, h); return; }      // online the loser says so
   if (win) settle(g, h); else if (lose) settle(g, r); else if (late) settle(g, null);
 }
 export function lockTold(g, what) { if (what === 1 && !g.lock && g.state === 'fight' && !g.hero.dead && !g.hero.down && !held(g.hero)) startLock(g); if (!g.lock) return; if (what === 2) settle(g, g.lock.a); if (what === 3) settle(g, null); }
-function settle(g, winner) {
+export function settle(g, winner) {
   const L = g.lock; if (!L) return; g.lock = null; const { a: h, b: r } = L, fx = g.fx, end = f => { f.n.rest = 'Idle'; f.n.play('Idle'); f.safe = 0; f.casting = null; }; end(h); end(r); g.slowmo(0.35); g.shake(2); g.sound?.play('ko');
   const blast = (f, C) => { const at = f.chest(V()); fx.boom(at, C, 3); X.shatter(fx, at, C, 1.2); fx.flash(at, '#ffffff', 2.6, 0.3); for (let i = 0; i < 3; i++) fx.ring(f.pos.clone().setY(0.06 + i * 0.3), C[i % 2], { size: 3 + i * 1.4, life: 0.5 + 0.1 * i }); g.wreck?.blast(f.pos, 2); };
   if (!winner) { const mid = h.pos.clone().lerp(r.pos, 0.5).setY(1.2); fx.boom(mid, [h.colors[0], r.colors[0]], 3.4); X.shatter(fx, mid, [h.colors[0], r.colors[0]], 1.4); for (const f of [h, r]) f.take(f.foe, { dmg: 70, react: 'KnockDown', heavy: true, special: true, freeze: 0.1, skill: 'special' }); g.emit('locked', null); return; }

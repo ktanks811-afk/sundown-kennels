@@ -142,7 +142,7 @@ export function makeCrowd(G, W) {
   btn.onpointerdown = e => { e.preventDefault(); if (nearest) call(nearest); }; btn.onclick = e => { if (e.detail === 0 && nearest) call(nearest); };
 
   const api = {
-    spots, get folk() { return [...all()]; }, get count() { return spots.reduce((n, s) => n + (s.horde ? 8 : s.n), 0) + roamers.length; }, get fight() { return fight; }, get nearest() { return nearest; }, pool, call, get figs() { return figs; }, calm(s) { cool = s; },
+    get looks() { return looks; }, spots, get folk() { return [...all()]; }, get count() { return spots.reduce((n, s) => n + (s.horde ? 8 : s.n), 0) + roamers.length; }, get fight() { return fight; }, get nearest() { return nearest; }, pool, call, get figs() { return figs; }, calm(s) { cool = s; },
     async load() { const wardrobe = await G.maker.load(); looks = []; for (const o of STYLES) { const L = wardrobe.build(o); L.hair.dispose = () => {}; looks.push(L); await G.breathe(); } const spare = await loadNinja(null, { from: hero, moves: hero }); teach(spare); figs = makeFigures(spare, looks, world, 60); root.add(figs.group); },
     step(dt, cam, mode) {
       if (!figs) return; clock += dt; root.visible = mode !== 'away'; if (mode === 'away') { btn.hidden = true; nearest = null; for (const f of all()) { free(f); } return; } const duel = mode === 'duel', open = mode === 'free'; if (open) { cool -= dt; still = was.distanceToSquared(pos) > 0.01 ? 0 : still + dt; was.copy(pos); }

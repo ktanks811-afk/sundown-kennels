@@ -185,7 +185,7 @@ export async function makeExplore(G, saved) {
     for (const c of camps.list) { const d = Math.hypot(c.x - pos.x, c.z - pos.z); if (d > 26 && declined === c) declined = null; if (d < best && camps.home(c)) { best = d; closest = c; } }
     for (const f of events.foes) { const d = Math.hypot(f.x - pos.x, f.z - pos.z); if (d > 26 && declined === f) declined = null; if (d < best) { best = d; closest = f; } }
     for (const r of rings) r.beam.visible = !G.beaten.has(r.i) && out(r) && !(r === closest && best < 45);      // no beam in your eyes once you are there
-    const R = G.rival; if (!R || !closest) return; if (closest.camp) { if (best > 900) return R.show(false), camps.hide(); if (best > 320 || Math.abs(pos.y - closest.y) > 320) { camps.crewIn(); R.show(false); return camps.hide(); } worn = null; camps.show(closest, pos, base, dt); if (camps.ready() && best < 10 && Math.abs(pos.y - closest.y) < 5 && speed < 60 && declined !== closest && !G.online?.dueling && !busy()) (closest.event ? challenge : raid)(closest); return; } camps.hide(); const gone = Math.max(best, Math.abs(pos.y - closest.y)) > 320; R.show(!gone); if (gone) return;
+    const R = G.rival; if (!R || !closest) return; if (best < 330 && G.online?.shows.at(closest.x, closest.z)) { R.show(false); camps.hide(); worn = null; return; }      // a friend is fighting them right now if (closest.camp) { if (best > 900) return R.show(false), camps.hide(); if (best > 320 || Math.abs(pos.y - closest.y) > 320) { camps.crewIn(); R.show(false); return camps.hide(); } worn = null; camps.show(closest, pos, base, dt); if (camps.ready() && best < 10 && Math.abs(pos.y - closest.y) < 5 && speed < 60 && declined !== closest && !G.online?.dueling && !busy()) (closest.event ? challenge : raid)(closest); return; } camps.hide(); const gone = Math.max(best, Math.abs(pos.y - closest.y)) > 320; R.show(!gone); if (gone) return;
     if (worn !== closest) { worn = closest; R.repaint(closest.palette); R.evolve(rivalLook(closest.name, closest.level)); A.foe.equip(closest.weapon, { quiet: true }); if (R.form) R.powerDown(); R.rest = 'Idle'; R.play('Idle'); R.speed = 1; }
     const o = R.object, t = best < 90 ? Math.atan2(pos.x - closest.x, pos.z - closest.z) : Math.PI; turn += Math.atan2(Math.sin(t - turn), Math.cos(t - turn)) * (1 - Math.exp(-dt * 4)); o.rotation.set(0, turn, 0); o.position.set(0, 0, 0); R.travel = false; R.update(dt); o.position.set(closest.x, closest.y, closest.z).sub(base); if (A.foe.chain) A.foe.chain.root.position.copy(o.position);
     if (best < 9 && Math.abs(pos.y - closest.y) < 5 && speed < 60 && declined !== closest && !G.online?.dueling && !busy()) challenge(closest);
@@ -310,7 +310,7 @@ export async function makeExplore(G, saved) {
     // the land first, then the fighters over it with the same depth, seen from the same spot measured from the stage's origin
     draw() {
       renderer.render(scene, camera); near.projectionMatrix.copy(camera.projectionMatrix); near.projectionMatrixInverse.copy(camera.projectionMatrixInverse); near.position.copy(camera.position).sub(base); near.quaternion.copy(camera.quaternion);
-      renderer.autoClear = false; renderer.render(stage.scene, near); renderer.autoClear = true;
+      renderer.autoClear = false; renderer.render(stage.scene, near); G.online?.draw(renderer, camera); renderer.autoClear = true;
     },
   };
 }
