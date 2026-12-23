@@ -2,6 +2,8 @@
 // and a beaten rival drops out of the sky for revenge. One at a time, near the player, each for a few minutes.
 //   const events = makeEvents(G, W);        W holds what explore.js lends: world, scene, pos, smash, puff, banner and so on
 //   events.step(dt, camera, quiet)          quiet: the player is busy, so nothing new starts and no time runs out
+//   events.server(net)                      on a server there is one for everybody: net: { now(), host(), spots(), send(message) }, null when off it. The one who hosts picks it
+//   events.told(message, from)              it starts, somebody hits the core, or drives the raiders out
 //   events.start('meteor', { x, z })        starts one now (meteor, raid, trader, revenge); events.stop() ends it
 //   events.now                              { type, name, sub, x, y, z, left } or null; it can be a goal for the GPS
 //   events.foes                             who can be fought there, in the form of a camp or a rival, for meet() in explore.js
@@ -25,8 +27,9 @@ const VILLAGES = ['emberleaf', 'harbor', 'monastery', 'oasis', 'blossom', 'watch
 export function stoneRing() { const k = new Kit(), g = new THREE.Group(); k.cyl(12.3, 13.4, 9, 26, '#7d7276', 0, -9.02, 0); k.cyl(12.3, 12.3, 0.05, 26, '#cbbda6', 0, -0.04, 0); for (let i = 0; i < 40; i++) { const a = i * 2.39996, q = 11.4 * Math.sqrt((i + 0.5) / 40); k.add(new THREE.CylinderGeometry(1.0 + (i % 3) * 0.14, 1.0 + (i % 3) * 0.14, 0.05, 6), ['#d9cbb2', '#bfae96', '#e4d8c2'][i % 3], xf(Math.cos(a) * q, 0, Math.sin(a) * q, a)); } k.add(new THREE.RingGeometry(8.6, 8.95, 44).rotateX(-Math.PI / 2), '#c8362f', xf(0, 0.035, 0)); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + (i % 3) * 0.09, q = 13 + (i % 2) * 0.8; k.add(new THREE.DodecahedronGeometry(1.1 + (i % 4) * 0.35, 0), ['#8b7f82', '#6f656b'][i % 2], xf(Math.cos(a) * q, -1.2 - (i % 3) * 0.4, Math.sin(a) * q, a, [1, 1.5, 0.8], 0.3)); } g.add(new THREE.Mesh(k.geometry(), propMaterial())); g.visible = false; return g; }
 
 export function makeEvents(G, W) {
-  const { world, scene, pos, vel, rings, camps, hall, shop, sky, pieces, puff, hoop, banner, smash, shakeBy, dropSpark, gps } = W, { sound, motion, calm } = G, time = world.uniforms.time, H = world.heightAt, places = Object.fromEntries(world.info.places.map(p => [p.id, p])), mat = propMaterial(), count = G.eventsKept;
-  let ev = null, wait = 30, last = '', clock = 0, mark = null; const root = new THREE.Group(); scene.add(root);
+  const { world, scene, pos, vel, rings, camps, hall, shop, sky, pieces, puff, hoop, smash, shakeBy, dropSpark, gps } = W, { sound, motion, calm } = G, time = world.uniforms.time, H = world.heightAt, places = Object.fromEntries(world.info.places.map(p => [p.id, p])), mat = propMaterial(), count = G.eventsKept;
+  const banner = (...q) => { if (!hush) W.banner(...q); };
+  let net = null, around = pos, hush = false, ev = null, wait = 30, last = '', clock = 0, mark = null; const root = new THREE.Group(); scene.add(root);
   const goal = { id: 'event', event: true, name: '', sub: '', x: 0, y: 0, z: 0, r: 10 };
   const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }, view = 'gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);';
   const NOISE = 'float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}';
@@ -91,8 +94,8 @@ export function makeEvents(G, W) {
   const KIND = {
     meteor: {
       time: 200, begin(at) {
-        const s = at ? { ...at, lo: H(at.x, at.z), hi: H(at.x, at.z) } : spot(pos.x, pos.z, 170, 430, 17, 7, W.yaw(), 0.8); if (!s) return false; const y = H(s.x, s.z), side = W.yaw() + (R() < 0.5 ? 1 : -1) * (0.7 + R() * 0.5);
-        Object.assign(ev, { name: 'Meteor', sub: 'Break the glowing core', x: s.x, y, z: s.z, r: 17, fall: 5.2, hp: 9, from: V(s.x + Math.sin(side) * 980, y + 640, s.z + Math.cos(side) * 980), to: V(s.x, y, s.z), body: comet('#ff5a1c', '#fff0b8', 5.5, 210), mark: decal(s.x, s.z, 17, 'mark', 0.6), shower: R() < 0.4 ? 7 : 0 }); root.add(ev.body); ev.body.lookAt(ev.to); D.copy(ev.to).sub(ev.from).normalize(); ev.body.quaternion.setFromUnitVectors(Z, D); sound.play('fall', { level: 300 * near(700) }); banner('Meteor!', `${far()} away`); return true;
+        const s = at ? { ...at, lo: H(at.x, at.z), hi: H(at.x, at.z) } : spot(around.x, around.z, 170, 430, 17, 7, W.yaw(), 0.8); if (!s) return false; const y = H(s.x, s.z), side = at?.side ?? W.yaw() + (R() < 0.5 ? 1 : -1) * (0.7 + R() * 0.5);
+        Object.assign(ev, { name: 'Meteor', sub: 'Break the glowing core', x: s.x, y, z: s.z, r: 17, fall: 5.2, hp: 9, from: V(s.x + Math.sin(side) * 980, y + 640, s.z + Math.cos(side) * 980), to: V(s.x, y, s.z), body: comet('#ff5a1c', '#fff0b8', 5.5, 210), mark: decal(s.x, s.z, 17, 'mark', 0.6), shower: at?.shower ?? (R() < 0.4 ? 7 : 0) }); ev.told = { side, shower: ev.shower }; root.add(ev.body); ev.body.lookAt(ev.to); D.copy(ev.to).sub(ev.from).normalize(); ev.body.quaternion.setFromUnitVectors(Z, D); sound.play('fall', { level: 300 * near(700) }); banner('Meteor!', `${far()} away`); return true;
       },
       step(dt, on) {
         if (ev.fall > 0) {
@@ -105,8 +108,8 @@ export function makeEvents(G, W) {
     },
     raid: {
       time: 300, begin(at) {
-        const near = VILLAGES.map(id => places[id]).filter(p => p && Math.hypot(p.x - pos.x, p.z - pos.z) < 2600).sort((p, q) => Math.hypot(p.x - pos.x, p.z - pos.z) - Math.hypot(q.x - pos.x, q.z - pos.z)).slice(0, 2), p = at?.place ? places[at.place] : pick(near); if (!p) return false; const s = spot(p.x, p.z, Math.max(p.r * 1.1, 130), Math.max(p.r, 130) + 330, 26, 9); if (!s) return false;
-        const [boss, el, weapon, cloth, line] = pick(GANGS), n = Math.min(9, count.raid || 0), y = s.hi + 1; lift(s); Object.assign(ev, { name: `Raid on ${p.name}`, sub: 'Drive the raiders out', place: p.name, x: s.x, y, z: s.z, up: 0, foe: { i: n, camp: true, event: true, id: 'event', name: `Raid on ${p.name}`, boss, el, weapon, cloth, line, x: s.x, y, z: s.z, lo: s.lo, hi: s.hi, done: n, when: 0 } });
+        const near = VILLAGES.map(id => places[id]).filter(p => p && Math.hypot(p.x - around.x, p.z - around.z) < 2600).sort((p, q) => Math.hypot(p.x - around.x, p.z - around.z) - Math.hypot(q.x - around.x, q.z - around.z)).slice(0, 2), p = at?.place ? places[at.place] : pick(near); if (!p) return false; const s = at?.x !== undefined ? { ...at } : spot(p.x, p.z, Math.max(p.r * 1.1, 130), Math.max(p.r, 130) + 330, 26, 9); if (!s) return false;
+        const gang = at?.gang ?? Math.floor(R() * GANGS.length), [boss, el, weapon, cloth, line] = GANGS[gang], n = at?.n ?? Math.min(9, count.raid || 0), y = s.hi + 1; lift(s); Object.assign(ev, { name: `Raid on ${p.name}`, sub: 'Drive the raiders out', place: p.name, x: s.x, y, z: s.z, up: 0, foe: { i: n, camp: true, event: true, id: 'event', name: `Raid on ${p.name}`, boss, el, weapon, cloth, line, x: s.x, y, z: s.z, lo: s.lo, hi: s.hi, done: n, when: 0 }, told: { place: p.id, lo: s.lo, hi: s.hi, gang, n } });
         ev.huts = []; for (let i = 0; i < 5; i++) { const a = i / 5 * TAU + 0.5, q = 19 + (i % 2) * 5, x = s.x + Math.sin(a) * q, z = s.z + Math.cos(a) * q, m = new THREE.Mesh(hut, mat); m.position.set(x, H(x, z) - 0.1, z); m.rotation.y = a + Math.PI; m.scale.setScalar(0.95 + (i % 3) * 0.12); root.add(m); ev.huts.push({ m, x, z, y: m.position.y, burn: 1, solid: world.solid(x, z, 2.7, m.position.y - 5, m.position.y + 4.4) }); }
         flames.visible = true; crowd.forEach(m => { m.visible = true; }); ev.folk = Array.from({ length: NV }, (_, i) => ({ a: i / NV * TAU, q: 16 + (i % 4) * 2.6, v: (i % 2 ? 1 : -1) * (0.20 + R() * 0.14), o: R() * 6, yaw: 0 })); sound.play('gong'); banner(`Raid on ${p.name}!`, `${far()} away`); return true;
       },
@@ -132,7 +135,7 @@ export function makeEvents(G, W) {
       },
       late() { banner(`${ev.rival.name} has left`, 'But not for good'); }, end() { drop(ev.body); if (ev.landed && !ev.won) shock(V(ev.x, ev.y, ev.z), 10, ev.rival.form.glow[0], 5, 0.5); lower(); },
     },
-    trader: { time: 260, begin(at) { const s = at ? { ...at } : spot(pos.x, pos.z, 90, 280, 24, 9, W.yaw(), 0.9); if (!s) return false; Object.assign(ev, { name: 'Shell trader', sub: 'Rare goods, not here for long', x: s.x, y: H(s.x, s.z), z: s.z }); trader.arrive(s.x, s.z); sound.play('bell'); banner('A rare trader!', `${far()} away`); return true; }, step(dt) { const p = trader.at; ev.x = p.x; ev.y = p.y; ev.z = p.z; if (ev.left < 1.2 && !ev.off) { ev.off = true; trader.leave(); } }, late() {}, end() { trader.gone(); } },
+    trader: { time: 260, begin(at) { const s = at ? { ...at } : spot(around.x, around.z, 90, 280, 24, 9, W.yaw(), 0.9); if (!s) return false; Object.assign(ev, { name: 'Shell trader', told: {}, sub: 'Rare goods, not here for long', x: s.x, y: H(s.x, s.z), z: s.z }); trader.arrive(s.x, s.z); sound.play('bell'); banner('A rare trader!', `${far()} away`); return true; }, step(dt) { const p = trader.at; ev.x = p.x; ev.y = p.y; ev.z = p.z; if (ev.left < 1.2 && !ev.off) { ev.off = true; trader.leave(); } }, late() {}, end() { trader.gone(); } },
   };
   const qa = new THREE.Quaternion(), X = V(1, 0, 0), zero = new THREE.Matrix4().makeScale(0, 0, 0), near = d => clamp(1 - Math.hypot(ev.x - pos.x, ev.z - pos.z) / d, 0, 1), far = () => { const d = Math.hypot(ev.x - pos.x, ev.z - pos.z); return d > 995 ? `${(d / 1000).toFixed(1)} km` : `${Math.max(10, Math.round(d / 10) * 10)} m`; };
   // small fireworks over a saved village
@@ -153,30 +156,41 @@ export function makeEvents(G, W) {
   const chip = $('event'), draw = () => { chip.hidden = !ev; document.body.classList.toggle('eventful', !!ev); document.body.classList.remove('toevent'); if (!ev) return; chip.style.setProperty('--c', ev.won ? '#35d08a' : COLOR[ev.type]); chip.querySelector('path').setAttribute('d', ICON[ev.type]); chip.querySelector('b').textContent = ev.name; mark = 0; chip.querySelector('i').textContent = far(); chip.classList.remove('in'); void chip.offsetWidth; chip.classList.add('in'); };
   chip.onclick = () => { if (!ev) return; const g = gps(); sound.play('dash'); g.goal === goal ? g.stop() : g.to(goal); };
   const point = () => Object.assign(goal, { name: ev.name, sub: ev.sub, x: ev.x, y: ev.y, z: ev.z, color: COLOR[ev.type] });
+  // a blow on the core. Online everybody who helped or stands close by gets the treasure when it breaks
+  const strike = (n, from, mine) => {
+    if (!ev?.core || ev.done) return; ev.hp -= n; ev.kick = 1; ev.size = 0.72 + 0.28 * Math.max(0, ev.hp) / 9; coreMat.uniforms.crack.value = 0.3 + 0.9 * (1 - Math.max(0, ev.hp) / 9); D.copy(from).sub(ev.core.position).setY(0).normalize(); const at = ev.core.position.clone().addScaledVector(D, 1.9); pieces.burst(at, ['#5a4650', '#ff9a3c', '#ffe08a'], { n: 9 + 5 * n, size: 0.24, speed: 8, up: 8, dir: D.clone(), life: 1.2 }); flash(at, 1.6 + 0.5 * n, '#ffb050', 0.22); if (near(200) > 0) { sound.play('clang'); sound.play(n > 1 ? 'heavy' : 'hit'); } if (mine) shakeBy(0.35 + 0.15 * n); if (ev.hp > 0) return;
+    ev.done = true; const c = ev.core.position.clone(); flash(c, 20, '#ffd080', 0.6); shock(V(ev.x, ev.y, ev.z), 34, '#ffd080', 8, 0.9); pillar(V(ev.x, ev.y, ev.z), 3.4, 170, '#fff0b0', 1.3); pieces.burst(c, ['#5a4650', '#3a2c36', '#ff9a3c', '#ffe08a'], { n: 54, size: 0.4, speed: 17, up: 17, life: 1.9 }); sound.play('shatter'); sound.play('burst', { level: 240 }); shakeBy(1.5); motion.burst('#ffd080'); crack(); drop(ev.halo); ev.halo = null; world.unsolid(ev.solid); ev.solid = null; ev.target = null;
+    ev.left = 9; if (net) ev.until = net.now() + 9000; if (!ev.mine && near(60) <= 0) return; const big = Math.min(8, count.meteor = (count.meteor || 0) + 1); pay(c, { coins: 140 + 10 * big, points: 80 + 10 * big, iron: 6, crystal: 2, spark: 1 }, 'Star core broken!'); G.save();
+  };
   const api = {
     fx: { smoke, flash, shock, pillar, decal, comet, drop, pay }, goal, count, get now() { return ev; }, get foes() { return ev?.foe && ev.up >= 1 && !ev.won && !(ev.fall > 0) ? [ev.foe] : []; }, icon: () => ev && ICON[ev.type], trader, chance: () => wait,
-    start(type, at = null) { if (ev) api.stop(); ev = { type, left: KIND[type].time, x: pos.x, y: pos.y, z: pos.z }; if (!KIND[type].begin(at)) { ev = null; return false; } last = type; point(); draw(); return true; },
+    start(type, at = null) { if (ev) api.stop(); ev = { type, left: KIND[type].time, x: pos.x, y: pos.y, z: pos.z }; if (!KIND[type].begin(at)) { ev = null; return false; } last = type; point(); draw(); if (net && !at) { ev.until = net.now() + KIND[type].time * 1000 + 5000; net.send({ k: 'on', e: { type, x: ev.x, z: ev.z, ...ev.told } }); } return true; },
+    server(n) { if (!n && !net) return; api.stop(); net = n; wait = 20 + R() * 25; },
+    told(m, from) {
+      if (!net) return; if (m.k === 'on') { const { type, ...at } = m.e; if (!Object.hasOwn(KIND, type) || !GANGS[at.gang ?? 0]) return; const age = (net.now() - m.at) / 1000; if (age > KIND[type].time) return; if (!api.start(type, at)) return; ev.until = m.at + KIND[type].time * 1000 + 5000; if (age > 5 && ev.fall > 0) ev.fall = 0.01; ev.hp -= m.hits || 0; return; }
+      if (!ev) return; if (m.k === 'hit') strike(m.n, G.online?.others.get(from)?.pos || pos, false); if (m.k === 'won' && !ev.won) { ev.won = true; if (ev.type === 'raid') { ev.name = `${ev.place} is safe`; draw(); } ev.left = 16; ev.until = net.now() + 16000; ev.cheer = true; if (gps().goal === goal) gps().stop(); }
+    },
     stop(silent = true) { if (!ev) return; if (!silent) KIND[ev.type].late?.(); if (gps().goal === goal) gps().stop(); KIND[ev.type].end(); ev = null; draw(); wait = (70 + R() * 70) * (G.charms.has('bell') ? 0.5 : 1); },
     leave() { api.stop(); wait = 25; for (const e of fx.splice(0)) drop(e.o); for (const q of orbs.splice(0)) { q.end(); q.o.removeFromParent(); } for (const c of CP) c.t = 99; clouds(0); },
     // ---------- hitting the core
     target(p, reach) { return ev?.target && Math.hypot(ev.x - p.x, ev.z - p.z) < reach + 1.6 && Math.abs(p.y - ev.y) < 6 ? ev.target : null; },
     knock(t, points) {
-      if (!ev?.core || ev.done) return; const n = points > 4 ? 4 : points > 1 ? 2 : 1; ev.hp -= n; ev.kick = 1; ev.size = 0.72 + 0.28 * Math.max(0, ev.hp) / 9; coreMat.uniforms.crack.value = 0.3 + 0.9 * (1 - Math.max(0, ev.hp) / 9); D.copy(pos).sub(ev.core.position).setY(0).normalize(); const at = ev.core.position.clone().addScaledVector(D, 1.9); pieces.burst(at, ['#5a4650', '#ff9a3c', '#ffe08a'], { n: 9 + 5 * n, size: 0.24, speed: 8, up: 8, dir: D.clone(), life: 1.2 }); flash(at, 1.6 + 0.5 * n, '#ffb050', 0.22); sound.play('clang'); sound.play(n > 1 ? 'heavy' : 'hit'); shakeBy(0.35 + 0.15 * n); if (ev.hp > 0) return;
-      ev.done = true; const c = ev.core.position.clone(); flash(c, 20, '#ffd080', 0.6); shock(V(ev.x, ev.y, ev.z), 34, '#ffd080', 8, 0.9); pillar(V(ev.x, ev.y, ev.z), 3.4, 170, '#fff0b0', 1.3); pieces.burst(c, ['#5a4650', '#3a2c36', '#ff9a3c', '#ffe08a'], { n: 54, size: 0.4, speed: 17, up: 17, life: 1.9 }); sound.play('shatter'); sound.play('burst', { level: 240 }); shakeBy(1.5); motion.burst('#ffd080'); crack(); drop(ev.halo); ev.halo = null; world.unsolid(ev.solid); ev.solid = null; ev.target = null;
-      const big = Math.min(8, count.meteor = (count.meteor || 0) + 1); pay(c, { coins: 140 + 10 * big, points: 80 + 10 * big, iron: 6, crystal: 2, spark: 1 }, 'Star core broken!'); G.save(); ev.left = 9;
+      const n = points > 4 ? 4 : points > 1 ? 2 : 1; if (!ev?.core || ev.done) return; ev.mine = true; net?.send({ k: 'hit', n }); strike(n, pos, true);
     },
     // ---------- the two fights. offer() is what duel.offer needs, besides where to go before and after
     offer(f) {
       if (f.revenge) { const D2 = f.difficulty; return { event: true, revenge: true, once: true, mind: `r${f.i}`, grudge: f.grudge, title: `${f.name}\u2019s revenge`, text: `\u201c${f.line}\u201d ${f.form.name}, level ${f.form.rank}.`, name: f.name, palette: f.palette, level: f.level, difficulty: D2, worth: WORTH.rival, purse: PURSE.rival.map(c => Math.round(c * 1.2)), weapon: f.weapon, tool: f.tool, loot: { iron: 3, crystal: 2, spark: 1 }, onEnd(won) { if (!won) return ''; count[`back${f.i}`] = (count[`back${f.i}`] || 0) + 1; api.won(); return `${f.name} will train even harder now.`; } }; }
       const o = camps.foe(f), s = strength(f.done); return { ...o, event: true, purse: [1, 1, 1].map(() => Math.round(s.coins * 1.4)), worth: [1, 1, 1].map(() => Math.round(s.points * 1.2)), loot: { crystal: s.crystal, iron: 4, spark: 1 }, onEnd(won) { if (!won) return ''; count.raid = (count.raid || 0) + 1; api.won(); return `${ev?.place || 'The village'} is safe.`; } };
     },
-    won() { if (!ev) return; ev.won = true; if (ev.type === 'raid') { ev.name = `${ev.place} is safe`; draw(); } ev.left = ev.type === 'raid' ? 16 : 5; ev.cheer = ev.type === 'raid'; G.save(); if (gps().goal === goal) gps().stop(); },
+    won() { if (!ev) return; ev.won = true; if (ev.type === 'raid') { ev.name = `${ev.place} is safe`; draw(); } ev.left = ev.type === 'raid' ? 16 : 5; ev.cheer = ev.type === 'raid'; G.save(); if (gps().goal === goal) gps().stop(); if (net) { ev.until = net.now() + ev.left * 1000; net.send({ k: 'won' }); } },
     step(dt, camera, quiet) {
       clock += dt; clouds(dt); orbit(dt); for (let i = fx.length - 1; i >= 0; i--) { const e = fx[i]; e.t += dt; if (e.t >= e.life) { fx.splice(i, 1); drop(e.o); e.end?.(); } else e.tick(e.o, e.t / e.life, dt); }
-      if (!ev) { if (quiet || G.online?.on || !G.power) return; if ((wait -= dt) < 0) { const L = ['meteor', 'meteor', 'raid', 'raid', 'trader', 'trader', ...(G.beaten.size ? ['revenge', 'revenge'] : [])].filter(t => t !== last), first = !Object.keys(count).length && last === '' ? 'meteor' : pick(L); if (!api.start(first)) wait = 6; } return; }
+      hush = !!quiet; if (!ev && net) { if (net.host() && (wait -= dt) < 0) { const L = ['meteor', 'raid', 'trader'].filter(t => t !== last); around = pick(net.spots()); if (!api.start(pick(L))) wait = 6; around = pos; } return; }
+      if (!ev) { if (quiet || !G.power) return; if ((wait -= dt) < 0) { const L = ['meteor', 'meteor', 'raid', 'raid', 'trader', 'trader', ...(G.beaten.size ? ['revenge', 'revenge'] : [])].filter(t => t !== last), first = !Object.keys(count).length && last === '' ? 'meteor' : pick(L); if (!api.start(first)) wait = 6; } return; }
       if (ev.cheer && !quiet) { ev.cheer = false; sound.play('cheer'); banner(`${ev.place} is safe!`, 'The village will not forget you'); }
       if (!quiet || ev.fall > 0) KIND[ev.type].step(dt); else if (ev.type === 'raid') KIND.raid.step(dt); trader.step(dt, camera, ev.type === 'trader');
-      if (!quiet && !(ev.fall > 0)) ev.left -= dt; if (ev.left <= 0) { api.stop(!!(ev.won || ev.done)); return; }
+      // online it ends for everybody at the same time, but never under somebody who is fighting there
+      if (net) ev.left = Math.max((ev.until - net.now()) / 1000, ev.type === 'raid' && (quiet && Math.hypot(ev.x - pos.x, ev.z - pos.z) < 60 || G.online?.shows.at(ev.x, ev.z)) ? 1 : -1); else if (!quiet && !(ev.fall > 0)) ev.left -= dt; if (ev.left <= 0) { api.stop(!!(ev.won || ev.done)); return; }
       point(); if ((mark = (mark || 0) - dt) < 0) { mark = 0.2; chip.querySelector('i').textContent = far(); chip.style.setProperty('--u', clamp(ev.left / KIND[ev.type].time, 0, 1).toFixed(3)); chip.classList.toggle('goal', gps().goal === goal); document.body.classList.toggle('toevent', gps().goal === goal); chip.classList.toggle('late', ev.left < 30); }
     },
   };

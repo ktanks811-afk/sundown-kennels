@@ -7,7 +7,9 @@
 //   scars.keep() / scars.read(list)         for the save;  scars.heal() makes the land whole again;  scars.paint(ctx, least) draws them on a map, in world units
 //   scars.step(dt)                          every frame
 // The height map itself is changed, so world.heightAt, floorAt and near follow without knowing about it. Ground that something was built on is never dug up: `guard`.
-// Each player has their own scars: they are not shared online. The oldest ones heal when there are more than MAX.
+//   scars.server(net)                       net: { land, send(message) } while on a server, null when off it: there everybody has the same land, and the player's own waits untouched
+//   scars.told(message)                     what another player's attack does, or the whole land as somebody else has it
+// Each player has their own scars, and every server has its own as long as somebody is on it. The oldest ones heal when there are more than MAX.
 import * as THREE from 'three';
 import { Kit } from './kit.js';
 export const MAX = 44, TOWERS = 26;
@@ -156,28 +158,47 @@ export function makeScars(G, W) {
   const stepSea = dt => { if (!wave) return; wave.t += dt; wave.o = Math.min(1, (wave.o || 0) + dt * 5); const k = wave.o * (1 - sm(wave.t, 1.8, 3.0)); U.part.value.set(wave.x, wave.z, wave.x2, wave.z2); U.partW.value = wave.r * k; const l = Math.hypot(wave.x2 - wave.x, wave.z2 - wave.z); if (R() < dt * (6 + l * 0.08)) { const u = R(), w = Math.atan2(wave.x2 - wave.x, wave.z2 - wave.z), side = R() < 0.5 ? 1 : -1, x = wave.x + (wave.x2 - wave.x) * u + Math.cos(w) * wave.r * k * side, z = wave.z + (wave.z2 - wave.z) * u - Math.sin(w) * wave.r * k * side; fx.smoke(x, 1, z, wave.r * (0.14 + R() * 0.12), 0.9, R() < 0.5 ? '#ffffff' : '#cfeefa', 0, 9 + R() * 12, 0, -20); } if (wave.t > 3) { if (!calm) splash(V((wave.x + wave.x2) / 2, 0, (wave.z + wave.z2) / 2), wave.r * 1.5); sound.play('crash'); wave = null; U.partW.value = 0; } };
 
   // ---------- an attack on its way
+  const impact = (at, r, colors = ['#ffb050', '#ffffff'], { deep = 0.5, quiet = false } = {}) => {
+    const { x, z } = at, wet = H00(x, z) < 0.5, p = V(x, ground(x, z), z); if (!quiet) boom(p, r, colors); if (wet) { splash(p, r * 1.4); return null; } if (W.busyAt?.(x, z, r)) return null; const s = crater(x, z, r, r * deep, colors[0]); if (!s.busy) { s.busy = true; s.grow = s.u; s.t = 0; if (s.u < 1) s.young = true; fell(s, x, z, s.r * 2.2); } after(1.7, () => list.includes(s) && settle(s)); changed(); return s;
+  };
+  const fire = ({ from, dir, size, colors, kind = 'beam', flat = false }) => {
+    const d = dir.clone().normalize(), blade = kind === 'blade'; if (kind === 'rain' || kind === 'pillar') flat = false; if (runs.length > 3) return null;
+    const run = { from: from.clone(), p: from.clone(), d, size, colors, blade, flat, s: 0, far: flat ? 110 + size * 9 : 1100, v: flat ? 230 : 330, line: null, o: null, puffed: 0 }; if (flat) { d.y = 0; d.normalize(); run.s = 9 + size * 0.6; run.line = drag(size * (blade ? 0.42 : 0.55), size * (blade ? 0.42 : 0.34), colors); sound.play('beam'); } else { run.o = fx.comet(colors[0], '#ffffff', size * 0.10 + 0.6, size * 2.4 + 20); run.o.position.copy(from); run.o.quaternion.setFromUnitVectors(Z, d); scene.add(run.o); sound.play('dash'); } runs.push(run); return run;
+  };
+  const read = d => {
+    if (!d || typeof d !== 'object') return; const ok = q => Array.isArray(q) && q.every(Number.isFinite), lim = v => clamp(v, -HALF, HALF);
+    for (const q of (Array.isArray(d.land) ? d.land : []).filter(q => ok(q) && q.length >= 8).slice(-MAX)) { const s = { k: q[0] ? 1 : 0, x: lim(q[1]), z: lim(q[2]), x2: lim(q[3]), z2: lim(q[4]), r: clamp(q[5], 8, 80), d: clamp(q[6], 1, 40), wet: q[7] ? 1 : 0, u: 1, c: '#ff7a2c', age: 99 }; if (Math.hypot(s.x2 - s.x, s.z2 - s.z) > 900 || list.some(o => o.x === s.x && o.z === s.z && o.x2 === s.x2)) continue; list.push(s); carve(span(s)); regrow(s); } enough();
+    for (const q of (Array.isArray(d.towers) ? d.towers : []).filter(ok).slice(-TOWERS)) { const g = L.giants[q[0]]; if (!g || broken.has(g.id)) continue; Object.assign(down(g, q[1]), ruin(g, q[1])); }
+  };
+  // ---------- on a server
+  let net = null, mine = null, due = 0, heard = null; const r1 = p => [p.x, p.y, p.z].map(v => Math.round(v * 10) / 10), tell = (k, m) => { due = 3; net.send({ k, ...m }); }, whole = () => ({ land: list.map(s => [s.k, ...[s.x, s.z, s.x2, s.z2, s.r].map(Math.round), +s.d.toFixed(1), s.wet ? 1 : 0]), towers: [...broken].map(([id, q]) => [id, +q.w.toFixed(2)]) });
+  // the land becomes what somebody else has; only what differs is touched
+  const match = d => { if (!Array.isArray(d?.land) || !Array.isArray(d.towers)) return; const now = whole().land, key = q => q.join(), want = new Set(d.land.map(key)), old = list.filter((s, i) => !want.has(key(now[i]))); for (const s of old) remove(s); const up = new Set(d.towers.map(t => t[0])); for (const id of [...broken.keys()]) if (!up.has(id)) mend(id); const have = new Set(now.map(key)); read({ land: d.land.filter(q => !have.has(key(q))), towers: d.towers }); };
+  const swap = d => { api.finish(); for (const s of [...list]) remove(s); for (const id of [...broken.keys()]) mend(id); read(d); const h = world.heightAt(pos.x, pos.z); if (pos.y < h) pos.y = h; };
   const api = {
-    list, broken, giants: L.giants, topple, wound, drag, part, after, heightBefore: H00, guard, get count() { return list.length + broken.size; }, get moving() { return runs.length + falls.length + later.length + felled.length > 0; },
-    impact(at, r, colors = ['#ffb050', '#ffffff'], { deep = 0.5, quiet = false } = {}) {
-      const { x, z } = at, wet = H00(x, z) < 0.5, p = V(x, ground(x, z), z); if (!quiet) boom(p, r, colors); if (wet) { splash(p, r * 1.4); return null; } if (W.busyAt?.(x, z, r)) return null; const s = crater(x, z, r, r * deep, colors[0]); if (!s.busy) { s.busy = true; s.grow = s.u; s.t = 0; if (s.u < 1) s.young = true; fell(s, x, z, s.r * 2.2); } after(1.7, () => list.includes(s) && settle(s)); changed(); return s;
+    server(n) { if (!n && !net) return; if (!net) { api.finish(); mine = whole(); } net = n; due = 0; heard = null; swap(n ? n.land : mine); if (!n) mine = null; },
+    told(m) {
+      if (!net) return; if (m.k === 'land') { heard = m.land; return; } const v = q => V(+q[0] || 0, +q[1] || 0, +q[2] || 0);
+      if (m.k === 'fire') fire({ from: v(m.p), dir: v(m.d), size: m.r, colors: m.c, kind: m.kind, flat: m.flat }); if (m.k === 'impact') impact(v(m.p), m.r, m.c, m); if (m.k === 'topple' && L.giants[m.i]) topple(L.giants[m.i], v(m.d));
     },
-    fire({ from, dir, size, colors, kind = 'beam', flat = false }) {
-      const d = dir.clone().normalize(), blade = kind === 'blade'; if (kind === 'rain' || kind === 'pillar') flat = false; if (runs.length > 3) return null;
-      const run = { from: from.clone(), p: from.clone(), d, size, colors, blade, flat, s: 0, far: flat ? 110 + size * 9 : 1100, v: flat ? 230 : 330, line: null, o: null, puffed: 0 }; if (flat) { d.y = 0; d.normalize(); run.s = 9 + size * 0.6; run.line = drag(size * (blade ? 0.42 : 0.55), size * (blade ? 0.42 : 0.34), colors); sound.play('beam'); } else { run.o = fx.comet(colors[0], '#ffffff', size * 0.10 + 0.6, size * 2.4 + 20); run.o.position.copy(from); run.o.quaternion.setFromUnitVectors(Z, d); scene.add(run.o); sound.play('dash'); } runs.push(run); return run;
-    },
+    list, broken, giants: L.giants, part, after, heightBefore: H00, guard, get count() { return list.length + broken.size; }, get moving() { return runs.length + falls.length + later.length + felled.length > 0; },
+    fire(o) { const run = fire(o); if (run && net) tell('fire', { p: r1(o.from), d: [o.dir.x, o.dir.y, o.dir.z], r: o.size, c: o.colors.slice(0, 2), kind: o.kind || 'beam', flat: !!o.flat }); return run; },
+    impact(at, r, colors, more = {}) { const q = impact(at, r, colors, more); if (net) tell('impact', { p: r1(at), r, c: (colors || ['#ffb050', '#ffffff']).slice(0, 2), deep: more.deep ?? 0.5, quiet: !!more.quiet }); return q; },
+    topple(g, dir) { const q = topple(g, dir); if (q && net) tell('topple', { i: g.id, d: [dir.x, 0, dir.z] }); return q; },
+    wound(g, force, dir) { const q = wound(g, force, dir); if (q && net) tell('topple', { i: g.id, d: [dir.x, 0, dir.z] }); return q; },
+    drag(...q) { const line = drag(...q); return { get scar() { return line.scar; }, to: line.to, end() { line.end(); if (net) due = 3; } }; },
     step(dt) {
       clock += dt; for (let i = later.length - 1; i >= 0; i--) if (later[i].t <= clock) later.splice(i, 1)[0].f(); for (const s of list) { if (s.busy && !s.k) { s.t += dt; const u = Math.min(1, s.grow + s.t / 0.32); if (u !== s.u || s.t <= dt) { s.u = u; carve(span(s)); if (u >= 1) mow(s.x, s.z, s.r * 1.8); } } if (s.hot !== undefined) { s.age += dt; shine(s); } }
       for (let i = runs.length - 1; i >= 0; i--) if (travel(runs[i], dt)) { const q = runs.splice(i, 1)[0]; q.line?.end(); if (q.o) fx.drop(q.o); } stepFalls(dt); stepTrees(dt); stepSea(dt); if (saveT > 0 && (saveT -= dt) <= 0) W.changed();
+      // once an attack of this player is over, the others get the land as it is now. Whoever still has one under way waits with what they heard
+      if (net && !api.moving) { if (due > 0) { if ((due -= dt) <= 0) { heard = null; net.send({ k: 'land', land: whole() }); } } else if (heard) { const d = heard; heard = null; match(d); } }
     },
     // everything still on its way is finished at once
     finish() { for (const q of runs.splice(0)) { q.line?.end(); if (q.o) fx.drop(q.o); } for (const f of falls.splice(0)) { f.pivot.removeFromParent(); if (!f.hit && broken.get(f.g.id) === f.q) Object.assign(f.q, ruin(f.g, f.w)); } felled.length = 0; stepTrees(0); while (later.length) later.shift().f(); wave = null; U.partW.value = 0; },
-    keep: () => ({ land: list.map(s => [s.k, ...[s.x, s.z, s.x2, s.z2, s.r].map(Math.round), +s.d.toFixed(1), s.wet ? 1 : 0]), towers: [...broken].map(([id, q]) => [id, +q.w.toFixed(2)]) }),
-    read(d) {
-      if (!d || typeof d !== 'object') return; const ok = q => Array.isArray(q) && q.every(Number.isFinite), lim = v => clamp(v, -HALF, HALF);
-      for (const q of (Array.isArray(d.land) ? d.land : []).filter(q => ok(q) && q.length >= 8).slice(-MAX)) { const s = { k: q[0] ? 1 : 0, x: lim(q[1]), z: lim(q[2]), x2: lim(q[3]), z2: lim(q[4]), r: clamp(q[5], 8, 80), d: clamp(q[6], 1, 40), wet: q[7] ? 1 : 0, u: 1, c: '#ff7a2c', age: 99 }; if (Math.hypot(s.x2 - s.x, s.z2 - s.z) > 900 || list.some(o => o.x === s.x && o.z === s.z && o.x2 === s.x2)) continue; list.push(s); carve(span(s)); regrow(s); } enough();
-      for (const q of (Array.isArray(d.towers) ? d.towers : []).filter(ok).slice(-TOWERS)) { const g = L.giants[q[0]]; if (!g || broken.has(g.id)) continue; Object.assign(down(g, q[1]), ruin(g, q[1])); }
-    },
-    heal() { api.finish(); for (const s of [...list]) remove(s); for (const id of [...broken.keys()]) mend(id); W.changed(); },
+    keep: () => net ? mine : whole(),
+    // a save that is brought in while online goes to the player's own land
+    read(d) { if (!net) return read(d); if (d && typeof d === 'object') mine = { land: [...mine.land, ...(Array.isArray(d.land) ? d.land : [])].slice(-MAX), towers: [...mine.towers, ...(Array.isArray(d.towers) ? d.towers : [])].slice(-TOWERS) }; },
+    heal() { if (net) return; api.finish(); for (const s of [...list]) remove(s); for (const id of [...broken.keys()]) mend(id); W.changed(); },
     paint(x, least = 40) {
       x.save(); x.lineCap = 'round'; for (const pass of [0, 1, 2]) for (const s of list) { const r = Math.max(least, s.r * 1.25), water = s.wet || H[cell(s.z) * N + cell(s.x)] < -0.5; if (pass === 2 && !water) continue; x.beginPath(); x.moveTo(s.x, s.z); x.lineTo(s.x2 + 0.1, s.z2); x.lineWidth = r * [2, 1.5, 0.9][pass]; x.strokeStyle = ['rgba(26,18,56,.55)', '#5a3a3c', '#3fb4d8'][pass]; x.stroke(); }
       for (const id of broken.keys()) { const g = L.giants[id], r = Math.max(least * 0.8, g.r); x.beginPath(); for (const q of [0.785, 2.356]) { x.moveTo(g.x - Math.cos(q) * r, g.z - Math.sin(q) * r); x.lineTo(g.x + Math.cos(q) * r, g.z + Math.sin(q) * r); } x.lineWidth = r * 0.55; x.strokeStyle = '#5a3a3c'; x.stroke(); } x.restore();
@@ -187,11 +208,11 @@ export function makeScars(G, W) {
     const step = q.v * dt, n = Math.max(1, Math.ceil(step / 4)); for (let i = 0; i < n; i++) {
       q.s += step / n; q.p.copy(q.from).addScaledVector(q.d, q.s); const { x, z } = q.p, h = world.heightAt(x, z), end = q.s >= q.far || Math.max(Math.abs(x), Math.abs(z)) > HALF - 60;
       if (q.flat) {
-        q.p.y = Math.max(0, h); const was = H00(x, z); if (was < 0.5) part(x, z, q.size * (q.blade ? 0.5 : 0.75)); const tall = world.near(x, z).find(s => s.giant && !broken.has(s.giant.id) && Math.hypot(s.x - x, s.z - z) < s.r + 2); if (tall) { q.line.to(x, z); if (!wound(tall.giant, q.size, q.d)) { api.impact(q.p, q.size * 0.8, q.colors); return true; } }
-        if (was - (q.high ??= was) > 70 || q.s > 46 && guard(x, z) < 0.25) { q.line.to(x, z); return true; } if (guard(x, z) > 0.12 || q.line.scar) q.line.to(x, z); if (end) { if (was > 0.5) { if (q.blade) boom(q.p, q.size * 0.6, q.colors, 0.6); else api.impact(q.p, q.size, q.colors); } else boom(q.p, q.size * 0.8, q.colors, 0.6); return true; } continue;
+        q.p.y = Math.max(0, h); const was = H00(x, z); if (was < 0.5) part(x, z, q.size * (q.blade ? 0.5 : 0.75)); const tall = world.near(x, z).find(s => s.giant && !broken.has(s.giant.id) && Math.hypot(s.x - x, s.z - z) < s.r + 2); if (tall) { q.line.to(x, z); if (!wound(tall.giant, q.size, q.d)) { impact(q.p, q.size * 0.8, q.colors); return true; } }
+        if (was - (q.high ??= was) > 70 || q.s > 46 && guard(x, z) < 0.25) { q.line.to(x, z); return true; } if (guard(x, z) > 0.12 || q.line.scar) q.line.to(x, z); if (end) { if (was > 0.5) { if (q.blade) boom(q.p, q.size * 0.6, q.colors, 0.6); else impact(q.p, q.size, q.colors); } else boom(q.p, q.size * 0.8, q.colors, 0.6); return true; } continue;
       }
       const wall = world.near(x, z).find(s => q.p.y > s.y0 && q.p.y < s.y1 && (s.x - x) ** 2 + (s.z - z) ** 2 < s.r * s.r); if (wall) { const at = q.p.clone(); boom(at, q.size * 0.8, q.colors); if (wall.giant) wound(wall.giant, q.size * 1.2, q.d.clone().setY(0).normalize()); return true; }
-      if (q.p.y <= Math.max(0, h) + 0.5) { q.p.y = Math.max(0, h); if (h < 0.5 && q.blade) part(x, z, q.size * 0.5); api.impact(q.p, q.size, q.colors); return true; } if (end) { boom(q.p, q.size * 0.5, q.colors, 0.4); return true; }
+      if (q.p.y <= Math.max(0, h) + 0.5) { q.p.y = Math.max(0, h); if (h < 0.5 && q.blade) part(x, z, q.size * 0.5); impact(q.p, q.size, q.colors); return true; } if (end) { boom(q.p, q.size * 0.5, q.colors, 0.4); return true; }
     }
     if (q.o) q.o.position.copy(q.p); while (q.puffed < q.s) { q.puffed += q.flat ? 7 : 14; const w = Math.atan2(q.d.x, q.d.z); if (!q.flat) { fx.smoke(q.p.x, q.p.y, q.p.z, 1.2 + q.size * 0.05, 0.9, R() < 0.5 ? '#ffffff' : q.colors[0], 0, 0, 0); continue; } const wet = world.heightAt(q.p.x, q.p.z) < 0.3; for (const e of [-1, 1]) { const x = q.p.x + Math.cos(w) * e * q.size * 0.35, z = q.p.z - Math.sin(w) * e * q.size * 0.35; fx.smoke(x, q.p.y + 1, z, q.size * (0.10 + R() * 0.09), 1.5, wet ? '#eef8ff' : R() < 0.6 ? W.dust(x, z) : '#6d5f64', Math.cos(w) * e * q.size * 0.7, q.size * (0.3 + R() * 0.3), -Math.sin(w) * e * q.size * 0.7, -6); } if (R() < 0.6) pieces.burst(q.p.clone().setY(q.p.y + 1), wet ? ['#e8f8ff', '#9fdcf0'] : [W.dust(q.p.x, q.p.z), '#5a4840', q.colors[0]], { n: 6, size: 0.25 + q.size * 0.022, speed: q.size * 0.6, up: q.size * 0.8, life: 1.7 }); if (R() < 0.4) flash(q.p.clone().setY(q.p.y + 2), q.size * 0.5, q.colors[0], 0.25); W.shakeBy(0.8 * near(q.p, 350)); }
     return false;

@@ -31,7 +31,7 @@ export function makeWild(G, fight, say) {
       if (k === 'power') { if (this.stage === 'live') this.end(); return; } if (this.stage === 'rise') return; const M = this.beast.move; if (!M.free && !(k === 'attack' && this.queue)) { if (/attack|heavy|special|dodge|vanish|shot/.test(k)) this.queue = k; return; } this.queue = null; this.act(k);
     }
     act(k) {
-      const M = this.beast.move, f = this.f; if (k === 'attack') { M.play(['swipeL', 'swipeR', 'bite'][this.chain++ % 3], 1.25); sound.play('bigswing'); } if (k === 'shot') { M.play('bite', 1.3); sound.play('bigswing'); roar(60); } if (k === 'heavy') { M.play('slam', 1.2); sound.play('bigswing'); }
+      fight.tap?.('act', this.f, k); const M = this.beast.move, f = this.f; if (k === 'attack') { M.play(['swipeL', 'swipeR', 'bite'][this.chain++ % 3], 1.25); sound.play('bigswing'); } if (k === 'shot') { M.play('bite', 1.3); sound.play('bigswing'); roar(60); } if (k === 'heavy') { M.play('slam', 1.2); sound.play('bigswing'); }
       if (k === 'dodge' || k === 'vanish') { this.hopT = 0.0001; this.vel.copy(f.foe.pos).sub(f.pos).setY(0); const d = this.vel.length(); this.vel.normalize().multiplyScalar(clamp(d - 1.4, 0.5, 9) / 0.55); f.safe = 0.3; M.play('land', 1); M.name = null; sound.play('dash'); }
       if (k === 'special') { if (this.left < 0.22) return sound.play('empty'); this.left -= 0.17; const K = M.play('beam', 1.25); this.beam = { K, tick: 0, end: f.foe.chest(V()), shot: false }; sound.play('gather', { level: 300 }); fx.gather(o => this.mouth(o), 0.5 * this.H, this.glow, K.hits[0] / 1.25); } this.landed.clear();
     }
@@ -59,7 +59,7 @@ export function makeWild(G, fight, say) {
       if (f.want?.k === 'fly') { const t = f.want.t - dt; f.want = null; if (t > 0) { fight.sky.press(f, 'fly'); if (f.want) f.want.t = t; } } else f.want = null;
       f.energy = clamp(this.left, 0, 1); f.stone = 0.3; this.flash = Math.max(0, (this.flash || 0) - dt);
       const live = this.stage === 'live' && g.state === 'fight', slow = f.freeze ? 0.06 : 1, d = d1.copy(foe.pos).sub(f.pos).setY(0).length();
-      if (live && f.side) move = this.mind(dt, d); if (!live) move = null;
+      if (live && f.side && !fight.net?.show) move = this.mind(dt, d); if (!live) move = null;
       // it turns to the one it fights, and walks where the thumb points
       this.facing += wrap(Math.atan2(foe.pos.x - f.pos.x, foe.pos.z - f.pos.z) - this.facing) * (1 - Math.exp(-dt * (this.beam?.shot ? 1.3 : M.free ? 6 : 2.5))) * (foe.away ? 0 : 1); const sp = move ? Math.min(1, move.length()) : 0;
       if (this.hopT) { this.hopT += dt; const u = this.hopT / 0.55; this.hop = Math.sin(clamp(u, 0, 1) * Math.PI) * 0.45 * H; if (u >= 1) { this.hopT = this.hop = 0; this.vel.set(0, 0, 0); M.play('land', 1.4); this.quake(f.pos.clone(), 0.8); } }
