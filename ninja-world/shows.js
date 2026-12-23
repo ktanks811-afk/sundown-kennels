@@ -51,7 +51,7 @@ export function makeShows(G, { others, send, look, bodyOf, paletteOf, stepsOf, m
   const colours = p => p ? [...p.cloth, ...p.hair, p.glow].map(c => '#' + new THREE.Color(c).getHexString()) : 0;
   const who = f => { const n = f.n, own = n === hero, W = n.worn, foe = f.side && G.duel.foe; return [own ? '' : String(f.name || foe?.name || 'Rival').slice(0, 24), f.level || 1, Math.round(f.full || 1000), f.side, packKin(f.kin), own ? '' : W.look, own ? 0 : W.src, own ? 0 : colours(W.paint), f.weapon?.id || 'fists', n.arms?.step || 0, n.arms?.shape || 1, f.tool?.id || '', packFusion(f.fuse)]; };
   const cast = F => {
-    const r = X().dueling, C = X().crowd.fight, up = C ? [r2(C.s.lo), r2(C.s.hi)] : r.up ? r.up.map(r2) : r.event ? [r2(r.y - 8), r2(r.y)] : 0;
+    const r = X().dueling, C = X().crowd.fight, up = C?.free || r.free ? 0 : C ? [r2(C.s.lo), r2(C.s.hi)] : r.up ? r.up.map(r2) : r.event ? [r2(r.y - 8), r2(r.y)] : 0;
     return { r: [r2(r.x), r2(r.y), r2(r.z)], up, out: C ? C.L.map(f => f.id).filter(Number.isFinite) : [], f: F.all.slice(0, MOST).map(who) };
   };
   const picture = F => {
@@ -121,7 +121,7 @@ export function makeShows(G, { others, send, look, bodyOf, paletteOf, stepsOf, m
     const picture = P => { if (!F || !worn || !show || P.length - 1 !== F.cast.length) return; const [ax, ay, az, sky, scene2, t, h, r] = P[0], L = F.cast; F.hero = L[h] || L[0]; F.rival = L[r] || L[1];
       if (!!sky !== skyOn) { skyOn = !!sky; F.sky.on = skyOn; fx.floor = skyOn ? -1e6 : undefined; fx.lift = skyOn ? p => F.sky.raise(p) : null; }
       a.set(ax, ay, az).clampLength(0, 4000).sub(F.sky.at); if (a.lengthSq() > 1e-8) { F.sky.at.add(a); b.copy(a).negate(); for (const f of L) { f.pos.add(b); f.lift = f.pos.y; f.n.shift(b); } for (const o of fx.root.children) o.position.add(b); wild.shift(a.clone().negate()); }
-      L.forEach((f, i) => { const s = P[i + 1], [y, foe, flags, lean] = s.slice(STATE), n = f.n, was = f.gone; f.foe = L[foe] && L[foe] !== f ? L[foe] : L.find(o => o !== f); n.arms.tricks.act.foe = f.foe; f.tall = clamp(y, -60, 60); f.lean = clamp(lean, -20, 20); f.vis = !!(flags & ON); f.gone = !!(flags & OUT) && s[0] > 0; f.isBeast = !!(flags & BEAST);
+      L.forEach((f, i) => { const s = P[i + 1], [y, foe, flags, lean] = s.slice(STATE), n = f.n, was = f.gone; f.foe = L[foe] && L[foe] !== f ? L[foe] : L.find(o => o !== f); n.arms.tricks.act.foe = f.foe; f.tall = clamp(y, -900, 900); f.lean = clamp(lean, -20, 20); f.vis = !!(flags & ON); f.gone = !!(flags & OUT) && s[0] > 0; f.isBeast = !!(flags & BEAST);
         const q = s.slice(0, STATE); if (F.lock) { q[12] = clamp(q[7], 0, 400); q[7] = 1; } if (!Number.isFinite(q[0])) return; if (scene2) { q[9] &= ~2; } f.hear(q); if (first2(f)) f.pos.copy(f.goal); if (was && !f.gone) f.pos.copy(f.goal); });
       if (scene2 === 2) ult?.at(t); else if (ult) { ult.end(); ult = null; } inScene = scene2; if (!scene2) flow = null; };
     const first2 = f => { if (f.placed === show) return false; f.placed = show; return true; };

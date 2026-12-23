@@ -51,7 +51,7 @@ export class CombatFX {
     const e = this.add(2.2, put => [put(new THREE.SphereGeometry(1, 16, 10), solid('#ffffff')), put(new THREE.SphereGeometry(1.5, 16, 10), light(color, 0.55)), put(new THREE.ConeGeometry(1.2, 6, 12, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -3), light(color, 0.4))], (P, u, t, dt, g) => {
       if (over) return; const to = target().sub(p), d = to.length(); if (t < 0.7 && d > 0.8) dir.lerp(to.normalize(), 1 - Math.exp(-dt * 3.2)).normalize(); p.addScaledVector(dir, speed * dt); g.position.copy(p); g.lookAt(p.clone().add(dir)); g.scale.setScalar(size * (1 + 0.1 * Math.sin(t * 50)));
       if (t > 0 && arrive(p, d)) { over = true; e.life = e.t; } if ((trail += dt) > 0.06) { trail = 0; this.spray(p.clone(), [color], { n: 2, speed: 0.6, life: 0.3, size: size * 0.35, gravity: 0, shape: 'dot' }); }
-    }, from); return e;
+    }, from); e.shift = v => p.add(v); return e;
   }
   // The build-up in the hands before a signature attack is released
   windup(follow, colors, time) { return this.add(time, put => [put(new THREE.IcosahedronGeometry(0.5, 2), light(colors[0], 0.5)), put(new THREE.IcosahedronGeometry(0.25, 2), solid('#ffffff')), ...Array.from({ length: 9 }, () => { const m = put(new THREE.OctahedronGeometry(0.05).scale(0.4, 0.4, 2.4), light(colors[1], 0.9)); m.userData = { d: V(rnd(1, -1), rnd(1, -1), rnd(1, -1)).normalize(), o: rnd() }; return m; })], (P, u, t, dt, g) => { follow(g.position); const s = 0.12 + 0.34 * ease(u); P[0].scale.setScalar(s * (1 + 0.12 * Math.sin(t * 40))); P[1].scale.setScalar(s * 0.8); for (const m of P.slice(2)) { const k = 1 - (t * 1.9 + m.userData.o) % 1; m.position.copy(m.userData.d).multiplyScalar(k * 0.9 + 0.05); m.lookAt(g.position); m.material.opacity = 0.9 * (1 - k); } }); }
