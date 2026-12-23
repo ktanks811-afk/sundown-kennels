@@ -93,6 +93,7 @@ export function makeAuto({ G, fight: g, calm, onChange }) {
     const foe = me.foe, W = g.wild, C = [], add = (w, go) => { if (w > 0) C.push([w, go]); }, go = (k, t = 0.5, plan = 'wait') => () => { me.press(k); P.plan = plan; P.t = t; }, plan = (p, t) => () => { P.plan = p; P.t = t; }, next1 = nextForm(me), open = foe.n.current === 'Stagger' || foe.charging || foe.n.transforming, T = me.game.time; P.side = R() < 0.5 ? 1 : -1;
     // the great moments come first
     if (g.ults?.has(me) && me.ult >= 1 && !foe.down) { g.ults.press(me); P.t = 0.6; P.plan = 'wait'; return; }
+    if (g.finals.ready(me)) { if (d > 1.7 || R() < 0.5) return go('power')(); return plan('back', 0.35)(); }
     if (W && W.word(me) === 'Beast') { me.press('power'); P.t = 1; return; }
     const saving = !!W && !!me.form?.race && !me.tamed && !me.tame && !g.net;       // almost enough for the beast
     if (!me.form && me.energy >= me.cost('power') && watched > 2.5) { if (d > 1.7) return go('power')(); if (R() < 0.5) return plan('back', 0.35)(); }

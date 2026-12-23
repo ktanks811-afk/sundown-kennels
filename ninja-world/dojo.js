@@ -57,12 +57,14 @@ export function makeDojo(G) {
   };
   const go = n => { show(n); ninja.transform(G.level); $('power').textContent = 'Power up'; };
   $('prev').onclick = () => { go(G.level - 1); G.save(); }; $('next').onclick = () => { go(G.level + 1); G.save(); };
-  $('power').onclick = () => { const f = ninja.form, next = f && !f.race && f.level === G.level && !ninja.transforming && G.kin.next(); if (next) ninja.transform(next); else if (f && (f.race || f.level === G.level) && !ninja.transforming) ninja.powerDown(); else go(G.level); };
+  $('power').onclick = () => { const f = ninja.form, next = f && (f.race || f.level === G.level) && !ninja.transforming && G.kin.after(f); if (next) ninja.transform(next); else if (f && (f.race || f.level === G.level) && !ninja.transforming) ninja.powerDown(); else go(G.level); };
   // cb: choose a form without playing its transformation here
   makeForms(G, (n, cb) => { if (cb) { show(n); cb(G.level); } else go(n); G.save(); }); $('pick').onclick = () => G.pickForm();
   // a round against a rival who cannot win, already in the form, whether it is earned yet or not
   // the self-made ultimate against somebody who only stands there
   G.tryUlt = done => { G.trying = true; card.classList.remove('on'); motion.wipe(() => { G.duel.versus({ name: 'Rival', trial: G.level, ult: true, difficulty: 0, worth: [0, 0, 0], purse: [0, 0, 0], onLeave: () => { reset(); arrive(); show(G.level); done(); } }); G.trying = false; place(); }); };
+  // any other fight from here, and what comes after it (final-page.js)
+  G.toRing = (spec, done) => { G.trying = true; card.classList.remove('on'); motion.wipe(() => { G.duel.versus({ ...spec, onLeave: () => { reset(); arrive(); show(G.level); done(); } }); G.trying = false; place(); }); };
   G.tryForm = n => { G.trying = true; card.classList.remove('on'); motion.wipe(() => { G.duel.versus({ name: 'Rival', trial: n, difficulty: 0, worth: [0, 0, 0], purse: [0, 0, 0], onLeave: () => { reset(); arrive(); show(G.level); G.pickForm(null, n); } }); G.trying = false; place(); }); };
 
   // ---------- creator

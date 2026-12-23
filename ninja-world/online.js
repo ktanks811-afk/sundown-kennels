@@ -16,6 +16,7 @@ import { PURSE } from './armory.js';
 import { open, shut } from './duel.js';
 import { bodyLook } from './lineage.js';
 import { readKin } from './race-fight.js';
+import { FINAL } from './final.js';
 import { isRaceId, raceOf, readId, RACES } from './races.js';
 import { makeShows } from './shows.js';
 import { DOJO } from './grounds.js';
@@ -62,7 +63,7 @@ export function makeOnline(G, enter) {
   // ---------- what the server says
   const add = (id, m, w) => { const o = { id, me: { name: String(m?.name || 'Ninja'), level: clamp(Math.round(+m?.level) || 1, 1, 300), weapon: weaponOf(m?.weapon), tool: toolOf(m?.tool)?.id || null, ranks: unpack(m?.ranks), pose: String(m?.pose || ''), forged: /^[0-3]{10,16}$/.test(m?.forged) ? m.forged : '', kin: readKin(m?.kin), life: clamp(Math.round(+m?.life) || 1, 1, 5), fusion: readFusion(m?.fusion), outfit: m?.outfit || null }, pos: new THREE.Vector3(), goal: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, lean: 0, heard: 0, there: false, far: 1e9, key: '' }; o.key = JSON.stringify(o.me.outfit); return Object.assign(others.get(id) || (others.set(id, o), o), { me: o.me, key: o.key }), w && place(id, w), others.get(id); };
   const place = (id, w) => {
-    const o = others.get(id); if (!o || !Array.isArray(w) || ![0, 1, 2, 3, 4, 5, 7, 8].every(i => Number.isFinite(w[i]))) return; const now = performance.now() / 1000, dt = clamp(now - o.heard, 0.05, 1); o.vel.set(w[0], w[1], w[2]).sub(o.goal).divideScalar(dt).clampLength(0, 330); o.goal.set(clamp(w[0], -8000, 8000), clamp(w[1], -50, 3000), clamp(w[2], -8000, 8000)); if (!o.there || now - o.heard > 2) o.vel.set(0, 0, 0); if (!o.there || o.pos.distanceTo(o.goal) > 500) o.pos.copy(o.goal); o.there = true; o.heard = now; o.goalYaw = w[3]; o.goalLean = clamp(w[4], -2, 2); o.count = w[5]; o.move = String(w[6]); o.pace = clamp(w[7], 0.3, 3); o.form = isRaceId(w[8]) ? w[8] : Math.round(clamp(w[8], 0, 300)); o.big = w[10] > 0 && isRaceId(o.form) ? clamp(w[10], 50, 120) : 0; o.clip = String(w[9] || ''); o.ray = o.big && [11, 12, 13].every(i => Number.isFinite(w[i])) && w[13] !== undefined ? [w[11], w[12], w[13]] : null;
+    const o = others.get(id); if (!o || !Array.isArray(w) || ![0, 1, 2, 3, 4, 5, 7, 8].every(i => Number.isFinite(w[i]))) return; const now = performance.now() / 1000, dt = clamp(now - o.heard, 0.05, 1); o.vel.set(w[0], w[1], w[2]).sub(o.goal).divideScalar(dt).clampLength(0, 330); o.goal.set(clamp(w[0], -8000, 8000), clamp(w[1], -50, 3000), clamp(w[2], -8000, 8000)); if (!o.there || now - o.heard > 2) o.vel.set(0, 0, 0); if (!o.there || o.pos.distanceTo(o.goal) > 500) o.pos.copy(o.goal); o.there = true; o.heard = now; o.goalYaw = w[3]; o.goalLean = clamp(w[4], -2, 2); o.count = w[5]; o.move = String(w[6]); o.pace = clamp(w[7], 0.3, 3); o.form = isRaceId(w[8]) || w[8] === FINAL && o.me.kin?.dna ? w[8] : Math.round(clamp(w[8], 0, 300)); o.big = w[10] > 0 && isRaceId(o.form) ? clamp(w[10], 50, 120) : 0; o.clip = String(w[9] || ''); o.ray = o.big && [11, 12, 13].every(i => Number.isFinite(w[i])) && w[13] !== undefined ? [w[11], w[12], w[13]] : null;
   };
   const nameOf = id => others.get(id)?.me.name || 'They';
   const HEAR = {

@@ -4,14 +4,15 @@
 import { RACES, awakened, raceOf } from './races.js';
 import { erupt } from './race-arts.js';
 import { cleanSoul } from './soul.js';
+import { cleanDna, packDna, readDna } from './final.js';
 export const AWAKEN = 30, TIERS = [3, 6, 10], BORN = 5;
 export const tierOf = n => TIERS.filter(t => n >= t).length;
-export const cleanKin = k => { const n = (v, hi) => Math.min(hi, Math.max(0, Math.round(+v) || 0)); return raceOf(k?.race) ? { race: k.race, rank: n(k.rank, 30) || 1, path: n(k.path, 2), tier: n(k.tier, 3), born: n(k.born, BORN), soul: cleanSoul(k.soul) } : null; };
+export const cleanKin = k => { const n = (v, hi) => Math.min(hi, Math.max(0, Math.round(+v) || 0)); return raceOf(k?.race) ? { race: k.race, rank: n(k.rank, 30) || 1, path: n(k.path, 2), tier: n(k.tier, 3), born: n(k.born, BORN), soul: cleanSoul(k.soul), dna: k.dna?.race === k.race ? cleanDna(k.dna) : null } : null; };
 // kin written as a short text for the line, and back
-export const packKin = (k, stage = 0) => k ? [k.race, k.rank, k.path, k.tier, k.born, stage, ...(k.soul ? [RACES.findIndex(r => r.id === k.soul.race), k.soul.el] : [])].join('.') : '', readKin = s => { const [race, rank, path, tier, born, stage, eaten, el] = String(s || '').split('.'), k = cleanKin({ race, rank, path, tier, born, soul: el !== undefined ? { race: RACES[+eaten]?.id, el } : null }); return k && { ...k, stage: Math.min(5, Math.max(0, Math.round(+stage) || 0)) }; };
+export const packKin = (k, stage = 0) => k ? [k.race, k.rank, k.path, k.tier, k.born, stage, ...(k.soul ? [RACES.findIndex(r => r.id === k.soul.race), k.soul.el] : [])].join('.') + (k.dna ? `~${packDna(k.dna)}` : '') : '', readKin = s => { const [plain, code] = String(s || '').split('~'), [race, rank, path, tier, born, stage, eaten, el] = plain.split('.'), k = cleanKin({ race, rank, path, tier, born, soul: el !== undefined ? { race: RACES[+eaten]?.id, el } : null, dna: readDna(code) }); return k && { ...k, stage: Math.min(5, Math.max(0, Math.round(+stage) || 0)) }; };
 
-// a hybrid has the blood of both races
-const is = (f, race) => f.kin?.race === race || f.kin?.soul?.race === race, low = f => 1 - Math.max(0, f.hp) / (f.full || 1000);
+// a hybrid has the blood of both races, a final form that of three
+const is = (f, race) => f.kin?.race === race || (f.n.form?.final ? f.n.form.final.a.race === race || f.n.form.final.b.race === race : f.kin?.soul?.race === race), low = f => 1 - Math.max(0, f.hp) / (f.full || 1000);
 const heal = (f, n) => { if (f.dead || f.puppet || !(n > 0)) return; f.hp = Math.min(f.full || 1000, f.hp + n); f.shown = Math.max(f.shown, f.hp); };
 // strength after race, race form and rebirth
 export function blood(f, s) {

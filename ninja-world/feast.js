@@ -47,7 +47,7 @@ outgoingLight=mix(mix(a,b,.35*wave),vec3(1.),.35*rim*rim);diffuseColor.a=k*mix(.
 #include <opaque_fragment>`); };
   return { m, u };
 };
-function makeSoul(n, colors) {
+export function makeSoul(n, colors) {
   teachRace(n, 'yureth'); const root = new THREE.Group(), model = copyRig(n.model), mixer = new THREE.AnimationMixer(model), { m, u } = soulSkin(...colors); model.visible = true; root.add(model); root.position.copy(n.object.position); root.quaternion.copy(n.object.quaternion); root.scale.copy(n.object.scale);
   model.traverse(o => { if (o.isMesh) { if (o.isSkinnedMesh && o.visible && !o.userData.layer && o.material.side !== THREE.BackSide) { o.material = m; o.frustumCulled = false; o.renderOrder = 6; o.castShadow = false; } else o.visible = false; } else if (o.isLight) o.visible = false; });
   // a scarf hangs by its own weight in the game, which a copy cannot do
@@ -67,7 +67,7 @@ export function makePlace(at, [a, b]) {
 }
 
 // ---------- the DNA: two strands and their rungs. The second strand is rewritten in the colour of the soul, from the ground up
-function makeHelix([a, b]) {
+export function makeHelix([a, b]) {
   const H = 2.35, TURNS = 1.8, N = 110, R = 0.86, RUNGS = 19, g = new THREE.Group(), at = (u, side, out = V()) => { const w = u * TURNS * TAU + side * Math.PI; return out.set(Math.cos(w) * R, u * H, Math.sin(w) * R); };
   class Strand extends THREE.Curve { constructor(s) { super(); this.s = s; } getPoint(u, out = V()) { return at(u, this.s, out); } }
   const flat = (c, o = 1) => new THREE.MeshBasicMaterial({ color: c, transparent: o < 1, opacity: o, depthWrite: o >= 1, blending: o < 1 ? THREE.AdditiveBlending : THREE.NormalBlending, fog: false }), white = '#ffffff', per = 8 * 6, tubes = [];
@@ -80,7 +80,7 @@ function makeHelix([a, b]) {
       for (const r of rungs) { const on = smooth((up - r.u) * 9), hot = clamp(1 - Math.abs(turned - r.u) * 7); r.h.visible = on > 0.01; r.h.scale.setScalar(Math.max(on, 1e-3)); r.parts.forEach(({ stick, knob }, s) => { stick.material.color.copy(s && turned > r.u ? B : A).lerp(W, hot); knob.scale.setScalar(1 + 1.3 * hot); knob.material.color.copy(s && turned > r.u ? B : A).lerp(W, 0.55 + 0.45 * hot); }); } },
   };
 }
-const scrap = o => { o.removeFromParent(); o.traverse(m => { m.geometry?.dispose(); m.material?.dispose?.(); }); };
+export const scrap = o => { o.removeFromParent(); o.traverse(m => { m.geometry?.dispose(); m.material?.dispose?.(); }); };
 
 export function makeFeast({ fight, winner: w, stage, soul, calm, sound, motion, say, onTake, trial = false, held = true, onFail }) {
   const BREAK = BURST + (trial ? STRUGGLE : 0), LAST = BREAK + (held ? END - BURST : FALL), out = V(), thrown = V();

@@ -76,7 +76,7 @@ export async function makeExplore(G, saved) {
   const ACT = {
     strike() { if (!usable() || hero.transforming || casting > 0) return; if (!titans.on && !mark(4 + A.weapon.reach) && crowd.struck()) return; if (leaping) leaping = false; titans.rush(); square(4); acting = true; hero.speed = 1; ready(1.7); hero.attack(); A.whoosh(); },
     cast() { if (usable() && A.solo.jump()) { leaping = false; acting = true; hero.speed = 1; casting = 0.3; return; } if (!usable() || busy() && !(titans.on && casting <= 0 && !hero.transforming) || !titans.pay()) return; leaping = false; aimAhead(); square(12); acting = true; hero.speed = 1; if (A.armed && !hero.form) { ready(3); hero.play('Art'); banner(A.weapon.art, ''); } else hero.special(); casting = hero.length; sound.play('gather', { level: hero.form?.level || 0 }); },
-    form() { if (!usable() || hero.transforming || casting > 0) return; acting = leaping = false; hero.speed = 1; const next = hero.form && !hero.form.race && G.kin.next(); if (next) hero.transform(next); else if (hero.form) hero.powerDown(); else hero.transform(G.level); },
+    form() { if (!usable() || hero.transforming || casting > 0) return; acting = leaping = false; hero.speed = 1; const next = G.kin.after(hero.form); if (next) hero.transform(next); else if (hero.form) hero.powerDown(); else hero.transform(G.level); },
     swap() { if (!usable() || busy() || casting > 0 || A.weapons.length < 2) return; A.nextWeapon(); A.drawn(); acting = A.armed; leaping = false; hero.speed = 1; if (A.armed) hero.play('Flourish'); },
   };
   // weapon moves aim at the closest dummy, or at the air in front

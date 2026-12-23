@@ -70,6 +70,8 @@ export function burst(fx, el, at, size = 1, dir = null) {
 const LAYER = {
   ice: 'vec3 c=vec3(.56,.76,1.);float g=abs(fract(P.y*5.+P.x*3.2+sin(P.z*9.)*.5)-.5);float cr=smoothstep(.035,.0,g)*step(.35,hh(floor(P.xy*7.)));vec4 o=vec4(mix(c,vec3(1.),rim*.9+cr),(.52+.45*rim+.5*cr));',
   cursed: 'float w=sin(P.y*13.+sin(P.x*15.+1.3)*1.7+sin(P.z*12.)*1.4),w2=sin(P.x*17.+P.y*7.+sin(P.y*9.)*2.);float m=smoothstep(.72,.80,w*.62+w2*.52);float edge=smoothstep(.55,.74,w*.62+w2*.52)*(1.-m);float pulse=.6+.4*sin(t*7.-P.y*6.);vec4 o=vec4(mix(vec3(.05,.0,.02),vec3(1.,.09,.12),edge*pulse),m*.95+edge*.75*pulse);o=mix(o,vec4(1.,.10,.14,1.),pow(rim,2.)*.75*pulse);',
+  // a black shell with fire of two colours in its cracks, more of it from second to second (the final form, final-scene.js)
+  husk: 'vec2 q=vec2(P.x*3.+P.z*2.3,P.y*3.2);float r1=abs(fb(q*1.6+3.,64.)-.5),r2=abs(fb(q*3.1+9.,64.)-.5),w=.012+.030*min(1.,t*.9);float c1=smoothstep(w,w*.25,r1),c2=smoothstep(w*.8,w*.2,r2)*.8,c=max(c1,c2);vec3 g=mix(a,b,smoothstep(-.12,.12,P.x+.08*sin(P.y*9.)));vec4 o=vec4(mix(vec3(.018,.010,.025),mix(g,vec3(1.),.55*c),c)+g*pow(rim,3.)*.9,1.);',
   glow: 'float f=smoothstep(.2,.9,sin(P.y*9.-t*9.)*.5+.5);vec4 o=vec4(mix(a,b,rim),rim*(.55+.45*f));',
 };
 export class Skin {

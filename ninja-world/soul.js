@@ -10,18 +10,19 @@ import { RACES, raceOf, raceId } from './races.js';
 import { FORMS, formOf } from './ninja-forms.js';
 import { teachRace } from './race-moves.js';
 import { SPECIALS, SIGNATURES } from './ninja-specials.js';
+import { FINAL, finalForm } from './final.js';
 
 export const cleanSoul = s => { const el = Math.round(+s?.el); return raceOf(s?.race) && el >= 0 && el < 15 ? { race: s.race, el } : null; };
 // pieces of one race that fill its sign: from there on more pieces do not help any further
 export const SOUL = 36;
 export const elementAt = i => FORMS[i * 20].element, elementIndex = level => Math.floor((Math.min(300, Math.max(1, level)) - 1) / 20);
-const HEAD = { kitsora: 'Kit', onikai: 'Oni', ryuuka: 'Ryu', tengari: 'Ten', volfen: 'Vol', gorum: 'Gor', abyssan: 'Aby', kumora: 'Kumo', novan: 'Nova', yureth: 'Yure' }, TAIL = { kitsora: 'sora', onikai: 'kai', ryuuka: 'ryu', tengari: 'gari', volfen: 'fen', gorum: 'rum', abyssan: 'ssan', kumora: 'mora', novan: 'van', yureth: 'reth' };
+export const HEAD = { kitsora: 'Kit', onikai: 'Oni', ryuuka: 'Ryu', tengari: 'Ten', volfen: 'Vol', gorum: 'Gor', abyssan: 'Aby', kumora: 'Kumo', novan: 'Nova', yureth: 'Yure' }, TAIL = { kitsora: 'sora', onikai: 'kai', ryuuka: 'ryu', tengari: 'gari', volfen: 'fen', gorum: 'rum', abyssan: 'ssan', kumora: 'mora', novan: 'van', yureth: 'reth' };
 export const hybridName = (race, soul) => !soul || !raceOf(race) ? raceOf(race)?.name || '' : race === soul.race ? `Twin ${raceOf(race).name}` : HEAD[race] + TAIL[soul.race];
 
 // ---------- colours: the two must be told apart at a glance
 const C = c => new THREE.Color(c), hex = c => '#' + c.getHexString(), mix = (a, b, k) => hex(C(a).lerp(C(b), k)), hsl = c => C(c).getHSL({}, THREE.SRGBColorSpace);
-const near = (a, b) => { const p = hsl(a), q = hsl(b), h = Math.abs(p.h - q.h), d = Math.min(h, 1 - h), grey = Math.min(p.s, q.s) < 0.25 || Math.max(p.l, q.l) > 0.93; return d < 0.09 && !grey && Math.abs(p.l - q.l) < 0.3; };
-const vivid = (c, turn = 0) => { const o = hsl(c); return hex(C(c).setHSL((o.h + turn) % 1, Math.max(o.s, 0.75), Math.min(0.64, Math.max(0.5, o.l)), THREE.SRGBColorSpace)); };
+export const near = (a, b) => { const p = hsl(a), q = hsl(b), h = Math.abs(p.h - q.h), d = Math.min(h, 1 - h), grey = Math.min(p.s, q.s) < 0.25 || Math.max(p.l, q.l) > 0.93; return d < 0.09 && !grey && Math.abs(p.l - q.l) < 0.3; };
+export const vivid = (c, turn = 0) => { const o = hsl(c); return hex(C(c).setHSL((o.h + turn) % 1, Math.max(o.s, 0.75), Math.min(0.64, Math.max(0.5, o.l)), THREE.SRGBColorSpace)); };
 const apart = (a, list) => { const c = list.map(c => vivid(c)).find(c => !near(a, c)); return c || vivid(list[0], 0.2); };
 // [own colour, the soul's colour]. race forms lean on the blood, element forms on the power
 export const tones = (own, soul, byRace = true) => { const blood = raceOf(soul.race).glow[0], power = FORMS[soul.el * 20].glow[0]; return [own, apart(own, byRace ? [blood, power, raceOf(soul.race).hair[1]] : [power, blood, raceOf(soul.race).hair[1]])]; };
@@ -46,7 +47,9 @@ export const mixTraits = (a, b, t) => mixGear(a || {}, b || {}, t, 1);
 
 // ---------- forms
 const made = new Map(), first = s => s.split(' ')[0], last = s => s.split(' ').pop();
-export function formWith(id, soul) {
+// dna: which final form is meant when the number is FINAL, see final.js
+export function formWith(id, soul, dna = null) {
+  if (id === FINAL && dna) return finalForm(dna);
   if (!soul) return formOf(id); const key = `${id}|${soul.race}|${soul.el}`; if (!made.has(key)) made.set(key, melt(formOf(id), soul)); return made.get(key);
 }
 function melt(a, soul) {
@@ -69,7 +72,13 @@ function join(a, b) {
   const key = `${a}+${b}`; if (SPECIALS[key]) return; SIGNATURES[key] = `${WORDS[a]?.[0] || first(SIGNATURES[a])} ${WORDS[b]?.[1] || last(SIGNATURES[b])}`;
   SPECIALS[key] = (fx, o) => { const [p, q] = o.colors, hit = o.hit; SPECIALS[a](fx, { ...o, colors: [p, mix(p, '#ffffff', 0.55)], hit: k => hit(k * 0.62, false) }); fx.later(0.3, () => SPECIALS[b](fx, { ...o, colors: [q, mix(q, '#ffffff', 0.55)], hit: (k, end) => hit(k * 0.62, end) })); };
 }
+// three specials, one into the next
+export function joinAll(list) {
+  const key = list.join('+'); if (SPECIALS[key]) return; SIGNATURES[key] = `${WORDS[list[0]][0]} ${WORDS[list[2]][1]}`;
+  SPECIALS[key] = (fx, o) => list.forEach((id, i) => { const c = (o.trio || [...o.colors, o.colors[0]])[i], end = i === list.length - 1, cast = () => SPECIALS[id](fx, { ...o, colors: [c, mix(c, '#ffffff', 0.55)], hit: (k, z) => o.hit(k * 0.62, end && z) }); if (i) fx.later(0.26 * i, cast); else cast(); });
+}
 export function teachForm(ninja, f) {
+  if (f.final) for (const s of [f.final.a, f.final.b]) teachRace(ninja, s.race);
   if (f.race) { teachRace(ninja, f.race); if (f.soul) teachRace(ninja, f.soul.race); } if (!f.sig?.includes('+') || ninja.moves['Sig' + f.sig]) return;
   const from = 'Sig' + f.sig.split('+')[0]; ninja.learn('Sig' + f.sig, ninja.actions[from].getClip(), { ...ninja.moves[from] });
 }

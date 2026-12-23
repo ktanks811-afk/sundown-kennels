@@ -122,9 +122,13 @@ const listOf = (race, soul) => {
   if (!soul || soul.race === race) return TRICKS[race].map((q, i) => ({ ...q, race, step: OPENS[i] })); const key = race + soul.race; if (mixed.has(key)) return mixed.get(key);
   const out = [], next = r => TRICKS[r].find(q => !out.some(o => o.on === q.on)); for (let i = 0; i < 4; i++) { const r = i % 2 ? soul.race : race; out.push({ ...next(r), race: r, step: DUO_OPENS[i] }); } mixed.set(key, out); return out;
 };
+// A final form has the tricks of three bloods: its own when a heavy blow lands or it slips away, one soul's in every chain, the other's out of a teleport
+const trio = new Map(), listOfThree = d => {
+  const key = [d.race, d.a.race, d.b.race, d.seed % 2].join(); if (!trio.has(key)) trio.set(key, [['chain', d.a.race], ['heavy', d.race], ['vanish', d.b.race], ['dodge', d.seed % 2 ? d.a.race : d.b.race]].map(([on, race]) => ({ ...TRICKS[race].find(q => q.on === on), race, step: 1 }))); return trio.get(key);
+};
 export const tricksOf = (race, rank, soul = null) => listOf(race, soul).map(q => ({ ...q, open: Math.floor((rank - 1) / 3) + 1 >= q.step, from: (q.step - 1) * 3 + 1 }));
 export function trick(f, on) {
-  const form = f.n.form; if (!form?.race || f.game.state !== 'fight' || f.dead || f.grunt || f.game.practice && f.side) return; const q = listOf(form.race, form.soul).find(q => q.on === on); if (!q || form.step < q.step) return;
+  const form = f.n.form; if (!form?.race || f.game.state !== 'fight' || f.dead || f.grunt || f.game.practice && f.side) return; const d = form.final, q = (d ? listOfThree(d) : listOf(form.race, form.soul)).find(q => q.on === on); if (!q || form.step < q.step) return;
   f.waits ||= {}; const now = f.game.time; if (now < (f.waits[on] || 0)) return; f.waits[on] = now + (on === 'chain' ? 1.1 : 1.6);
-  const C = { t: form.step, m: form.mood, k: (form.rank - 1) / 29, col: q.race === form.race ? form.glow : [form.glow[1], form.glow[0]], dmg: [1, 1.22, 1.08][form.mood] }; if (form.mood === 2) f.gain(0.05); f.game.emit('racetrick', f, q); q.act(f, C);
+  const C = { t: form.step, m: form.mood, k: (form.rank - 1) / 29, col: d ? [form.gear.trio.T[q.race === d.race ? 0 : q.race === d.a.race ? 1 : 2], '#ffffff'] : q.race === form.race ? form.glow : [form.glow[1], form.glow[0]], dmg: [1, 1.22, 1.08][form.mood] }; if (form.mood === 2) f.gain(0.05); f.game.emit('racetrick', f, q); q.act(f, C);
 }

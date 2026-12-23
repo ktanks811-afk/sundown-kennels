@@ -17,6 +17,7 @@ import { ELS } from './fusion.js';
 import { POSES } from './poses.js';
 import { TITLES } from './bounty.js';
 import { TOP } from './train.js';
+import { finalName, trioOf } from './final.js';
 const $ = id => document.getElementById(id), el = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids.filter(k => k !== null && k !== false && k !== undefined)); return e; };
 const MINCHO = '"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif';
 const ICON = {
@@ -79,7 +80,7 @@ export function makeOrigins(G, { toWorld, press }) {
     const slot = (id, i) => { const b = el('button', { className: 'skill' }, id && glyph(TECHS[id].icon)); b.dataset.slot = i; b.setAttribute('aria-label', `Power button ${i + 1}${id ? `, ${TECHS[id].name}` : ''}`); b.onclick = () => G.skills.show(`t:${id || 'infuse'}`); return b; };
     const move = k => { const b = el('button', { className: 'skill' + (ranks[k] >= 5 ? ' max' : '') }, glyph(SKILLS[k].icon), pips(ranks[k])); b.dataset.move = k; b.setAttribute('aria-label', `${SKILLS[k].name}, rank ${ranks[k]}`); b.onclick = () => G.skills.show(k); return b; };
     els.append(info); const slots = row(SLOTS, ...G.techs.list.concat(null, null, null).slice(0, SLOTS).map(slot)); slots.id = 'orslots';
-    return [els, row(2, tile('form', MARK[T.element] || '\u6c17', `Form ${f.rank}`, f.name, () => press('pick'), { part: T.part, color: f.glow[0] }), tile('raceform', raceOf(K.race)?.mark || '\u8840', kin ? `Race form ${kin.use}/${kin.level}` : 'Race form', kin ? formName(K.race, kin.use, K.path) : 'Choose', () => K.page(kin ? 'forms' : 'race'), { part: kin ? kin.part : 0, at: R.open('awaken') ? 0 : R.at('awaken'), color: raceOf(K.race)?.glow[0] }),
+    return [els, row(2, tile('form', MARK[T.element] || '\u6c17', `Form ${f.rank}`, f.name, () => press('pick'), { part: T.part, color: f.glow[0] }), tile('raceform', raceOf(K.race)?.mark || '\u8840', kin ? `Race form ${kin.use}/${kin.level}` : 'Race form', kin ? formName(K.race, kin.use, K.path) : 'Choose', () => K.page(kin ? 'forms' : 'race'), { part: kin ? kin.part : 0, at: R.open('awaken') ? 0 : R.at('awaken'), color: raceOf(K.race)?.glow[0] }), K.race && tile('final', '\u6975', 'Final form', K.final.dna ? finalName(K.final.dna) : 'None', () => K.page('final'), { color: K.final.dna ? trioOf(K.final.dna)[0] : '' }),
       tile('fusion', ICON.fuse, F ? F.els.join(' + ') : 'Fusion', F?.name || 'Fuse', () => press('hfuse'), { at: R.open('fuse') ? 0 : R.at('fuse'), color: F && hue(F.els[0])[0] }), tile('ult', ICON.ult, 'Ultimate', U.name, () => press('hult'), { at: R.open('ult') ? 0 : R.at('ult'), color: hue(U.el)[0] })), slots, row(9, ...Object.keys(SKILLS).map(move))];
   };
   P.gear = () => {

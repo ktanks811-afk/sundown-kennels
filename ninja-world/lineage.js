@@ -18,13 +18,15 @@ import { TIERS, BORN, tierOf, packKin, cleanKin } from './race-fight.js';
 import { infoOf } from './skills.js';
 import { chanceOf } from './first.js';
 import { TOP } from './train.js';
+import { FINAL } from './final.js';
+import { makeFinalPage, CSS as FINALCSS } from './final-page.js';
 const $ = id => document.getElementById(id), mix = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
 export const raceCost = n => Math.round(200 + 40 * (n - 1) + 5.5 * (n - 1) ** 2);
 const WAY = [null, { name: 'Light', hair: ['#c79a3a', '#fff8dc'], glow: ['#ffd45a', '#fffbe6'], does: ['Powering up heals you', 'Energy returns faster', 'Radiant final form'] }, { name: 'Dark', hair: ['#0c0610', '#8a1030'], glow: ['#e0123a', '#7a2ad0'], does: ['Your blows heal you', 'Specials hit harder', 'Eclipse final form'] }];
 
 // ---------- the body outside any form. stage 0 to 4 is reached at levels 5, 10, 15 and 20
 // src: the same in one word, for the phones of the other players (show.js)
-export function bodyLook(k = {}) { const L = plainLook(k); return L && k.race ? { ...L, src: packKin({ rank: 1, path: 0, tier: 0, born: 0, ...k, born: Math.round(k.born || 0) }, k.bare ? 5 : k.stage || 0) } : L; }
+export function bodyLook(k = {}) { const L = plainLook(k); if (k.dna) return { ...bodyLook({ ...k, dna: null }), dna: k.dna, src: packKin({ rank: 1, path: 0, tier: 0, born: 0, ...k, born: Math.round(k.born || 0) }, k.bare ? 5 : k.stage || 0) }; return L && k.race ? { ...L, src: packKin({ rank: 1, path: 0, tier: 0, born: 0, ...k, born: Math.round(k.born || 0) }, k.bare ? 5 : k.stage || 0) } : L; }
 function plainLook({ race = null, stage = 0, path = 0, tier = 0, born = 0, bare = false, soul = null } = {}) {
   const R = raceOf(race), W = WAY[path], w = W ? 0.16 * tier : 0; if (bare || (!R && !stage && !born && !soul)) return soul && { soul }; if (soul) return fused(plainLook({ race, stage, path, tier, born: Math.max(born, R ? 0 : 0.01) }), race, stage, soul);
   const hair = (R?.hair || ['#1b3a66', '#8ff0ff']).map((c, i) => mix(W ? mix(c, W.hair[i], w) : c, '#ffffff', i ? 0.13 * born : 0)), glow = (R?.glow || ['#35e0e6', '#d8ffff']).map((c, i) => W ? mix(c, W.glow[i], w) : c), fur = mix(hair[1], hair[0], 0.12);
@@ -65,15 +67,16 @@ const CSS = `#race{display:none;position:fixed;inset:0;pointer-events:none;--rac
 
 export function makeLineage(G, kept) {
   const { hero, fx, sound, motion } = G, el = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids); return e; };
-  document.head.append(el('style', { textContent: CSS })); sound.voice = artSound;
+  document.head.append(el('style', { textContent: CSS + FINALCSS })); sound.voice = artSound;
   const S = { race: null, points: {}, use: {}, light: 0, dark: 0, born: 0, top: 0, bare: false, gave: false, souls: [], soul: '' }, whole = (v, hi = 1e9) => Math.min(hi, Math.max(0, Math.round(+v) || 0));
   // the souls eaten so far, the newest last, and the one that is part of the body now
-  const keyOf = q => `${q.race}.${q.el}`, find = key => S.souls.find(q => keyOf(q) === key) || null, soul = () => find(S.soul), store = q => { const c = cleanSoul(q); if (!c || find(keyOf(c))) return c; if (S.souls.length >= 60) S.souls.shift(); S.souls.push({ ...c, who: String(q.who || '').slice(0, 16) }); return c; };
-  const take = k => { if (!k || typeof k !== 'object') return; if (raceOf(k.race) && !S.race) { S.race = k.race; S.bare = k.bare === true; } for (const { id } of RACES) { const n = Math.max(S.points[id] || 0, whole(k.points?.[id])); if (n) S.points[id] = n; const u = whole(k.use?.[id], RANKS); if (u && !S.use[id]) S.use[id] = u; } for (const n of ['light', 'dark']) S[n] = Math.max(S[n], whole(k[n], 999)); S.born = Math.max(S.born, whole(k.born, BORN)); S.top = Math.max(S.top, whole(k.top, 4)); S.gave ||= k.gave === true; if (Array.isArray(k.souls)) for (const q of k.souls) store(q); if (!S.soul && find(k.soul)) S.soul = k.soul; };
+  const keyOf = q => `${q.race}.${q.el}`, find = key => S.souls.find(q => keyOf(q) === key) || null, soul = () => find(S.soul), store = q => { const c = cleanSoul(q); if (!c || find(keyOf(c))) return c; if (S.souls.length >= 60) { const i = S.souls.findIndex(o => !S.grown?.[keyOf(o)] && keyOf(o) !== S.soul); S.souls.splice(Math.max(0, i), 1); } S.souls.push({ ...c, who: String(q.who || '').slice(0, 16) }); return c; };
+  const take = k => { if (!k || typeof k !== 'object') return; if (raceOf(k.race) && !S.race) { S.race = k.race; S.bare = k.bare === true; } for (const { id } of RACES) { const n = Math.max(S.points[id] || 0, whole(k.points?.[id])); if (n) S.points[id] = n; const u = whole(k.use?.[id], RANKS); if (u && !S.use[id]) S.use[id] = u; } for (const n of ['light', 'dark']) S[n] = Math.max(S[n], whole(k[n], 999)); S.born = Math.max(S.born, whole(k.born, BORN)); S.top = Math.max(S.top, whole(k.top, 4)); S.gave ||= k.gave === true; if (Array.isArray(k.souls)) for (const q of k.souls) store(q); if (!S.soul && find(k.soul)) S.soul = k.soul; F.take(k); };
+  const F = makeFinalPage(G, S, { soul, find, keyOf, path: () => path(), rankOf: id => rankOf(id), button: (...a) => button(...a), el, repaint: () => { if (on && tab === 'final') P.final(); } });
   take(kept.kin); let told = [], pending = null, shownStage = 0;
   const split = id => { let n = 1, left = S.points[id] || 0; while (n < RANKS && left >= raceCost(n)) left -= raceCost(n++); return { n, left, need: n < RANKS ? raceCost(n) : 0 }; };
   const rankOf = id => split(id).n, chosen = id => Math.min(rankOf(id), S.use[id] || RANKS), path = () => S.light > S.dark ? 1 : S.dark > S.light ? 2 : 0, tier = () => tierOf(Math.max(S.light, S.dark) * (path() ? 1 : 0));
-  const stage = () => Math.max(S.top, G.power ? Math.floor(G.training.level / 5) : 0), look = (more = {}) => bodyLook({ race: S.race, stage: stage(), path: path(), tier: tier(), born: S.born, bare: S.bare, soul: more.race && more.race !== S.race ? null : cleanSoul(soul()), ...more });
+  const stage = () => Math.max(S.top, G.power ? Math.floor(G.training.level / 5) : 0), look = (more = {}) => bodyLook({ race: S.race, stage: stage(), path: path(), tier: tier(), born: S.born, bare: S.bare, soul: more.race && more.race !== S.race ? null : cleanSoul(soul()), dna: more.race && more.race !== S.race ? null : F.dna, ...more });
   const wear = (more, own = hero) => own.evolve(look(more)), at = () => hero.object.position.clone();
   const idFor = (race, rank, w = path()) => awakened({ race, rank, level: G.level, path: rank === RANKS ? w || 1 : 0 });
 
@@ -111,14 +114,15 @@ export function makeLineage(G, kept) {
   };
   // every soul eaten so far: one of them is part of the body, or none
   P.souls = () => {
-    const now = soul(), card = (q, name, sub, c) => { const b = el('button', { className: 'eaten' }, el('b', { textContent: name }), el('span', { textContent: sub })); b.dataset.soul = q ? keyOf(q) : ''; b.style.background = `linear-gradient(105deg,${c[0]} 0 48%,${c[1]} 50%)`; b.setAttribute('aria-pressed', q === now); b.onclick = () => { if (soul() === q) return; S.soul = q ? keyOf(q) : ''; G.save(); merge(); title(); P.souls(); }; return b; }, r = raceOf(S.race);
+    const now = soul(), card = (q, name, sub, c) => { const b = el('button', { className: 'eaten' }, el('b', { textContent: name }), el('span', { textContent: sub })); b.dataset.soul = q ? keyOf(q) : ''; b.style.background = `linear-gradient(105deg,${c[0]} 0 48%,${c[1]} 50%)`; b.setAttribute('aria-pressed', q === now); if (q) { const s = el('s', { ariaHidden: 'true' }); s.style.setProperty('--k', `${F.part(q) * 100}%`); b.append(s); b.firstChild.textContent += ` ${F.level(q)}`; } b.onclick = () => { if (soul() === q) return; S.soul = q ? keyOf(q) : ''; G.save(); merge(); title(); P.souls(); }; return b; }, r = raceOf(S.race);
     const hunt = q => { const n = G.grind.soul(q.id), b = el('div', { className: 'hunt' + (n >= SOUL ? ' ripe' : '') }, el('b', { textContent: q.mark, ariaHidden: 'true' }), el('span', { textContent: n })); b.dataset.hunt = q.id; b.setAttribute('role', 'img'); b.setAttribute('aria-label', `${q.name} soul, ${n} pieces`); b.style.setProperty('--a', q.glow[0]); b.style.setProperty('--k', `${Math.min(1, n / SOUL) * 100}%`); return b; };
     page.replaceChildren(el('div', { className: 'hunts' }, ...RACES.map(hunt)), el('div', { className: 'eatens' }, card(null, `Pure ${r?.name || 'blood'}`, G.power || '', r?.glow || ['#35e0e6', '#1f9fb0']), ...[...S.souls].reverse().map(q => card(q, S.race ? hybridName(S.race, q) : raceOf(q.race).name, [raceOf(q.race).name, elementAt(q.el), q.who].filter(Boolean).join(', '), tones((r || RACES[0]).glow[0], q)))));
   };
+  P.final = () => F.page(page);
   // the body takes the soul in, or lets it go
   const merge = () => { if (hero.form || hero.transforming) hero.powerDown(); wear(); const p = at(), c = look()?.colors || ['#35e0e6', '#d8ffff']; [0, 1].forEach(i => fx.ring(p.clone().setY(0.05 + i * 0.4), c[i], { size: 3.2 - i, life: 0.6 })); fx.spray(p.clone().setY(1), c, { n: 34, speed: 5 }); if (!G.calm) seal(fx, soul()?.race || S.race || 'novan', p.clone().add(new THREE.Vector3(0, 2.35, -0.3)), 1.1, c, 0.8); sound.play('fuse'); motion.burst(c[1], 0.8); hero.rest = 'Idle'; hero.play('PowerUp'); leaving = 0.8; };
   const paint = () => {
-    tabs.replaceChildren(...[['race', 'Race'], ['forms', 'Forms'], ['souls', 'Souls'], ['path', 'Path']].map(([k, t]) => { const b = button('', t, '', () => { if (tab === k) return; tab = k; sure = false; sound.play('dodge'); if (S.race && (k === 'path' || k === 'souls')) { picked = S.race; title(); } if (k === 'forms') seen = picked === S.race ? chosen(picked) : 1; paint(); if (k !== 'forms') { hero.powerDown(); wear(k === 'race' && picked !== S.race ? { race: picked, stage: Math.max(2, stage()), bare: false } : {}); G.dojo.lean(null); } else preview(); }); b.dataset.tab = k; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k === tab); b.hidden = !!after || (k === 'path' || k === 'souls') && !S.race; return b; }), button('raceout', 'Close', after ? 'hide' : '', () => close()));
+    tabs.replaceChildren(...[['race', 'Race'], ['forms', 'Forms'], ['souls', 'Souls'], ['path', 'Path'], ['final', 'Final']].map(([k, t]) => { const b = button('', t, '', () => { if (tab === k) return; tab = k; sure = false; F.calm(); sound.play('dodge'); if (S.race && /path|souls|final/.test(k)) { picked = S.race; title(); } if (k === 'forms') seen = picked === S.race ? chosen(picked) : 1; paint(); if (k !== 'forms') { hero.powerDown(); wear(k === 'race' && picked !== S.race ? { race: picked, stage: Math.max(2, stage()), bare: false } : {}); G.dojo.lean(null); } else preview(); }); b.dataset.tab = k; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k === tab); b.hidden = !!after || /path|souls|final/.test(k) && !S.race; return b; }), button('raceout', 'Close', after ? 'hide' : '', () => close()));
     page.scrollTop = 0; P[tab]();
   };
   const show = (page_ = 'race') => { on = true; tab = S.race ? page_ : 'race'; sure = false; picked = S.race || RACES[Math.floor(Math.random() * RACES.length)].id; seen = chosen(picked); document.body.classList.add('racing'); G.framing = 0.24; G.armory.hold('fists'); title(); paint(); G.dojo.home(); if (picked !== S.race) tryOn(); else if (tab === 'forms') preview(); };
@@ -139,13 +143,17 @@ export function makeLineage(G, kept) {
   const api = {
     get on() { return on; }, get race() { return S.race; }, get path() { return path(); }, get tier() { return tier(); }, get stage() { return stage(); }, get born() { return S.born; }, get level() { return S.race ? rankOf(S.race) : 0; }, state: S, open: () => $('hrace').click(), page(k) { after = null; show(k); }, progress() { const { n, left, need } = split(S.race); return { level: n, use: chosen(S.race), part: need ? left / need : 1 }; }, close, refresh, wear, look, choose, rebirth,
     first(next) { after = next; if (hero.form) hero.powerDown(); show(); },
-    fight: () => S.race ? cleanKin({ race: S.race, rank: chosen(S.race), path: path(), tier: tier(), born: S.born, soul: soul() }) : null,
+    fight: () => S.race ? cleanKin({ race: S.race, rank: chosen(S.race), path: path(), tier: tier(), born: S.born, soul: soul(), dna: F.dna }) : null,
     // fusion.js opens the element of every soul that was eaten
     get soul() { return cleanSoul(soul()); }, get name() { return hybridName(S.race, soul()); }, souls: S.souls, known: e => S.souls.some(q => elementAt(q.el) === e),
     eat(q) { const c = store(q); if (!c) return null; S.soul = keyOf(c); G.save(); wear(); refresh(); return c; },
     line: () => packKin(api.fight(), S.bare ? 5 : stage()),
     next: () => S.race && G.power && G.grind.open('awaken') ? awakened({ ...api.fight(), level: G.level }) : 0,
-    label: f => !f ? 'Power up' : !f.race && api.next() ? 'Awaken' : 'Power down',
+    // what comes on top of a form outside a fight: the race form, and then the final form
+    after(f) { if (!f || f.final) return 0; if (!f.race) return api.next(); hero.dna = F.dna; return hero.dna && G.grind.open('awaken') ? FINAL : 0; },
+    label: f => !f ? 'Power up' : api.after(f) ? f.race ? 'Final form' : 'Awaken' : 'Power down',
+    // the final form: how far a soul has grown, what one more knockout does, and whether its birth is seen for the first time
+    final: F, soulLevel: q => F.level(q), fed(ko) { const n = F.fed(ko); if (n) told.push(n); }, ascended() { const first = !S.shown; S.shown = true; if (first) G.save(); return first; },
     // the head start of the race: points that count on top of the ones earned by practice
     gift: () => raceOf(S.race)?.gift || {}, likes: () => raceOf(S.race)?.likes || [],
     add(points) {
@@ -163,7 +171,7 @@ export function makeLineage(G, kept) {
     },
     // the look settles without a show when the game opens or a save comes in
     settle() { shownStage = stage(); S.top = Math.max(S.top, shownStage); wear(); refresh(); },
-    keep: () => ({ kin: { ...S, points: { ...S.points }, use: { ...S.use }, souls: S.souls.map(q => ({ ...q })) } }), join(s) { if (!s?.kin) return; take(s.kin); G.skills.fresh(); api.settle(); },
+    keep: () => ({ kin: { ...S, points: { ...S.points }, use: { ...S.use }, souls: S.souls.map(q => ({ ...q })), grown: { ...S.grown }, finals: { ...S.finals } } }), join(s) { if (!s?.kin) return; take(s.kin); G.skills.fresh(); api.settle(); },
   };
   return api;
 }

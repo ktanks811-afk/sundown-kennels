@@ -5,14 +5,15 @@
 //   MARKS, markUniforms()                 glowing marks that spread over the body, used by the clothes shaders
 // Tails are one mesh whatever their number: the graphics chip bends them, so nine cost about as much as one.
 import * as THREE from 'three';
+import { trioGear, trioIdol } from './final-gear.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, INK = '#0d0b1f';
 const ramp = new THREE.DataTexture(new Uint8Array([112, 112, 190, 255, 255, 255]), 6, 1, THREE.RedFormat); ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
-const toon = (color, more = {}) => new THREE.MeshToonMaterial({ color, gradientMap: ramp, ...more });
-const glow = (color, opacity = 1, add = true) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending });
-const lit = color => new THREE.MeshBasicMaterial({ color });
+export const toon = (color, more = {}) => new THREE.MeshToonMaterial({ color, gradientMap: ramp, ...more });
+export const glow = (color, opacity = 1, add = true) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending });
+export const lit = color => new THREE.MeshBasicMaterial({ color });
 const inkMat = w => { const m = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide }); m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed=position+normalize(normal)*${w.toFixed(5)};`); }; m.customProgramCacheKey = () => 'ink' + w.toFixed(5); return m; };
 // a solid piece with the game's ink line round it
-const inked = (geo, color, w = 0.006, more) => { const g = new THREE.Group(); if (!geo.attributes.normal) geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, toon(color, more)), new THREE.Mesh(geo, inkMat(w))); return g; };
+export const inked = (geo, color, w = 0.006, more) => { const g = new THREE.Group(); if (!geo.attributes.normal) geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, toon(color, more)), new THREE.Mesh(geo, inkMat(w))); return g; };
 export function horn(points, r, seg = 14, sides = 8, power = 1.3) {
   const curve = new THREE.CatmullRomCurve3(points.map(p => V(...p))), g = new THREE.TubeGeometry(curve, seg, 1, sides, false), P = g.attributes.position, c = V(), v = V(), n = sides + 1;
   for (let i = 0; i <= seg; i++) { curve.getPointAt(i / seg, c); const w = r * (1 - (i / seg) ** power) + 0.0008; for (let j = 0; j < n; j++) { const k = i * n + j; v.fromBufferAttribute(P, k).sub(c).multiplyScalar(w).add(c); P.setXYZ(k, v.x, v.y, v.z); } } g.computeVertexNormals(); return g;
@@ -71,7 +72,7 @@ export function strands(o, ctx) {
 }
 
 // ---------- pieces for the head and the limbs
-const leaf = (len, w, fold = 0.25) => { const s = new THREE.Shape(); s.moveTo(0, 0); s.quadraticCurveTo(w, len * 0.45, 0, len); s.quadraticCurveTo(-w, len * 0.45, 0, 0); const g = new THREE.ExtrudeGeometry(s, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 1, curveSegments: 8 }), P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, P.getZ(i) - fold * Math.abs(P.getX(i)) * 1.5); g.computeVertexNormals(); return g; };
+export const leaf = (len, w, fold = 0.25) => { const s = new THREE.Shape(); s.moveTo(0, 0); s.quadraticCurveTo(w, len * 0.45, 0, len); s.quadraticCurveTo(-w, len * 0.45, 0, 0); const g = new THREE.ExtrudeGeometry(s, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 1, curveSegments: 8 }), P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, P.getZ(i) - fold * Math.abs(P.getX(i)) * 1.5); g.computeVertexNormals(); return g; };
 const ear = (kind, z, c) => { const g = new THREE.Group(), L = (kind === 'fox' ? 0.20 : 0.165) * z, W = (kind === 'fox' ? 0.085 : 0.088) * z; g.add(inked(leaf(L, W), c[0])); const inner = new THREE.Mesh(leaf(L * 0.72, W * 0.62), toon(c[1])); inner.position.set(0, L * 0.07, 0.010); const tip = new THREE.Mesh(leaf(L * 0.34, W * 0.40), toon(kind === 'fox' ? '#231318' : c[1])); tip.position.set(0, L * 0.68, 0.003); g.add(inner, tip); return g; };
 const HORN = { oni: [[0, 0, 0], [0.030, 0.085, 0.030], [0.045, 0.19, 0.015], [0.022, 0.30, -0.035]], ram: [[0, 0, 0], [0.09, 0.05, -0.04], [0.15, -0.02, -0.08], [0.13, -0.12, 0], [0.09, -0.12, 0.09], [0.10, -0.07, 0.14]], spike: [[0, 0, 0], [0.04, 0.10, -0.01], [0.07, 0.25, -0.05]] };
 // feathers in layers, each with a dark edge, folding at the elbow
@@ -90,6 +91,7 @@ function hideWing(o) {
 const patch = (half, low, high) => new THREE.SphereGeometry(1, 22, 16, half ? 0.02 : -0.62 * Math.PI / 1.24 + Math.PI / 2 - 0.62, half ? 1.42 : 2.36, low, high - low).scale(-1, 1, 1);
 
 export function buildGear(g, attach, ctx) {
+  if (g.trio) return trioGear(g, attach, ctx);      // a final form, see final-gear.js
   const both = f => { f(1); f(-1); }, holdS = s => { const h = new THREE.Group(); h.scale.x = s; return h; }, mirror = (s, o) => { const h = new THREE.Group(), i = new THREE.Group(); i.scale.x = s; i.add(o); h.add(i); if (s < 0) o.traverse(m => { if (m.material?.side === THREE.BackSide) return; }); return h; };
   for (const s of [...(g.strands || []), ...(g.ruff ? [{ bone: 'Chest', at: [0, 0.25, -0.02], count: 9, len: 0.23 * g.ruff.size, rad: 0.062 * g.ruff.size, kind: 'fluff', fan: 2.35, lift: 0.15, curl: -0.5, wave: 0.12, speed: 3, c: g.ruff.c }] : [])]) { const [o, tick] = strands(s, ctx); attach(s.bone, ...s.at, o, tick); }
   if (g.ears) both(s => { const e = ear(g.ears.kind, g.ears.size, g.ears.c); attach('Head', s * 0.070, 0.225, 0.005, e, t => { const twitch = Math.max(0, Math.sin(t * 1.7 + s) - 0.93) * 3; e.rotation.set(-0.08 - 0.5 * (ctx.flow || 0), s * 0.35, -s * (0.30 + 0.35 * twitch + 0.03 * Math.sin(t * 2.2 + s))); }); });
@@ -135,8 +137,8 @@ export function buildGear(g, attach, ctx) {
 // ---------- the energy cloak and the giant spirit: the body drawn once more, in light
 export class Shell {
   constructor(meshes, f, giant, strength) {
-    this.giant = giant; this.k = 0; this.strength = strength; this.u = { t: { value: 0 }, k: { value: 0 }, big: { value: giant ? 2.35 : 1 }, c1: { value: new THREE.Color(f.glow[0]) }, c2: { value: new THREE.Color(f.glow[1]) }, burst: { value: 0 } }; const dark = f.path === 2 && f.rank === 30;
-    this.mat = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: giant, side: giant ? THREE.FrontSide : THREE.DoubleSide, blending: giant ? THREE.NormalBlending : THREE.AdditiveBlending, defines: { GIANT: giant ? 1 : 0, DUO: f.duo ? 1 : 0, DARK: dark ? 1 : 0 },
+    this.giant = giant; this.k = 0; this.strength = strength; this.u = { t: { value: 0 }, k: { value: 0 }, big: { value: giant ? 2.35 : 1 }, c1: { value: new THREE.Color(f.glow[0]) }, c2: { value: new THREE.Color(f.glow[1]) }, c3: { value: new THREE.Color((f.trio || f.glow)[2] || '#ffffff') }, c4: { value: new THREE.Color((f.trio || f.glow)[1]) }, burst: { value: 0 } }; const dark = f.path === 2 && f.rank === 30;
+    this.mat = new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: giant, side: giant ? THREE.FrontSide : THREE.DoubleSide, blending: giant ? THREE.NormalBlending : THREE.AdditiveBlending, defines: { GIANT: giant ? 1 : 0, DUO: f.trio ? 3 : f.duo ? 1 : 0, DARK: dark ? 1 : 0 },
       vertexShader: `#include <common>
 #include <morphtarget_pars_vertex>
 #include <skinning_pars_vertex>
@@ -157,13 +159,15 @@ transformed+=n*(.020+.012*n3(position*1.3));transformed=(transformed-vec3(0.,.25
 float up=n3(position*1.7+vec3(0.,0.,2.))*.5+.5;transformed+=n*(.018+.030*up*k+.05*burst);transformed.y+=.045*up*up*k;
 #endif
 vec4 m=modelViewMatrix*vec4(transformed,1.);vN=normalMatrix*n;vV=-m.xyz;gl_Position=projectionMatrix*m;}`,
-      fragmentShader: `uniform float t,k,burst;uniform vec3 c1,c2;varying vec3 vN,vV,vP;varying float vH;
+      fragmentShader: `uniform float t,k,burst;uniform vec3 c1,c2,c3,c4;varying vec3 vN,vV,vP;varying float vH;
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 void main(){vec3 k1=c1,k2=c2;
 #define c1 k1
 #define c2 k2
 #if DUO==1
 c1=mix(c1,c2,smoothstep(-.02,.02,vP.x+.05*sin(vP.y*8.-t*2.5)));c2=mix(c1,vec3(1.),.5);
+#elif DUO==3
+float w3=vP.x+.05*sin(vP.y*8.-t*2.5);c1=mix(c1,c4,smoothstep(.10,.14,w3));c1=mix(c1,c3,smoothstep(-.10,-.14,w3));c2=mix(c1,vec3(1.),.5);
 #endif
 float rim=1.-abs(dot(normalize(vN),normalize(vV)));float n=n2(vec2(vP.x*9.+vP.z*7.,vP.y*7.-t*4.))*.6+n2(vec2(vP.z*17.-vP.x*13.,vP.y*15.-t*7.))*.4;
 #if GIANT==1
@@ -184,6 +188,7 @@ gl_FragColor=vec4(mix(c1,c2,clamp(f*1.3-.35,0.,1.)),clamp(f*k,0.,1.));}` });
 }
 // the spirit's own head: burning eyes, and the ears or horns of its race. It follows the ninja's head, many times bigger
 export function idol(f) {
+  if (f.gear.trio) return trioIdol(f);
   const g = new THREE.Group(), c = f.glow, G = f.gear, add = (o, x, y, z) => { o.position.set(x, y, z); g.add(o); return o; }, m = (geo, o = 0.6) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(c[0]).lerp(new THREE.Color(c[1]), 0.4), transparent: true, opacity: o + 0.15, depthWrite: false, side: THREE.DoubleSide }));
   for (const s of [1, -1]) { const e = new THREE.Shape(); e.moveTo(-0.030, -0.004); e.quadraticCurveTo(0, 0.022, 0.034, 0.018); e.quadraticCurveTo(0.012, -0.014, -0.030, -0.004); const q = add(new THREE.Mesh(new THREE.ShapeGeometry(e).scale(s * 1.15, 1.25, 1), new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, transparent: true })), s * 0.040, 0.128, 0.135); q.rotation.y = s * 0.3; const h = add(new THREE.Mesh(new THREE.ShapeGeometry(e).scale(s * 1.9, 2.3, 1), glow(c[0], 0.8)), s * 0.041, 0.127, 0.139); h.rotation.y = s * 0.3;
     if (G.ears) { const w = add(m(leaf(0.24, 0.10), 0.5), s * 0.075, 0.20, 0); w.rotation.z = -s * 0.3; } if (G.horns || f.race === 'onikai') { const k = HORN[G.horns?.kind] || HORN.oni, w = add(m(horn(k, 0.036), 0.6), s * 0.062, 0.20, 0.05); w.scale.set(s, 1, 1); } if (G.crown || G.crest) for (let i = 0; i < 3; i++) { const w = add(m(leaf(0.24 - 0.03 * i, 0.035), 0.55), s * 0.03 * (i + 0.5), 0.23, -0.02); w.rotation.z = -s * 0.28 * (i + 0.4); } if (G.fins) { const w = add(m(leaf(0.24, 0.07), 0.5), s * 0.10, 0.12, -0.02); w.rotation.z = -s * 1.1; }

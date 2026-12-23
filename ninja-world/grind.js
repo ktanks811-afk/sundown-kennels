@@ -54,6 +54,7 @@ export function makeGrind(G, kept) {
     // a rival of the world is beaten: their element may have been waiting for that
     master(i) { check(i); },
     ko({ race: id, el: i, weight = 1 / 3, level, worth = 0 } = {}) {
+      G.kin.fed({ race: id, weight });      // the soul inside eats along
       total++; if (i === undefined && level) i = Math.floor((level - 1) / 20); if (raceOf(id)) race[id] = tidy((race[id] || 0) + weight); if (ELS[i]) { el[i] = tidy(el[i] + weight); check(i); }
       let up = 0; if (worth) up = G.training.add(api.worth({ level, roam: { tier: 0 } }, worth)); else G.save(); return up;
     },
