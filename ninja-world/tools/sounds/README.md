@@ -18,8 +18,13 @@
 | ksw | freefire66, Qat | freesound.org 175953, 107590 |
 | msw, perc_swash | qubodup | freesound.org 60009 and mobs_redo |
 | perc_impact1 | hullum | freesound.org 415578 |
+| yell-man4, yell-man6, yell-man7 | JohnsonBrandEditing | freesound.org 173944 |
+| yell-woman2 | tcrocker68 | freesound.org 235592, 235595 |
+| yell-woman3 | pushkin | freesound.org 241591 |
 | perc_snap, perc_snap2 | SoundCollectah, Peram | freesound.org 109400, 158615 |
 
-The `k` files were taken from the npm package `media-cut-workbench-sounds-sfx` 0.1.0 (its number is the file number), `kf`, `bo`, `gr`, `knu` and `ksw` from Ubuntu's `cdogs-sdl-data`, `perc_` from `sonic-pi-samples`, `msw` from `minetest-mod-mobs-redo`. Each of those packages states the licence file by file. Taken on 2026-12-23.
+The `k` files were taken from the npm package `media-cut-workbench-sounds-sfx` 0.1.0 (its number is the file number), `kf`, `bo`, `gr`, `knu`, `ksw` and `yell` from Ubuntu's `cdogs-sdl-data`, `perc_` from `sonic-pi-samples`, `msw` from `minetest-mod-mobs-redo`. Each of those packages states the licence file by file. Taken on 2026-12-23.
 
-To change a sound, edit its recipe in `bank.py`, run it, copy `hits.bin` here and `index.json` into `SIZES` in `hits.js`, then run `node tools/stamp.mjs`. Listen to all of them with `tests/sounds.cjs`.
+To change a sound, edit its recipe in `bank.py`, run it, copy `hits.bin` here and `index.json` into `SIZES` in `hits.js`, then run `node tools/stamp.mjs`. Checked by `tests/sounds.cjs` and `tests/screams.cjs`.
+
+The yells of ninjas powering up are in `screams.bin`, made by `screams.py`. A new recording, such as the player's own scream, needs one line there and its name in `PLAYER` in `scream.js`; every race and form then repitches it.
