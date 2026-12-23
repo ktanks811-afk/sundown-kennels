@@ -16,7 +16,7 @@ export function makeTraining(G) {
   const start = el => FORMS.findIndex(f => f.element === el), owns = el => !!G.power && (el === G.power || (G.fusion?.has(el) ?? G.grind.has(el))), inUse = () => { const el = FORMS[G.level - 1]?.element; return owns(el) ? el : G.power; }, base = () => start(inUse());
   const split = () => { let n = 1, left = G.xp; while (n < TOP && left >= cost(n)) left -= cost(n++); return { n, left, need: n < TOP ? cost(n) : 0 }; };
   const api = {
-    get level() { return split().n; },
+    get level() { return split().n; }, get part() { const { left, need } = split(); return need ? left / need : 1; },
     owns, get element() { return inUse(); },
     // the closest form the player may use: an element they have, and nothing above their level
     allow: n => { if (!G.power) return 1; const el = FORMS[Math.min(300, Math.max(1, Math.round(n) || 1)) - 1].element, b = start(owns(el) ? el : inUse()); return Math.min(b + api.level, Math.max(b + 1, n)); },

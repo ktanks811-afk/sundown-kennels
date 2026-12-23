@@ -32,7 +32,7 @@ export function makeDojo(G) {
   const home = () => { camera.fov = 30; const d = Math.min(8.8, place() * 0.93), p = hero.object.position; camera.position.copy(p).add(controls.v.set(0.42 * d, 0.68, 0.90 * d)); controls.target.copy(p).setY(1.02); controls.spin.set(0, 0); controls.update(); };
 
   // ---------- the home screen never stands still: the camera arrives in a sweep and then drifts, and the ninja trains while nobody is pressing anything
-  const alone = () => active && !fighting() && !making() && !document.body.classList.contains('first') && !G.kin?.on && !document.querySelector('dialog[open]');
+  const alone = () => active && !fighting() && !making() && !document.body.classList.contains('first') && !G.kin?.on && !G.origins?.on && !document.querySelector('dialog[open]');
   const arrive = () => { home(); if (calm || making()) return; intro = 0; was0 = 1; const s = controls.off.setFromVector3(controls.v.copy(camera.position).sub(controls.target)); s.theta += 1.3; s.radius *= 0.6; camera.position.setFromSpherical(s).add(controls.target); camera.lookAt(controls.target); };
   const drift = dt => {
     if (calm || making()) return; const s = controls.off.setFromVector3(controls.v.copy(camera.position).sub(controls.target)); hands -= dt; if (Math.abs(controls.spin.x) > 0.003) hands = 3;
@@ -62,8 +62,8 @@ export function makeDojo(G) {
   makeForms(G, (n, cb) => { if (cb) { show(n); cb(G.level); } else go(n); G.save(); }); $('pick').onclick = () => G.pickForm();
   // a round against a rival who cannot win, already in the form, whether it is earned yet or not
   // the self-made ultimate against somebody who only stands there
-  G.tryUlt = done => { card.classList.remove('on'); motion.wipe(() => { G.duel.versus({ name: 'Rival', trial: G.level, ult: true, difficulty: 0, worth: [0, 0, 0], purse: [0, 0, 0], onLeave: () => { reset(); arrive(); show(G.level); done(); } }); place(); }); };
-  G.tryForm = n => { card.classList.remove('on'); motion.wipe(() => { G.duel.versus({ name: 'Rival', trial: n, difficulty: 0, worth: [0, 0, 0], purse: [0, 0, 0], onLeave: () => { reset(); arrive(); show(G.level); G.pickForm(null, n); } }); place(); }); };
+  G.tryUlt = done => { G.trying = true; card.classList.remove('on'); motion.wipe(() => { G.duel.versus({ name: 'Rival', trial: G.level, ult: true, difficulty: 0, worth: [0, 0, 0], purse: [0, 0, 0], onLeave: () => { reset(); arrive(); show(G.level); done(); } }); G.trying = false; place(); }); };
+  G.tryForm = n => { G.trying = true; card.classList.remove('on'); motion.wipe(() => { G.duel.versus({ name: 'Rival', trial: n, difficulty: 0, worth: [0, 0, 0], purse: [0, 0, 0], onLeave: () => { reset(); arrive(); show(G.level); G.pickForm(null, n); } }); G.trying = false; place(); }); };
 
   // ---------- creator
   G.maker = creator({ game: G.game, renderer, hero, sound, onBusy: G.busy, onLoad: n => G.loaded('clothes', n / 11141600), onWear: () => { const p = hero.object.position; fx.ring(p.clone().setY(0.05), G.glow[0], { size: 1.7, life: 0.4 }); fx.spray(p.clone().setY(1.1), G.glow, { n: 14, speed: 3.4, shape: 'dot' }); shake = calm ? 0 : 0.35; }, onOpen: () => { G.armory.hold('fists'); if (hero.form) hero.powerDown(); show(G.level); place(); focusT = 1; }, onClose: () => { G.armory.holdOwn(); home(); } });

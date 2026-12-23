@@ -1,5 +1,5 @@
 // Who the ninja is underneath the clothes: their race, how far its forms are awakened, how their body has evolved, the path they walk, and rebirth.
-//   G.kin.open()            the Race screen; G.kin.first(next) is the same screen as a step of the first start
+//   G.kin.open()            the Race screen; page('souls') opens it on one page; G.kin.first(next) is the same screen as a step of the first start
 //   G.kin.fight()           what the fight needs to know, see race-fight.js; null without a race
 //   G.kin.next(form)        the race form that awakens on top of this element form, or 0
 //   G.kin.add(points)       training counts for the race too; news() then returns what there is to tell, [title, text] each
@@ -119,7 +119,7 @@ export function makeLineage(G, kept) {
     tabs.replaceChildren(...[['race', 'Race'], ['forms', 'Forms'], ['souls', 'Souls'], ['path', 'Path']].map(([k, t]) => { const b = button('', t, '', () => { if (tab === k) return; tab = k; sure = false; sound.play('dodge'); if (S.race && (k === 'path' || k === 'souls')) { picked = S.race; title(); } if (k === 'forms') seen = picked === S.race ? chosen(picked) : 1; paint(); if (k !== 'forms') { hero.powerDown(); wear(k === 'race' && picked !== S.race ? { race: picked, stage: Math.max(2, stage()), bare: false } : {}); G.dojo.lean(null); } else preview(); }); b.dataset.tab = k; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', k === tab); b.hidden = !!after || (k === 'path' || k === 'souls') && !S.race; return b; }), button('raceout', 'Close', after ? 'hide' : '', () => close()));
     page.scrollTop = 0; P[tab]();
   };
-  const show = () => { on = true; tab = 'race'; sure = false; picked = S.race || RACES[Math.floor(Math.random() * RACES.length)].id; seen = chosen(picked); document.body.classList.add('racing'); G.framing = 0.24; G.armory.hold('fists'); title(); paint(); G.dojo.home(); if (picked !== S.race) tryOn(); };
+  const show = (page_ = 'race') => { on = true; tab = S.race ? page_ : 'race'; sure = false; picked = S.race || RACES[Math.floor(Math.random() * RACES.length)].id; seen = chosen(picked); document.body.classList.add('racing'); G.framing = 0.24; G.armory.hold('fists'); title(); paint(); G.dojo.home(); if (picked !== S.race) tryOn(); else if (tab === 'forms') preview(); };
   const close = () => { if (!on) return; on = false; after = null; document.body.classList.remove('racing'); G.framing = 0; if (hero.form) hero.powerDown(); wear(); G.armory.holdOwn(); G.dojo.lean(null); G.dojo.home(); G.dojo.show(G.level); refresh(); };
   const choose = id => {
     const next = after; S.race = id; if (!S.gave) { S.gave = true; const w = Object.keys(raceOf(id).gift).find(k => k.startsWith('w:')); if (w) G.armory.grant(w.slice(2), G.fresh); } G.skills.fresh(); G.save(); sound.unlock(); wear();
@@ -131,11 +131,11 @@ export function makeLineage(G, kept) {
     hero.powerDown(); wear(); erupt(fx, p, { race: S.race, rank: 30, glow: ['#ffffff', r.glow[0]] }); sound.play('win'); sound.play('burst', { level: 280 }); motion.burst('#fff', 1); G.dojo.jolt(1.4); hero.rest = 'Idle'; hero.play('PowerUp'); leaving = 1.6; paint();
     if (fresh) setTimeout(() => { close(); $('gift').hidden = false; $('gift').click(); }, G.calm ? 400 : 1900);
   };
-  const refresh = () => { const b = $('hrace'); b.textContent = S.race ? 'Race' : 'Choose your race'; b.classList.toggle('new', !S.race); b.classList.toggle('go', !S.race); };
+  const refresh = () => { const b = $('hrace'); b.textContent = S.race ? 'Race' : 'Choose your race'; b.classList.toggle('new', !S.race); b.classList.toggle('go', !S.race); document.body.classList.toggle('raced', !!S.race); };
   $('hrace').onclick = () => { if (!G.power && !S.race) return $('gift').click(); after = null; show(); };
 
   const api = {
-    get on() { return on; }, get race() { return S.race; }, get path() { return path(); }, get tier() { return tier(); }, get stage() { return stage(); }, get born() { return S.born; }, get level() { return S.race ? rankOf(S.race) : 0; }, state: S, open: () => $('hrace').click(), close, refresh, wear, look, choose, rebirth,
+    get on() { return on; }, get race() { return S.race; }, get path() { return path(); }, get tier() { return tier(); }, get stage() { return stage(); }, get born() { return S.born; }, get level() { return S.race ? rankOf(S.race) : 0; }, state: S, open: () => $('hrace').click(), page(k) { after = null; show(k); }, progress() { const { n, left, need } = split(S.race); return { level: n, use: chosen(S.race), part: need ? left / need : 1 }; }, close, refresh, wear, look, choose, rebirth,
     first(next) { after = next; if (hero.form) hero.powerDown(); show(); },
     fight: () => S.race ? cleanKin({ race: S.race, rank: chosen(S.race), path: path(), tier: tier(), born: S.born, soul: soul() }) : null,
     // fusion.js opens the element of every soul that was eaten
