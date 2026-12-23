@@ -8,6 +8,7 @@ import http from 'node:http';
 import { WebSocketServer } from 'ws';
 import { getCache } from '@vercel/functions';
 import { newSide, state, claim as landed } from '../server/referee.js';
+import { makeWaves } from '../server/waves.js';
 
 const NAMES = ['Emberleaf', 'Stormwatch', 'Moonveil', 'Dragon Peak', 'Tidal Harbor', 'Ashen Crater', 'Frostfang', 'Thornwood', 'Sunken Temple', 'Ironridge', 'Crimson Vale', 'Skyreach', 'Silverfall', 'Duskmire', 'Bone Harbor', 'Starfall'], CAP = 12, SPARE = 3;      // SPARE: seats beyond that, only for joining a friend
 const GRACE = 9000, SILENT = 12000, ASK = 20000, SETUP = 25000, ROUND = 150000;      // milliseconds: a lost line, a frozen phone, an unanswered challenge, getting dressed, the longest duel
@@ -22,7 +23,7 @@ const leads = async () => { if (Date.now() - sure < HEARTBEAT * 1.5) return true
 const isLeader = () => asking ||= leads().catch(e => { console.error(e); return true; }).finally(() => { asking = null; });
 async function heartbeat() {
   try { const l = await leader(); if (!l || l === inst) { await claim(); sure = Date.now(); return; } } catch (e) { console.error(e); return; }
-  sure = 0; for (const p of people.values()) if (!p.duel) send(p, { t: 'else' });      // another copy leads now
+  sure = 0; for (const p of people.values()) if (!p.duel && !p.run) send(p, { t: 'else' });      // another copy leads now
 }
 
 // which fighters of the open world were beaten and for how long they stay away, and what was cleared: the same for everybody on a server
@@ -53,7 +54,8 @@ const all = (room, m, but = null) => { const s = m.t === 'w' ? JSON.stringify(m)
 // the servers somebody is on, and at least the first six. A phone joins one by its place in this list
 const list = () => { let n = 6; rooms.forEach((r, i) => { if (r.players.size) n = Math.max(n, i + 1); }); return { t: 'rooms', l: rooms.slice(0, n).map(r => [r.name, r.players.size, CAP]) }; };
 const lobby = () => { const s = JSON.stringify(list()); for (const p of people.values()) if (!p.room) send(p, s); };
-const free = p => p.room && !p.duel && !p.busy && p.ws;
+const free = p => p.room && !p.duel && !p.run && !p.busy && p.ws;
+const waves = makeWaves({ send, all: (...a) => all(...a), placeOf: m => placeOf(m), runEnded: (p, r) => runEnded(p, r) });
 
 // ---------- friends and crews
 const holds = (p, q) => p.acc && q.acc && (p.acc.friends.has(q.acc.id) || !!p.acc.crew && p.acc.crew.tag === q.acc.crew?.tag), byName = n => { const k = String(n || '').toLowerCase(); return k && [...people.values()].filter(q => q.acc?.name.toLowerCase() === k).sort((a, b) => !!b.room - !!a.room)[0] || null; };
@@ -77,7 +79,7 @@ function write(d, w, why) {
 }
 // a run against the waves of demons has ended (server/waves.js): true when it is on the leaderboard, which takes an account and a gang
 export const runEnded = async (p, { waves, kills }) => !!GAME_KEY && !!p.acc?.crew && !!(await ask('nw_run', { p_account: p.acc.id, p_waves: waves, p_kills: kills }, 3))?.stored;
-function leave(p) { const r = p.room; endDuel(p, 'left'); unask(p); for (const q of people.values()) if (q.asked?.to === p) { q.asked = null; send(q, { t: 'no', id: p.id, why: 'left' }); } if (!r) return; r.players.delete(p.id); p.show = null; p.room = null; if (!r.players.size) fresh(r); p.w = null; all(r, { t: 'bye', id: p.id }); lobby(); moved(p); }
+function leave(p) { const r = p.room; waves.leave(p); endDuel(p, 'left'); unask(p); for (const q of people.values()) if (q.asked?.to === p) { q.asked = null; send(q, { t: 'no', id: p.id, why: 'left' }); } if (!r) return; r.players.delete(p.id); p.show = null; p.room = null; if (!r.players.size) fresh(r); p.w = null; all(r, { t: 'bye', id: p.id }); lobby(); moved(p); }
 function begin(d) { d.on = true; d.at = Date.now(); for (const p of [d.a, d.b]) { p.side = newSide(d.at); p.heard = d.at; send(p, { t: 'go' }); } }
 
 const DO = {
@@ -98,7 +100,7 @@ const DO = {
   say(p, m) { const now = Date.now(); if (!p.room || !Number.isInteger(m.i) || m.i < 0 || m.i > 40 || now - (p.said || 0) < 1000) return; p.said = now; all(p.room, { t: 'say', id: p.id, i: m.i }, p); },
   leave(p) { leave(p); send(p, list()); },
   me(p, m) { p.me = cleanMe(m.me); if (p.room) all(p.room, { t: 'me', id: p.id, me: pub(p) }, p); },
-  w(p, m) { const s = row(m.s, 14); if (!s || !p.room) return; p.w = s; p.busy = !!m.b; p.fresh = true; },
+  w(p, m) { const s = row(m.s, 14); if (!s || !p.room) return; waves.seen(p); p.w = s; p.busy = !!m.b; p.fresh = true; },
   crowd(p, m) {
     const r = p.room, ids = ids20(m.ids); if (!r || !ids) return; if (m.k !== 'out') { if (m.k === 'blow' || m.k === 'hunt') all(r, { t: 'crowd', k: m.k, id: p.id, ids }, p); return; }
     const until = Date.now() + REST, l = []; for (const id of ids) { const g = r.gone.get(id); if (g && g[1] > Date.now()) continue; const e = [(g?.[0] || 0) + 1, until + id % 7 * 9000]; r.gone.set(id, e); l.push([id, ...e]); } if (l.length) all(r, { t: 'crowd', k: 'out', l });
@@ -121,9 +123,9 @@ const DO = {
     if (m.k === 'on') { const c = cleanCast(m.c); if (!c) return; p.show = c; send1({ t: 'v', k: 'on', id: p.id, c }); } else if (!p.show) return; else if (m.k === 'off') { p.show = null; send1({ t: 'v', k: 'off', id: p.id }); }
     else if (m.k === 'f' && Array.isArray(m.s) && m.s.length < 6 && m.s.every(s => row(s, 20))) send1({ t: 'v', k: 'f', id: p.id, s: m.s }); else if (m.k === 'e' && row(m.e, 8)) send1({ t: 'v', k: 'e', id: p.id, e: m.e });
   },
-  ask(p, m) { const q = p.room?.players.get(m.to); if (!q || q === p || p.duel) return send(p, { t: 'no', id: m.to, why: 'left' }); if (!free(q) || q.asked || [...p.room.players.values()].some(o => o.asked?.to === q)) return send(p, { t: 'no', id: q.id, why: 'busy' }); unask(p); p.asked = { to: q, place: placeOf(m), at: Date.now() }; send(q, { t: 'ask', id: p.id, place: p.asked.place }); },
+  ask(p, m) { const q = p.room?.players.get(m.to); if (!q || q === p || p.duel || p.run) return send(p, { t: 'no', id: m.to, why: 'left' }); if (!free(q) || q.asked || [...p.room.players.values()].some(o => o.asked?.to === q)) return send(p, { t: 'no', id: q.id, why: 'busy' }); unask(p); p.asked = { to: q, place: placeOf(m), at: Date.now() }; send(q, { t: 'ask', id: p.id, place: p.asked.place }); },
   unask(p) { unask(p); },
-  yes(p, m) { const q = p.room?.players.get(m.id), a = q?.asked; if (a?.to !== p || p.duel || q.duel) return send(p, { t: 'unask', id: m.id }); q.asked = null; unask(p); const d = { a: q, b: p, on: false, at: Date.now() }; q.duel = p.duel = d; q.ready = p.ready = false; for (const [o, foe] of [[q, p], [p, q]]) send(o, { t: 'duel', id: foe.id, place: a.place, ring: ringOf(a.place) }); },
+  yes(p, m) { const q = p.room?.players.get(m.id), a = q?.asked; if (a?.to !== p || p.duel || q.duel || p.run || q.run) return send(p, { t: 'unask', id: m.id }); q.asked = null; unask(p); const d = { a: q, b: p, on: false, at: Date.now() }; q.duel = p.duel = d; q.ready = p.ready = false; for (const [o, foe] of [[q, p], [p, q]]) send(o, { t: 'duel', id: foe.id, place: a.place, ring: ringOf(a.place) }); },
   nah(p, m) { const q = p.room?.players.get(m.id); if (q?.asked?.to !== p) return; q.asked = null; send(q, { t: 'no', id: p.id, why: 'no' }); },
   // dressed and standing on the ring; also how a rematch is asked for, because the duel starts when both have said it
   ready(p) { const d = p.duel; if (!d || d.on) return; p.ready = true; const q = d.a === p ? d.b : d.a; if (q.ready) begin(d); else { d.at = Date.now(); send(q, { t: 'waits', id: p.id }); } },
@@ -137,11 +139,12 @@ const DO = {
   // the winner eats the soul of the loser: both watch it, once a duel
   eat(p) { const d = p.duel; if (!d || d.on || d.won !== p) return; d.won = null; send(d.a === p ? d.b : d.a, { t: 'eat' }); d.saved?.then(id => { if (id) ask('nw_soul', { p_duel: id }, 3); }); },
   quit(p) { endDuel(p, 'left'); },
+  waves(p, m) { waves.heard(p, m); },
   ping(p, m) { send(p, { t: 'pong', at: m.at }); },
 };
 
 function tick() {
-  const now = Date.now(); beat++;
+  const now = Date.now(); beat++; waves.tick(now);
   for (const r of rooms) { const l = []; for (const p of r.players.values()) if (p.fresh) { p.fresh = false; l.push([p.id, p.duel || p.show ? 1 : 0, ...p.w]); } if (l.length) all(r, { t: 'w', l }); }
   if (beat % (HEARTBEAT / 100) === 0) heartbeat(); if (beat % 5) return;
   for (const [sid, p] of people) {
