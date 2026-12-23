@@ -3,14 +3,14 @@
 //   arrive()         before the game reads its saves: puts the right player's save in place, with what another phone did since
 //   makeAccount(G)   the button and the login screen; start() keeps the save online while the game runs
 // The player who is in has their save in the game's usual places. Everyone else's waits in the account list until they log in, so the game plays the same without a connection.
-// The database side is server/accounts.sql. The key is made to be public: it only opens the seven functions named there.
+// The database side is server/accounts.sql. The key is made to be public: it only opens the seven functions named there. The mail with a code for a forgotten password comes from server/nw-mail/index.ts.
 import { PerspectiveCamera } from 'three';
 import { FORMS } from './ninja-fighter.js';
 import { open, shut } from './duel.js';
 import { MARK } from './first.js';
 import { levelFor } from './train.js';
-// Off until server/accounts.sql is in the database. The tests turn it on themselves, and the test page (tools/trial.mjs) turns it off.
-const ON = self.__accounts ?? false, HOST = 'https://fikdilgfjponqygiwofa.supabase.co/rest/v1/rpc/', PUBLIC_KEY = 'sb_publishable_X7bhi2RvfjUxUt8cK_c88w_gTw1hB8x';
+// Off until server/accounts.sql is in the database and the mailer has its key. The tests turn it on themselves, and the test page (tools/trial.mjs) turns it off.
+const ON = self.__accounts ?? false, HOST = 'https://fikdilgfjponqygiwofa.supabase.co/', PUBLIC_KEY = 'sb_publishable_X7bhi2RvfjUxUt8cK_c88w_gTw1hB8x';
 const $ = id => document.getElementById(id), KEY = 'ninja-accounts-v1', SLOTS = { outfit: 'ninja-outfit-v1', world: 'ninja-world-v1', game: 'ninja-game-v1' };
 const blank = () => ({ list: [], on: null, last: '', guest: null }), read = () => { try { return { ...blank(), ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return blank(); } }, write = all => localStorage.setItem(KEY, JSON.stringify(all));
 
@@ -29,7 +29,7 @@ export async function arrive() {
 }
 
 const call = async (name, body, { wait = 12000, leaving = false } = {}) => {
-  const text = JSON.stringify(body), r = await fetch(HOST + name, { method: 'POST', headers: { apikey: PUBLIC_KEY, 'content-type': 'application/json' }, body: text, keepalive: leaving && text.length < 60000, signal: AbortSignal.timeout(wait) });
+  const text = JSON.stringify(body), r = await fetch(HOST + (name === 'nw-mail' ? 'functions/v1/' : 'rest/v1/rpc/') + name, { method: 'POST', headers: { apikey: PUBLIC_KEY, 'content-type': 'application/json' }, body: text, keepalive: leaving && text.length < 60000, signal: AbortSignal.timeout(wait) });
   if (!r.ok) throw new Error(`${name} ${r.status}`); return r.json();
 };
 // A short fingerprint of a save, to see whether anything changed. The database does not keep the order of names, so they are sorted. Where the player stands does not count.
@@ -52,7 +52,7 @@ const CSS = `#account{left:calc(-1*var(--l));right:calc(-1*var(--r));width:auto;
 #acrow .more{border-style:dashed;border-color:#8f7fd6;background:#241850}#acrow .more b{color:var(--gold);font:400 70px/1 Bangers,Impact,sans-serif;-webkit-text-stroke:0}
 #acme{display:flex;align-items:center;gap:14px;min-width:0}#acme>div+div{flex:1}#acpic{position:relative;flex:none;width:76px;height:76px;overflow:hidden;border:3px solid #fff;border-radius:4px;background:linear-gradient(160deg,var(--a),#1a1238)}#acpic .acface{transform:none}#acpic b{font-size:44px;margin:0}#acpic img{object-position:50% 12%}#acwho{font-size:36px}#acrank{color:#d6cdf5}
 #account[data-view=me] #acrow button{width:104px;height:112px}#account[data-view=me] .acface b{font-size:44px;margin-bottom:34px}#account[data-view=me] #acrow .tagline{padding-top:10px}#account[data-view=me] .tagline small{display:none}#account[data-view=me] .tagline strong{font-size:18px}
-#accode{align-self:flex-start;font:400 44px/1.1 Bangers,Impact,sans-serif;letter-spacing:.06em;color:var(--gold);background:#0f0a24;border:3px dashed #8f7fd6;border-radius:4px;padding:12px 18px;-webkit-user-select:text;user-select:text}#acform .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}#acform .two:has(>[hidden]){grid-template-columns:1fr}#accodein{text-transform:uppercase}#account .row .go{font-size:21px;min-height:46px}
+#acform .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(40%,1fr));gap:10px}#accodein{letter-spacing:.2em}#account .row .go{font-size:21px;min-height:46px}
 #account[open]{animation:fadein .2s}#account[open] #acpanel{animation:acin .34s cubic-bezier(.2,1.1,.4,1) backwards}@keyframes acin{from{translate:60%;opacity:0}}
 @container(max-height:350px){#acpanel{padding-top:10px;gap:8px}#achead{font-size:30px}#acrow button{height:150px}#acform{gap:6px}#acform input{height:42px}#acform label{margin:0;line-height:1.1}#account .go{min-height:44px}#account .row button{min-height:42px}#acpanel{padding-bottom:8px}}
 @container(max-height:300px){#achead{display:none}#account[data-view=in] #acme{display:none}}
@@ -60,19 +60,20 @@ const CSS = `#account{left:calc(-1*var(--l));right:calc(-1*var(--r));width:auto;
 @container (orientation:portrait){#acart{background-size:auto 62%}#acart::after{background:linear-gradient(#0000 15%,#140a22 40%)}#aclogo{width:70%;left:20px;bottom:auto;top:24%}#acpanel{top:36%;width:100%;padding:18px 20px}#account::before{display:none}}
 @media(prefers-reduced-motion:reduce){#account[open],#account[open] #acpanel{animation:none}}`;
 
-const WHY = { name: 'A name has 3 to 16 letters, numbers or _.', taken: 'That name is taken. Try another one.', wrong: 'That name and password do not match.', wait: 'Too many tries. Wait 15 minutes, then try again.', code: 'That name and secret code do not match.', save: 'This save could not be stored online.' };
-const LEAST = ON ? 6 : 4; WHY.password = `A password has at least ${LEAST} characters.`;
+const WHY = { name: 'A name has 3 to 16 letters, numbers or _.', taken: 'That name is taken. Try another one.', wrong: 'That name and password do not match.', wait: 'Too many tries. Wait 15 minutes, then try again.', mail: 'That email address does not look right.', code: 'That code is not right, or it has run out.', later: 'Too many emails. Try again in an hour.', send: 'The email could not be sent. Try again later.', save: 'This save could not be stored online.' };
+const LEAST = ON ? 6 : 4, MAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;".]{2,}$/; WHY.password = `A password has at least ${LEAST} characters.`;
 // what each view shows: its title, the boxes to fill in and the word on the big button
 const VIEWS = {
-  pick: { head: "Who's playing?" }, me: { head: 'Your account' }, code: { head: 'Your secret code' }, in: { pass: 'current-password', go: 'Log in' }, other: { head: 'Log in', name: 1, pass: 'current-password', go: 'Log in' },
-  join: { head: 'Sign up', name: 1, pass: 'new-password', go: 'Sign up' }, up: { head: 'Play on any phone', name: 1, pass: 'new-password', go: 'Go online' }, forgot: { head: 'New password', name: 1, code: 1, pass: 'new-password', go: 'Save' }, newcode: { pass: 'current-password', go: 'New secret code' },
+  pick: { head: "Who's playing?" }, me: { head: 'Your account' }, in: { pass: 'current-password', go: 'Log in' }, other: { head: 'Log in', name: 1, pass: 'current-password', go: 'Log in' },
+  join: { head: 'Sign up', name: 1, mail: ON, pass: 'new-password', go: 'Sign up' }, up: { head: 'Play on any phone', name: 1, mail: 1, pass: 'new-password', go: 'Go online' },
+  forgot: { head: 'Forgot password', name: 1, go: 'Email me a code' }, renew: { head: 'New password', code: 1, pass: 'new-password', go: 'Save' }, mail: { head: 'Change email', mail: 1, pass: 'current-password', go: 'Save' },
 };
 
 // bundle(): everything the player has right now; absorb(save): takes in what another phone did; calm(): nothing would be interrupted
 export function makeAccount(G, { bundle, absorb, calm }) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-  let all = read(), view = '', who = null, then = null, busy = null, over = false; const say = t => { $('acsay').textContent = t; }, set = (name, d) => { all = { ...all, list: all.list.map(a => a.name === name ? { ...a, ...d } : a) }; write(all); }, find = name => all.list.find(a => a.name.toLowerCase() === name.toLowerCase()), secret = on => { $('acpass').type = on ? 'password' : 'text'; $('acsee').textContent = on ? 'Show' : 'Hide'; };
+  let all = read(), view = '', who = null, asked = '', busy = null, over = false; const say = t => { $('acsay').textContent = t; }, set = (name, d) => { all = { ...all, list: all.list.map(a => a.name === name ? { ...a, ...d } : a) }; write(all); }, find = name => all.list.find(a => a.name.toLowerCase() === name.toLowerCase()), secret = on => { $('acpass').type = on ? 'password' : 'text'; $('acsee').textContent = on ? 'Show' : 'Hide'; };
   const wrong = t => { say(t); G.motion.jolt($('acform')); G.sound.play('guard'); };
 
   // A picture of the ninja as it stands there now, small enough to keep many of them.
@@ -91,23 +92,21 @@ export function makeAccount(G, { bundle, absorb, calm }) {
 
   const label = () => { const on = all.on && find(all.on), again = on && on.online && !on.token; $('acct').textContent = again ? 'Log in again' : all.on || 'Sign up or log in'; $('acct').classList.toggle('go', !on || !!again); $('firstlogin').hidden = !!all.on; $('firstlogin').textContent = ON || all.list.length ? 'Log in' : 'Sign up'; };
   const paint = () => {
-    const V = VIEWS[view], on = all.on && find(all.on), me = view === 'me', shown = me || view === 'newcode' ? on : who, is = (id, yes) => { $(id).hidden = !yes; }; $('account').dataset.view = view;
+    const V = VIEWS[view], on = all.on && find(all.on), me = view === 'me', shown = me ? on : who, is = (id, yes) => { $(id).hidden = !yes; }; $('account').dataset.view = view;
     $('achead').textContent = V.head || ''; is('achead', V.head); is('acrow', view === 'pick' || me); if (!$('acrow').hidden) $('acrow').replaceChildren(...all.list.filter(a => a.name !== all.on).sort((a, b) => (b.name === all.last) - (a.name === all.last)).map(card), more());
     is('acme', me || !V.head); if (!$('acme').hidden) { const f = fact(shown); $('acwho').textContent = shown.name; $('acrank').textContent = f.text; $('acpic').replaceChildren(face(shown)); $('acpic').style.setProperty('--a', f.color); }
-    is('acform', V.go); is('acnamed', V.name); is('accoded', V.code); is('accode', view === 'code'); if (V.go) { $('acgo').textContent = V.go; $('acpass').autocomplete = V.pass; $('acplabel').textContent = view === 'forgot' ? 'New password' : 'Password'; }
-    is('acup', ON && me && !(on.online && on.token)); $('acup').textContent = on?.online ? 'Log in again' : 'Play on any phone'; is('acnew2', ON && me && on.online && on.token); is('acforget', ON && (view === 'other' || view === 'in' && who.online)); is('acoff', view === 'in' && who.online && who.name !== all.on && (blankSave(who.save) || core(who.save) === who.core));
-    is('acswap', ON ? /^(pick|join|up)$/.test(view) : view === 'join' && all.list.length && !all.on); is('acgot', view === 'code'); is('acno', !me && view !== 'code'); $('acno').textContent = G.fresh && !all.on && /^(pick|join)$/.test(view) ? 'Play without an account' : 'Back'; is('acback', me); is('acout', me);
-    say(view === 'code' ? 'Write it down. If you forget your password, this code is the only way back in.' : view === 'join' ? ON ? '' : 'Keep your password safe. It cannot be reset.' : view === 'in' && !all.on && !G.fresh ? `${G.maker.name} stays on this phone and is back when you log out.` : '');
+    is('acform', V.go); is('acnamed', V.name); is('acmailed', V.mail); is('accoded', V.code); is('acpassed', V.pass); if (V.go) { $('acgo').textContent = V.go; $('acpass').autocomplete = V.pass || 'off'; $('acplabel').textContent = view === 'renew' ? 'New password' : 'Password'; }
+    is('acup', ON && me && !(on.online && on.token)); $('acup').textContent = on?.online ? 'Log in again' : 'Play on any phone'; is('acmail2', ON && me && on.online && on.token); is('acforget', ON && (view === 'other' || view === 'in' && who.online)); is('acoff', view === 'in' && who.online && who.name !== all.on && (blankSave(who.save) || core(who.save) === who.core));
+    is('acswap', ON ? /^(pick|join|up)$/.test(view) : view === 'join' && all.list.length && !all.on); is('acno', !me); $('acno').textContent = G.fresh && !all.on && /^(pick|join)$/.test(view) ? 'Play without an account' : 'Back'; is('acback', me); is('acout', me);
+    say(view === 'renew' ? 'Check your email for the code. Look in spam too.' : view === 'join' ? ON ? '' : 'Keep your password safe. It cannot be reset.' : view === 'in' && !all.on && !G.fresh ? `${G.maker.name} stays on this phone and is back when you log out.` : '');
   };
   const show = to => {
-    const typed = $('acname').value, own = (G.maker.name || '').replace(/\W/g, '').slice(0, 16); view = to; $('acname').value = to === 'up' ? all.on : to === 'forgot' ? who?.name || typed : to === 'join' && !G.fresh && !all.on && own.length > 2 && !find(own) ? own : ''; $('acpass').value = $('accodein').value = ''; secret(true); paint();
+    const typed = $('acname').value, own = (G.maker.name || '').replace(/\W/g, '').slice(0, 16); view = to; $('acname').value = to === 'up' ? all.on : to === 'forgot' ? who?.name || typed : to === 'join' && !G.fresh && !all.on && own.length > 2 && !find(own) ? own : ''; $('acpass').value = $('accodein').value = $('acmail').value = ''; secret(true); paint();
     if (!$('account').open) open($('account')); else G.motion.slide($('acpanel'), 40);
     // the password box is the one thing to do there; elsewhere a keyboard that jumps up would hide the screen
-    (/^(in|newcode)$/.test(to) ? $('acpass') : $('achead')).focus({ preventScroll: true });
+    (to === 'in' ? $('acpass') : to === 'renew' ? $('accodein') : $('achead')).focus({ preventScroll: true });
   };
   const start = () => { who = null; if (all.on) { const pic = picture(); if (pic) try { set(all.on, { pic }); } catch (e) { console.error(e); } } show(all.on ? 'me' : all.list.length ? 'pick' : 'join'); }, leave = () => { shut($('account')); G.sound.play('gong'); G.motion.burst(); };
-  // the code is shown once; what comes after it waits for the button
-  const tell = (code, next) => { then = next; $('accode').textContent = code; show('code'); };
   const lock = async pass => { const salt = hex(crypto.getRandomValues(new Uint8Array(16))); return { salt, pass: await scramble(pass, salt) }; }, fits = async (a, pass) => !!a?.salt && await scramble(pass, a.salt) === a.pass;
 
   // ---------- keeping the save online. One at a time; it plays on when there is no connection and catches up later
@@ -134,15 +133,15 @@ export function makeAccount(G, { bundle, absorb, calm }) {
   };
   const guest = () => all.on ? all.guest : G.fresh ? null : bundle();
 
-  const join = async (name, pass) => {
-    if (!/^\w{3,16}$/.test(name)) return wrong(WHY.name); const here = find(name), up = view === 'up'; if (here && !(up && here.name === all.on)) return wrong(ON ? WHY.taken : 'That name is taken on this phone.'); if (pass.length < LEAST) return wrong(WHY.password);
+  const join = async (name, pass, mail) => {
+    if (!/^\w{3,16}$/.test(name)) return wrong(WHY.name); const here = find(name), up = view === 'up'; if (here && !(up && here.name === all.on)) return wrong(ON ? WHY.taken : 'That name is taken on this phone.'); if (ON && !MAIL.test(mail)) return wrong(WHY.mail); if (pass.length < LEAST) return wrong(WHY.password);
     // a new player next to the one who is in starts from nothing; otherwise the ninja on the phone comes along
-    const d = G.fresh || all.on && !up ? null : bundle(), a = { name, ...await lock(pass), save: null }; let code;
-    if (ON) { const r = await call('nw_signup', { p_name: name, p_pass: pass, p_save: d }); if (r.error) return wrong(WHY[r.error] || 'That did not work. Try again.'); code = r.code; Object.assign(a, { online: true, token: r.token, rev: r.rev, core: d && core(d) }); }
-    if (up) { all = { ...all, list: all.list.map(x => x.name === all.on ? { ...x, ...a, save: x.save } : x), on: name, last: name }; write(all); label(); return tell(code, leave); }
-    if (all.on) { const next = async () => swap({ ...all, list: await kept(), on: name, last: name }, {}); all = { ...all, list: [...all.list, a] }; write(all); return code ? tell(code, next) : next(); }
+    const d = G.fresh || all.on && !up ? null : bundle(), a = { name, ...await lock(pass), save: null };
+    if (ON) { const r = await call('nw_signup', { p_name: name, p_pass: pass, p_mail: mail, p_save: d }); if (r.error) return wrong(WHY[r.error] || 'That did not work. Try again.'); Object.assign(a, { online: true, token: r.token, rev: r.rev, core: d && core(d) }); }
+    if (up) { all = { ...all, list: all.list.map(x => x.name === all.on ? { ...x, ...a, save: x.save } : x), on: name, last: name }; write(all); label(); return leave(); }
+    if (all.on) { all = { ...all, list: [...all.list, a] }; write(all); return swap({ ...all, list: await kept(), on: name, last: name }, {}); }
     const next = { ...all, list: [...all.list, a], on: name, last: name }; write(next); all = next;
-    if (G.fresh && !$('firstname').value) $('firstname').value = name; label(); code ? tell(code, leave) : leave();
+    if (G.fresh && !$('firstname').value) $('firstname').value = name; label(); leave();
   };
   // an account that is only on this phone, or any account on it while there is no connection
   const local = async a => { const list = await kept(); swap({ ...all, list, on: a.name, last: a.name, guest: guest() }, a.save); };
@@ -160,21 +159,23 @@ export function makeAccount(G, { bundle, absorb, calm }) {
     let r; try { r = await call('nw_login', { p_name: name, p_pass: pass }); } catch (e) { if (a && a.name !== all.on && await fits(a, pass)) return local(a); throw e; }
     if (r.error === 'wrong') return a && !a.online && await fits(a, pass) ? local(a) : no(); if (r.error) return wrong(WHY[r.error] || 'That did not work. Try again.'); return land(r, pass);
   };
-  const reset = async (name, pass) => { if (pass.length < LEAST) return wrong(WHY.password); const r = await call('nw_reset', { p_name: name, p_code: $('accodein').value, p_pass: pass }); if (r.error) return wrong(WHY[r.error] || 'That did not work. Try again.'); tell(r.code, () => land(r, pass)); };
-  const renew = async (name, pass) => { const r = await call('nw_code', { p_name: name, p_pass: pass }); if (r.error) return wrong(r.error === 'wrong' ? 'That password is not right.' : WHY[r.error]); tell(r.code, () => show('me')); };
+  // a forgotten password: a code to the player's email, then the new password. Whether the player exists is not told
+  const ask = async name => { if (!/^\w{3,16}$/.test(name)) return wrong(WHY.name); const r = await call('nw-mail', { name }, { wait: 20000 }); if (r.error) return wrong(WHY[r.error] || 'That did not work. Try again.'); asked = find(name)?.name || name; show('renew'); };
+  const renew = async (_, pass) => { if (!/^\d{6}$/.test($('accodein').value.replace(/\D/g, ''))) return wrong('The code has 6 numbers.'); if (pass.length < LEAST) return wrong(WHY.password); const r = await call('nw_reset', { p_name: asked, p_code: $('accodein').value, p_pass: pass }); if (r.error) return wrong(WHY[r.error] || 'That did not work. Try again.'); return land(r, pass); };
+  const remail = async (_, pass, mail) => { if (!MAIL.test(mail)) return wrong(WHY.mail); const r = await call('nw_mail', { p_name: all.on, p_pass: pass, p_mail: mail }); if (r.error) return wrong(r.error === 'wrong' ? 'That password is not right.' : WHY[r.error] || 'That did not work. Try again.'); show('me'); say('Email changed.'); };
 
   const wait = async (b, f) => { if (b.disabled) return; const word = b.textContent; b.disabled = true; if (ON) b.textContent = 'One moment'; try { await f(); } catch (e) { console.warn(e); say(/fetch|network|abort|time|nw_/i.test(`${e.name} ${e.message}`) ? 'No connection. Check your internet, then try again.' : 'That could not be saved on this phone.'); } b.disabled = false; if (b.textContent === 'One moment') b.textContent = word; };
   $('acform').onsubmit = e => {
     e.preventDefault(); const boxes = [...$('acform').querySelectorAll('input')].filter(i => i.getClientRects().length), at = boxes.indexOf(document.activeElement); if (at >= 0 && at < boxes.length - 1 && !boxes.at(-1).value) return boxes[at + 1].focus();
-    const name = view === 'newcode' ? all.on : view === 'in' ? who.name : $('acname').value.trim(), pass = $('acpass').value; wait($('acgo'), () => ({ join, up: join, forgot: reset, newcode: renew }[view] || enter)(name, pass));
+    const name = view === 'in' ? who.name : $('acname').value.trim(), pass = $('acpass').value; wait($('acgo'), () => ({ join, up: join, forgot: ask, renew, mail: remail }[view] || enter)(name, pass, $('acmail').value.trim()));
   };
   $('acout').onclick = () => wait($('acout'), async () => { const list = await kept(); swap({ ...all, on: null, guest: null, list }, all.guest); });
-  $('acgot').onclick = () => { const f = then; then = null; wait($('acgot'), async () => f?.()); }; $('acup').onclick = () => { if (!find(all.on).online) return show('up'); who = find(all.on); show('in'); }; $('acnew2').onclick = () => show('newcode'); $('acforget').onclick = () => show('forgot');
+  $('acup').onclick = () => { if (!find(all.on).online) return show('up'); who = find(all.on); show('in'); }; $('acmail2').onclick = () => show('mail'); $('acforget').onclick = () => show('forgot');
   $('acoff').onclick = () => { all = { ...all, list: all.list.filter(a => a !== who && a.name !== who.name), last: '' }; write(all); label(); show(all.on ? 'me' : all.list.length ? 'pick' : 'join'); };
   $('acswap').onclick = () => { who = null; show(ON ? 'other' : 'pick'); }; $('acsee').onclick = () => secret($('acpass').type === 'text'); $('acct').onclick = $('firstlogin').onclick = start; $('acback').onclick = () => shut($('account'));
-  $('acno').onclick = () => { if (view === 'forgot') return show(who ? 'in' : 'other'); if (view === 'pick' || view === 'join' && !all.on && !all.list.length) return shut($('account')); if (view === 'join' && G.fresh && !all.on) return shut($('account')); show(all.on ? 'me' : all.list.length ? 'pick' : 'join'); };
+  $('acno').onclick = () => { if (view === 'renew') { show('forgot'); $('acname').value = asked; return; } if (view === 'forgot') return show(who ? 'in' : 'other'); if (view === 'pick' || view === 'join' && !all.on && !all.list.length) return shut($('account')); if (view === 'join' && G.fresh && !all.on) return shut($('account')); show(all.on ? 'me' : all.list.length ? 'pick' : 'join'); };
   // an iPhone scrolls the page to show the box above the keyboard and can leave it there
-  $('acname').onblur = $('acpass').onblur = $('accodein').onblur = () => scrollTo(0, 0);
+  $('acname').onblur = $('acpass').onblur = $('accodein').onblur = $('acmail').onblur = () => scrollTo(0, 0);
   label(); if (G.fresh && !all.on) start(); if (G.fresh && all.on && !$('firstname').value) $('firstname').value = all.on;
   const away = () => { if (!over) sync(true); };
   return { start() { if (!ON) return; sync(); setInterval(() => { if (!document.hidden) sync(); }, 20000); addEventListener('pagehide', away); addEventListener('online', () => sync()); document.addEventListener('visibilitychange', () => { if (document.hidden) away(); }); }, greet() { if (swapped && all.on && !G.fresh) { swapped = false; G.dojo.title(`Welcome back, ${all.on}`, 2.6); G.motion.burst(); } } };
