@@ -50,6 +50,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `origins.js` Origins: everything about the ninja on one screen (looks, race, souls, powers, weapons, record, settings) and the way to change it. It shows and chooses what is there already and hands nothing out. Race, Forms, Fusion, the creator and the others open on top of it, and it is back when they close; from the world it borrows the dojo and leads back to the same spot. The home buttons it replaced are still in the page, hidden, because it presses them (test: `tests/origins.cjs`)
 - `account.js` sign up and log in: online accounts that follow the player from phone to phone (off until `ON` is set; without it accounts stay on the device), each with its own ninja and progress
 - `server/accounts.sql` the database side of the accounts
+- `server/nw-mail/index.ts` the mailer for a forgotten password: a Supabase edge function (JWT check off) that sends the code through Brevo. Its secrets are `NW_MAIL_KEY` and `NW_MAIL_FROM`
 - `online.js` playing online: server list, other players in the world, challenges, and the line a duel runs over; `api/online.js` the servers, one Vercel function over WebSockets with nothing stored. In a duel each phone decides what happens to its own ninja (`ninja-fight.js`)
 - `app.js`, `sw.js`, `manifest.webmanifest` the installable app
 
