@@ -228,7 +228,7 @@ function realmTick(f, dt) {
 // ---------- beam clash: two great attacks let go at the same moment lock in the middle
 const beaming = f => /^(Sig|Blast)/.test(f.n.current) && !!f.casting, PULL = 17, LONG = 6.5;
 export function beamLock(f) {
-  const g = f.game, o = f.foe; f.shots++; if (g.net?.show) return false; if (g.lock) return true; f.released = g.time; if (g.state !== 'fight' || o.dead || o.grunt || f.grunt || o.away || held(o)) return false; const m = o.n.moves[o.n.current], left = beaming(o) && o.n.time < m.hit ? (m.hit - o.n.time) / (o.n.speed || 1) : 9, both = left < 0.6 || beaming(o) && g.time - o.released < 0.45; if (!both) return false; startLock(g); g.net?.send('clash', [1]); return true;
+  const g = f.game, o = f.foe; f.shots++; if (g.net?.show || o.game !== g) return false; if (g.lock) return true; f.released = g.time; if (g.state !== 'fight' || o.dead || o.grunt || f.grunt || o.away || held(o)) return false; const m = o.n.moves[o.n.current], left = beaming(o) && o.n.time < m.hit ? (m.hit - o.n.time) / (o.n.speed || 1) : 9, both = left < 0.6 || beaming(o) && g.time - o.released < 0.45; if (!both) return false; startLock(g); g.net?.send('clash', [1]); return true;
 }
 export function startLock(g) {
   if (g.lock) return; const a1 = g.hero, b1 = g.rival, C = [a1.colors, b1.colors]; for (const f of [a1, b1]) { f.shots++; f.casting = null; f.want = null; f.combo = 0; f.tapped = 0; f.away = 0; f.n.show(true); f.n.rest = 'Idle'; f.n.play('T_lock'); }

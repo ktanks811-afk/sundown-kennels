@@ -14,7 +14,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.Mat
 // below which part of their health a rival can be bitten; how long the bite, the giant rising and the end take; how long the ring takes to close
 export const WEAK = 0.38; const HIT = 0.36, BITE = 1.05, RISE = 1.9, FALL = 1.15, GONE = 2.1, LIMIT = 48, GIANT = 1.8;
 // what the soul is like in the mind, by how likely the player is to endure it
-export const giantOf = odds => ({ full: Math.round(320 + 430 * (1 - odds)), power: 0.66 + 0.74 * (1 - odds), speed: 0.92 + 0.12 * (1 - odds), tough: 1 });
+export const giantOf = odds => ({ full: Math.round(340 + 460 * (1 - odds)), power: 0.85 + 1.25 * (1 - odds), speed: 0.92 + 0.16 * (1 - odds), tough: 1 });
 const twisted = soul => { const f = { ...frameOf(strainOf(Array(5).fill(soul)), 1.5) }; f.tall = 0; f.arm += 0.26; f.hunch += 0.22; return f; };
 
 export function makeSoulMind(G, g, { say, soulOf, onEnd }) {

@@ -75,4 +75,5 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
     TOUCH=1 node tests/run.cjs tests/sounds.cjs 844 390   # recorded hits (screams.cjs: the yell while powering up); where they come from: tools/sounds/README.md
     TOUCH=1 node tests/run.cjs tests/account.cjs 844 390   # accounts on the device; account-online.cjs and accounts.sql test the online ones against a local database
     node tests/online.cjs                       # two players: servers, challenges, duels, a dropped line (npm install first; SITE_URL=... tests a live site)
+    node tests/waves.cjs                        # demon waves with two players side by side; N=4 for a full team
     node tests/app.cjs <a copy of this folder>       # offline play and updating
