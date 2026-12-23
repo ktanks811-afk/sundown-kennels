@@ -23,6 +23,8 @@ export const song = {
   },
   seek(t) { try { audio.currentTime = t; } catch {} },
   loudness(k) { audio.volume = LOUD * k; }, get playing() { return over ? '' : now?.file || ''; },
+  // for the radio (radio.js): a song played once has come to its end, or could not be loaded
+  get ended() { return !!now && audio.ended; }, get failed() { return gone; },
   // quiet for a moment and on again, without losing the place
   rest(on) { if (on) audio.pause(); else if (!over) audio.play().catch(() => {}); },
   // the player went into the world: fade out. An iPhone does not let a page change the volume, there it just ends
