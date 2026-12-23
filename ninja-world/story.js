@@ -155,12 +155,15 @@ export function makeStory(G, { enter, home }, kept) {
   };
   const open = (i = upTo()) => { if (!G.power) return $('gift').click(); at = i; document.body.classList.add('saga'); paint(); sound.play('bigswing'); saga.querySelector('[aria-pressed=true]')?.scrollIntoView?.({ inline: 'center', block: 'nearest' }); }, shut = () => { if ($('songs')) tunes.stop(); document.body.classList.remove('saga'); saga.replaceChildren(); badge(); };
   const button = $('hstory'), badge = () => button.classList.toggle('new', !of(BOOKS[0]).done.size || !seen); button.onclick = shelf; badge();
-  tale.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; e.preventDefault(); story.press(); }); skipB.onclick = () => story.skip();
+  // a finger that draws, and the arrow keys for the same (story-rune.js)
+  let touch = null; const finger = e => { if (!scene?.shot?.trace) return; scene.finger = [G.view.x(e) / G.view.w * 2 - 1, 1 - G.view.y(e) / G.view.h * 2]; }, keys = {}, arrows = (e, on) => { if (!/^Arrow/.test(e.code)) return; keys[e.code] = on; if (!scene?.shot?.trace) return; e.preventDefault(); story.steer((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0)); }; addEventListener('keydown', e => arrows(e, true)); addEventListener('keyup', e => arrows(e, false));
+  tale.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; e.preventDefault(); touch = e.pointerId; finger(e); story.press(); }); addEventListener('pointermove', e => { if (touch === e.pointerId) finger(e); }); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (touch !== e.pointerId) return; touch = null; if (scene) scene.finger = null; }); skipB.onclick = () => story.skip();
   addEventListener('keydown', e => { if (story.where !== 'scene' || e.repeat) return; if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); story.press(); } });
   const story = {
     singing: false, racing: false, books: BOOKS, tunes, shelf, get race() { return race; }, get state() { return now(); }, get told() { return [BOOKS.reduce((n, b) => n + of(b).done.size, 0), BOOKS.reduce((n, b) => n + b.eps.length, 0)]; }, get book() { return B; }, set book(id) { B = ALL.find(b => b.id === id) || B; }, get on() { return !!run; }, get run() { return run; }, get scene() { return scene; }, open, shut, play, stop,
     get where() { if (document.body.classList.contains('saga')) return 'saga'; if (!run) return ''; if (!pick.hidden || won.classList.contains('on')) return 'tale'; return document.body.classList.contains('taling') ? 'scene' : ''; },
     press() { if (scene && !busy) scene.press(); }, skip() { if (scene && !busy && !scene.over) { sound.play('dodge'); scene.skip(); } },
+    steer(x, y) { if (scene) scene.stick = [x, y]; },
     // to any step of the episode at once, for tests
     jump(k) { endScene(); endRace(); run.k = k - 1; stepOn(); },
     // Escape and the controller's B: leaves a screen, or skips

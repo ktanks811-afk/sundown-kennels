@@ -12,6 +12,7 @@ module.exports=async({p,run,shot})=>{
   for(let q=0;q<120;q++){const s=await at();if(!s||s.i>TO)break;const marks=s.i<FROM?[]:s.at?[0.3,0.62,0.95]:[0.7];
    for(const m of marks){await p.evaluate(([i,t])=>{const s=__g.G.story.scene;let g=0;while(s.i===i&&s.t<t&&g++<900)__g.step(1/30);__g.draw();__g.draw()},[s.i,s.d*m]);await shot(`s${BOOK==='starless'?'':BOOK}${EP}${K}${N}_${String(n++).padStart(3,'0')}`);}
    if(s.i===s.n-1&&ALL)break;
+   if(await p.evaluate(()=>!!__g.G.story.scene.shot.trace&&(__g.G.story.scene.bag.rune.finish(),true)))await shot(`s${BOOK==='starless'?'':BOOK}${EP}${K}${N}_${String(n++).padStart(3,'0')}`);
    if(s.c){await p.evaluate(w=>document.querySelector(`#talepick .w${w}`).click(),W||1);}
    else await p.evaluate(i=>{const s=__g.G.story.scene;let g=0;while(__g.G.story.scene===s&&!s.over&&s.i===i&&g++<900)__g.step(1/30)},s.i);}
   console.log(BOOK,'EP',EP,'step',K,n,'pictures');}
