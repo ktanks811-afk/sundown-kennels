@@ -19,7 +19,7 @@ export const beastHeight = rank => 60 + rank;
 
 export function makeBeastForm(G, C) {
   const { hero, sound, calm, motion } = G, { world, scene, camera, pos, vel, puff, pieces, craters, view } = C, fx = new BeastFX(scene, calm), button = $('beast'), a = V(), b = V(), c = V(), dir = V(), look = V(), eye = V();
-  let on = false, beast = null, H = 75, power = 1, stage = '', t = 0, facing = 0, air = false, vy = 0, speed = 0, shake = 0, chain = 0, queued = false, landed = [], clock = 0, tilt = 0, dist = 150, lookT = 0, glow = ['#fff', '#fff'], aimed = null, breath = null, fast = false, pound = false, treeT = 0, sway = 0, bright = 0, name = '', sinceHit = 9, downWas = false, downTap = false, form = null, wet = false, camH = 0;
+  let on = false, beast = null, H = 75, power = 1, stage = '', t = 0, facing = 0, air = false, vy = 0, speed = 0, shake = 0, chain = 0, queued = false, landed = [], clock = 0, tilt = 0, dist = 150, lookT = 0, glow = ['#fff', '#fff'], aimed = null, breath = null, fast = false, pound = false, treeT = 0, sway = 0, bright = 0, name = '', sinceHit = 9, downWas = false, downTap = false, form = null, wet = false, camH = 0, wish = 0, told = -9;
   const titans = () => C.titans?.() || null, foe = () => { const T = titans(); return T?.now && T.now.hp > 0 ? T.now : null; };
   const floor = (x, z) => Math.max(world.heightAt(x, z), -0.30 * H), bump = k => { shake = calm ? 0 : Math.max(shake, k); }, dusty = (x, z) => world.heightAt(x, z) < 0 ? '#ffffff' : C.dust(x, z);
   const cloud = (x, y, z, n, s, v) => { const tone = dusty(x, z); for (let i = 0; i < n; i++) { const w = i / n * 6.283 + Math.random(); puff(x + Math.cos(w) * s, y + s * 0.3, z + Math.sin(w) * s, s * (0.6 + 0.7 * Math.random()), v, tone); } };
@@ -39,8 +39,15 @@ export function makeBeastForm(G, C) {
   const api = {
     get on() { return on; }, get power() { return power; }, set power(v) { power = v; }, get stage() { return stage; }, get beast() { return beast; }, get height() { return H; }, get air() { return air; }, get facing() { return facing; }, get ray() { return breath?.ray ? [breath.end.x, breath.end.y, breath.end.z].map(Math.round) : null; }, fx,
     get able() { return !!hero.form?.race && !hero.transforming && G.grind.open('beast'); }, get ready() { return !on && api.able && power >= 0.999 && beastReady(hero.form.race); },
-    toggle() { if (on) return api.end(); if (!C.usable() || !api.able || C.casting() > 0) return; if (power < 0.999) { sound.play('empty'); motion.jolt(button, 0.6); return; } if (!beastReady(hero.form.race)) { loadBeast(hero.form.race).then(() => { if (!on && C.usable() && api.able) api.begin(); }).catch(() => C.banner('The beast did not load', 'Check your connection')); return; } api.begin(); },
+    toggle() {
+      if (on) return api.end(); if (!C.usable() || !hero.form?.race) return;
+      // not strong enough yet: say what it takes
+      if (!G.grind.open('beast')) { sound.play('guard'); motion.jolt(button, 0.8); if (clock - told > 3) { told = clock; C.banner('Beast locked', `Opens at race level ${G.grind.at('beast')}. Yours is ${G.kin.level}`); } return; }
+      // in the middle of a move: it comes out as soon as that is over
+      if (hero.transforming || C.casting() > 0) { wish = clock + 4; return; } wish = 0; if (power < 0.999) { sound.play('empty'); motion.jolt(button, 0.6); return; } if (!beastReady(hero.form.race)) { motion.jolt(button, 0.6); loadBeast(hero.form.race).then(() => { if (!on && C.usable() && api.able) api.begin(); }).catch(() => C.banner('The beast did not load', 'Check your connection')); return; } api.begin();
+    },
     begin() {
+      wish = 0;
       form = hero.form; on = true; stage = 'rise'; t = 0; chain = 0; queued = false; breath = null; pound = false; H = beastHeight(form.rank); const L = beastLook(form); glow = [...form.glow]; name = NAMES[form.race]; beast = new Beast(form.race, L, H / 2); beast.object.visible = false; scene.add(beast.object);
       facing = view.facing; vy = speed = 0; vel.set(0, 0, 0); air = pos.y - floor(pos.x, pos.z) > 0.4 * H; if (!air) pos.y = Math.max(0, world.floorAt(pos.x, pos.z, pos.y)); dist = 16; camH = 2; shake = 0; landed = []; C.begin(); beast.move.onStep = tread; document.body.classList.add('beast'); document.body.classList.remove('beastup');
       G.giant = { scale: H / 2, radius: 0.24 * H, reach: 0.75 * H, power: form.boost.power, tough: form.boost.tough, hurt: api.hurt, shove(x, z) { vel.x += x; vel.z += z; } };
@@ -56,13 +63,13 @@ export function makeBeastForm(G, C) {
     cast() { if (stage !== 'live' || breath || !beast.move.free && beast.move.name !== 'land') return; if (power < BREATH + 0.02) return sound.play('empty'); power -= BREATH; const K = beast.play('beam'); breath = { t: 0, tick: 0, shot: false, K, end: V(), aim: V() }; sound.play('gather', { level: 300 }); fx.gather(mouth, 0.5 * H, glow, K.hits[0]); },
     slam() { if (stage !== 'live' || breath) return; if (air) { if (!pound) { pound = true; vy = Math.min(vy, -1.2 * H); sound.play('dash'); } return; } if (beast.move.free) { beast.play('slam'); landed = []; sound.play('bigswing'); roar(1, 60); } },
     // the strength comes back while the ninja is out
-    idle(dt) { clock += dt; power = Math.min(1, power + dt / RESTS); fx.step(dt); if (hero.form?.race && !beastReady(hero.form.race) && !(lookT > clock)) { lookT = clock + 8; loadBeast(hero.form.race).catch(() => {}); } paint(); },
+    idle(dt) { clock += dt; power = Math.min(1, power + dt / RESTS); fx.step(dt); if (hero.form?.race && !beastReady(hero.form.race) && !(lookT > clock)) { lookT = clock + 8; loadBeast(hero.form.race).catch(() => {}); } if (wish > clock && C.casting() <= 0 && !hero.transforming) api.toggle(); if (!on) paint(); },
     step,
   };
   // the breath is broken off, and its light goes out with it
   const endLine = () => { const l = breath?.line; if (!l) return; breath.line = null; l.end(); C.scars()?.impact(breath.end, 0.26 * H, glow, { deep: 0.4, quiet: true }); };
   const hush = () => { endLine(); if (breath?.ray) fx.end(breath.ray); breath = null; };
-  const paint = () => { const show = on || !!hero.form?.race && !hero.transforming; if (button.hidden === show) { button.hidden = !show; if (show) motion.pop(button, 1.6); } if (!show) return; const text = on ? 'Ninja' : 'Beast'; if (button.lastElementChild.textContent !== text) button.lastElementChild.textContent = text; button.style.setProperty('--cd', (1 - power).toFixed(3)); button.style.setProperty('--glow', (on ? glow : hero.form.glow)[0]); button.classList.toggle('full', !on && power >= 0.999); button.classList.toggle('low', on && power < 0.2); };
+  const paint = () => { const show = on || !!hero.form?.race && !hero.transforming; if (button.hidden === show) { button.hidden = !show; if (show) motion.pop(button, 1.6); } if (!show) return; const text = on ? 'Ninja' : 'Beast'; if (button.lastElementChild.textContent !== text) { button.lastElementChild.textContent = text; button.removeAttribute('aria-label'); } button.style.setProperty('--cd', (1 - power).toFixed(3)); button.style.setProperty('--glow', (on ? glow : hero.form.glow)[0]); const shut = !on && !G.grind.open('beast'); if (button.classList.contains('closed') !== shut) { button.classList.toggle('closed', shut); button.dataset.at = G.grind.at('beast'); button.setAttribute('aria-label', shut ? `Beast, race level ${G.grind.at('beast')}` : 'Beast'); } button.classList.toggle('full', !on && !shut && power >= 0.999); button.classList.toggle('low', on && power < 0.2); };
   const mouth = o => { beast.spot('head', beast.info.mouth || [0, 1.5, 1], o); return o; };
   const tread = L => { if (stage !== 'live') return; const p = L.foot.getWorldPosition(V()), run = beast.move.run; sound.play('thud'); bump(0.5 + 1.1 * run); cloud(p.x, floor(p.x, p.z), p.z, 2 + Math.round(2 * run), H * 0.045, H * 0.22); clear(p.x, p.z, 0.10 * H, true); };
   const swing = () => { const clip = ['swipeL', 'swipeR', 'bite'][chain % 3]; chain++; queued = false; landed = []; aimed = near(1.5 * H); if (aimed) facing = Math.atan2(aimed.x - pos.x, aimed.z - pos.z); else if (Math.hypot(...C.input().slice(0, 2)) > 0.2) facing += wrap(Math.atan2(vel.x, vel.z) - facing) * 0.7; beast.play(clip, 1.05); sound.play('bigswing'); if (clip === 'bite') roar(0.9, 40); };
