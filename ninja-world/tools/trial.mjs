@@ -1,7 +1,7 @@
 // node tools/trial.mjs <new folder>   makes a copy of the game for a private Claude page, to try updates before they go live.
 // Such a page cannot reach the servers, so online play is left out there. It gets a button that unlocks everything, and leads back to earning it, instead.
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('..', import.meta.url)), out = process.argv[2
 if (!out) throw new Error('Say which folder to write to');
 const FILES = JSON.parse(readFileSync(join(root, 'sw.js'), 'utf8').match(/^const FILES = (.*);$/m)[1]);
 const put = (from, to = from) => { mkdirSync(dirname(join(out, to)), { recursive: true }); cpSync(join(root, from), join(out, to)); };
-for (const f of Object.keys(FILES)) if (!/webmanifest$|^song\.m4a$|^icons\/(icon|maskable|apple)/.test(f)) put(f);
+for (const f of Object.keys(FILES)) if (!/webmanifest$|^song\.m4a$|^songs\/|^icons\/(icon|maskable|apple)/.test(f)) put(f);
 for (const f of ['fonts/LICENSE-bangers', 'fonts/LICENSE-barlow-condensed', 'vendor/three/LICENSE']) put(f, `${f}.txt`);
 
 const swap = (file, ...pairs) => {
@@ -37,4 +37,7 @@ swap('game.js', ['  // ---------- sound, sleep and touch', `  // ---------- only
 // Claude pages take mp3, not m4a
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(root, 'song.m4a'), '-map', '0:a', '-map_metadata', '-1', '-b:a', '160k', join(out, 'song.mp3')]);
 swap('song.js', ["'song.m4a'", "'song.mp3'"]);
+mkdirSync(join(out, 'songs'), { recursive: true });
+for (const f of readdirSync(join(root, 'songs')).filter(f => f.endsWith('.m4a'))) execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(root, 'songs', f), '-map', '0:a', '-map_metadata', '-1', '-b:a', '128k', join(out, 'songs', f.replace('.m4a', '.mp3'))]);
+swap('tunes.js', ['.m4a`', '.mp3`']);
 console.log('written to', out);

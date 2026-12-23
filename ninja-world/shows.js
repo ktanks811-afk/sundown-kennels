@@ -47,7 +47,7 @@ export function makeShows(G, { others, send, look, bodyOf, paletteOf, stepsOf, m
   const colours = p => p ? [...p.cloth, ...p.hair, p.glow].map(c => '#' + new THREE.Color(c).getHexString()) : 0;
   const who = f => { const n = f.n, own = n === hero, W = n.worn, foe = f.side && G.duel.foe; return [own ? '' : String(f.name || foe?.name || 'Rival').slice(0, 24), f.level || 1, Math.round(f.full || 1000), f.side, packKin(f.kin), own ? '' : W.look, own ? 0 : W.src, own ? 0 : colours(W.paint), f.weapon?.id || 'fists', n.arms?.step || 0, n.arms?.shape || 1, f.tool?.id || '', packFusion(f.fuse)]; };
   const cast = F => {
-    const r = X().dueling, C = X().crowd.fight, up = C ? [r2(C.s.lo), r2(C.s.hi)] : r.event ? [r2(r.y - 8), r2(r.y)] : 0;
+    const r = X().dueling, C = X().crowd.fight, up = C ? [r2(C.s.lo), r2(C.s.hi)] : r.up ? r.up.map(r2) : r.event ? [r2(r.y - 8), r2(r.y)] : 0;
     return { r: [r2(r.x), r2(r.y), r2(r.z)], up, out: C ? C.L.map(f => f.id).filter(Number.isFinite) : [], f: F.all.slice(0, MOST).map(who) };
   };
   const picture = F => {
@@ -134,7 +134,7 @@ export function makeShows(G, { others, send, look, bodyOf, paletteOf, stepsOf, m
     return {
       scene, fx, bodies, get ready() { return !!worn; }, get show() { return show; }, get fight() { return F; }, picture, moment, get far() { return far; },
       take(s) { show = s; s.stage = this; worn = 0; first = true; skyOn = false; if (F) { F.sky.on = false; F.sky.at.set(0, 0, 0); fx.floor = undefined; fx.lift = null; F.cast = []; } build(); },
-      leave() { ult?.end(); ult = flow = null; wild?.clear(); if (F) { F.lock = F.realm = null; for (const f of F.all) techReset(f); F.sky.on = false; } fx.clear(); for (const n of bodies) { n.arms.tricks.clear(); if (n.form) n.powerDown(); n.show(false); } for (const t of tags) t.hidden = true; if (show) show.stage = null; show = null; worn = 0; },
+      leave() { sound.hush(); ult?.end(); ult = flow = null; wild?.clear(); if (F) { F.lock = F.realm = null; for (const f of F.all) techReset(f); F.sky.on = false; } fx.clear(); for (const n of bodies) { n.arms.tricks.clear(); if (n.form) n.powerDown(); n.show(false); } for (const t of tags) t.hidden = true; if (show) show.stage = null; show = null; worn = 0; },
       step(dt, cam, d) {
         far = d; const s = show; if (!F) return void build(); if (worn !== s.v) dress(s); if (!worn) return; base.copy(s.c.ring).add(F.sky.at); F.time += dt;
         const w = X().world, S1 = G.stage; hemi.color.copy(S1.hemi.color); hemi.groundColor.copy(S1.hemi.groundColor); hemi.intensity = S1.hemi.intensity; sun.color.copy(S1.sun.color); sun.intensity = S1.sun.intensity; const mid = F.hero.pos; sun.position.copy(mid).addScaledVector(w.sunDir, 7); sun.target.position.copy(mid); catcher.visible = !skyOn; sun.shadow.autoUpdate = far < 90; sun.castShadow = far < 90;

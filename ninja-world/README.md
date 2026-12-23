@@ -44,6 +44,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 - `ninja-weapons.js` weapon and item models and numbers; `ninja-poses.js` and `ninja-arms.js` how they are held and swung; `ninja-armfx.js` cuts, throws and weapon specials; `ninja-tricks.js` afterimages, clones and flash steps. A weapon's moves replace the bare-hand moves of the same name, so the fight rules stay the same
 - `motion.js` scene wipes, speed lines and pops; the slants and entrances are at the end of the styles in `index.html`; the living home screen is in `dojo.js` and `stage.js`
 - `pad.js` game controllers: which button does what, and moving through menus
+- `origins.js` Origins: everything about the ninja on one screen (looks, race, souls, powers, weapons, record, settings) and the way to change it. It shows and chooses what is there already and hands nothing out. Race, Forms, Fusion, the creator and the others open on top of it, and it is back when they close; from the world it borrows the dojo and leads back to the same spot. The home buttons it replaced are still in the page, hidden, because it presses them (test: `tests/origins.cjs`)
 - `account.js` sign up and log in: accounts kept on the device, each with its own ninja and progress
 - `online.js` playing online: server list, other players in the world, challenges, and the line a duel runs over; `api/online.js` the servers, one Vercel function over WebSockets with nothing stored. In a duel each phone decides what happens to its own ninja (`ninja-fight.js`)
 - `app.js`, `sw.js`, `manifest.webmanifest` the installable app
@@ -65,6 +66,7 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
     TOUCH=1 node tests/run.cjs tests/titans.cjs 844 390   # titans (titan-bot.cjs: how hard they are)
     TOUCH=1 node tests/run.cjs tests/tag.cjs 844 390     # tag team, moment by moment (tagfight.cjs: whole fights, win rates)
     TOUCH=1 node tests/run.cjs tests/watch.cjs 844 390   # auto fight: the button and taking over (auto.cjs: whole fights, win rates, what the camera shows)
+    TOUCH=1 node tests/run.cjs tests/sounds.cjs 844 390   # recorded hits (screams.cjs: the yell while powering up); where they come from: tools/sounds/README.md
     TOUCH=1 node tests/run.cjs tests/account.cjs 844 390   # accounts
     node tests/online.cjs                       # two players: servers, challenges, duels, a dropped line (npm install first; SITE_URL=... tests a live site)
     node tests/app.cjs <a copy of this folder>       # offline play and updating

@@ -18,6 +18,7 @@ import { bodyLook } from './lineage.js';
 import { readKin } from './race-fight.js';
 import { isRaceId, raceOf, readId, RACES } from './races.js';
 import { makeShows } from './shows.js';
+import { DOJO } from './grounds.js';
 import { Beast, beastLook, loadBeast, beastReady } from './beasts.js';
 import { BeastFX } from './beast-fx.js';
 import { clipOf } from './beast-moves.js';
@@ -51,7 +52,7 @@ export function makeOnline(G, enter) {
   };
   const hangUp = () => { want = false; clearTimeout(wait); const a = ws, b = next; ws = next = null; a?.close(); b?.close(); };
   const giveUp = () => { const was = joined(); hangUp(); next = null; fails = 0; clear(); servers = null; if (duel) lose(); if (was) G.busy('Lost the server', 3); paint(); };
-  const clear = () => { shows.clear(); if (live) { live = false; for (const k of ['crowd', 'camps', 'events', 'scars']) G.explore[k].server(null); } others.forEach(drop); others.clear(); room = going = -1; asking = null; if (asked) { asked = null; shut($('asked')); } };
+  const clear = () => { if ($('spot').open) shut($('spot')); shows.clear(); if (live) { live = false; for (const k of ['crowd', 'camps', 'events', 'scars']) G.explore[k].server(null); } others.forEach(drop); others.clear(); room = going = -1; asking = null; if (asked) { asked = null; shut($('asked')); } };
   const quit = () => { if (duel) endDuel(); if (joined()) send({ t: 'leave' }); clear(); if (want) hangUp(); told = ''; paint(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden && want && !ws && !next) connect(); });
 
@@ -77,7 +78,7 @@ export function makeOnline(G, enter) {
     event(m) { G.explore.events.told(m, m.id); },
     crowd(m) { G.explore.crowd.told(m, m.id); },
     v(m) { if (others.has(m.id)) shows.hear(m); },
-    ask(m) { const o = others.get(m.id); if (!o || duel || asked || G.duel?.on || !G.rival || !inWorld() || G.explore.market.on) return send({ t: 'nah', id: m.id }); asked = o; for (const d of ['net', 'all']) if ($(d).open) shut($(d)); $('shut').click(); $('askname').textContent = `${o.me.name} wants to duel`; $('asksub').textContent = rank(o); open($('asked')); sound.play('gong'); },
+    ask(m) { const o = others.get(m.id); if (!o || duel || asked || G.duel?.on || !G.rival || !inWorld() || G.explore.market.on) return send({ t: 'nah', id: m.id }); asked = o; for (const d of ['net', 'spot', 'all']) if ($(d).open) shut($(d)); $('shut').click(); $('askname').textContent = `${o.me.name} wants to duel`; $('asksub').textContent = [rank(o), G.explore.grounds.name(m.place)].filter(Boolean).join('. '); open($('asked')); sound.play('gong'); },
     unask(m) { if (asked?.id !== m.id) return; asked = null; shut($('asked')); },
     no(m) { if (asking !== m.id) return; asking = null; G.busy((WHY[m.why] || WHY.busy)(nameOf(m.id)), 2.5); paint(); },
     duel(m) { prepare(m).catch(e => { console.error(e); send({ t: 'quit' }); duel = null; G.busy('The duel could not start', 3); }); },
@@ -97,23 +98,30 @@ export function makeOnline(G, enter) {
   const look = async outfit => { const W = await G.maker.load(); try { return W.build({ ...defaultOutfit(), ...(outfit || {}) }); } catch (e) { console.error(e); return W.build(defaultOutfit()); } };
   const paletteOf = (o, level) => { const d = defaultOutfit(), hex = v => /^#[0-9a-f]{3,8}$/i.test(v) ? v : '#ffffff', f = o || d; return { cloth: [0, 1, 2].map(i => hex(f.colors?.[i] ?? d.colors[i])), hair: [hex(f.hairRoot ?? d.hairRoot), hex(f.hairTip ?? d.hairTip)], glow: formOf(level).glow[0] }; };
   const prepare = async m => {
-    asking = asked = null; $('msg').textContent = ''; for (const d of ['net', 'asked', 'all']) if ($(d).open) shut($(d)); $('shut').click(); G.explore.market.close(); const o = others.get(m.id); if (!o || !G.rival || !inWorld()) return send({ t: 'quit' }); G.busy(`Duel with ${o.me.name}`);
-    const rings = G.explore.rings, d = duel = { id: m.id, o, ring: rings[m.ring % rings.length], up: false, shown: false, done: false, foe: {} }; const L = await look(o.me.outfit); if (duel !== d) return; d.look = L; L.src = ['@', o.id]; if (JSON.stringify(me()) !== told) tell(); send({ t: 'ready' });
+    asking = asked = null; $('msg').textContent = ''; for (const d of ['net', 'asked', 'spot', 'all']) if ($(d).open) shut($(d)); $('shut').click(); G.explore.market.close(); const o = others.get(m.id); if (!o || !G.rival || !inWorld()) return send({ t: 'quit' }); const Y = G.explore.grounds, place = Y.valid(m.place) ? m.place : [0, 0, 0]; G.busy(`Duel with ${o.me.name}. ${Y.name(place)}`);
+    const d = duel = { id: m.id, o, place, up: false, shown: false, done: false, foe: {} }; const L = await look(o.me.outfit); if (duel !== d) return; d.look = L; L.src = ['@', o.id]; if (JSON.stringify(me()) !== told) tell(); send({ t: 'ready' });
   };
   const begin = () => {
     const d = duel, { o } = d, f = formOf(o.me.level); d.up = d.done = d.gone = false; d.late = null; d.why = ''; d.at = performance.now();
     d.foe = Object.assign(d.foe, { name: o.me.name, palette: paletteOf(o.me.outfit, o.me.level), level: f.level, difficulty: 1, worth: WORTH.practice, purse: PURSE.practice, weapon: weaponOf(o.me.weapon), tool: o.me.tool, net: { id: o.id, pose: o.me.pose, steps: stepsOf(o.me), life: o.me.life, fusion: o.me.fusion, stats: statsFor(f.element, G.training.might(f.rank, f.element)), ranks: o.me.ranks, kin: o.me.kin, body: bodyOf(o.me), weapon: weaponOf, tool: toolOf, send: (t, s) => send(s ? { t, s } : { t }) },
-      onEnd: won => { const n = d.foe.name; return d.why === 'time' ? 'Time is up.' : d.why === 'ko' ? '' : won ? `${n} left the duel.` : 'You lost the connection.'; }, onAgain() { if (JSON.stringify(me()) !== told) tell(); send({ t: 'ready' }); }, onLeave() { if (duel === d) { duel = null; send({ t: 'quit' }); } G.rival.dress(null); G.rival.evolve(null); paint(); } });
-    const go = () => { if (duel !== d) return; $('msg').textContent = ''; if (!d.shown) { d.shown = true; for (const x of others.values()) hide(x); G.rival.dress(d.look); G.explore.versus(d.ring, d.foe); } else G.duel.versus(d.foe); d.up = true; d.late?.(); if (d.gone) G.duel.gone(leftWord(d)); };
+      onEnd: won => { const n = d.foe.name; return d.why === 'time' ? 'Time is up.' : d.why === 'ko' ? '' : won ? `${n} left the duel.` : 'You lost the connection.'; }, onAgain() { if (JSON.stringify(me()) !== told) tell(); send({ t: 'ready' }); }, onLeave() { if (duel === d) { duel = null; send({ t: 'quit' }); } G.explore.grounds.close(); G.rival.dress(null); G.rival.evolve(null); paint(); } });
+    const go = () => { if (duel !== d) return; $('msg').textContent = ''; if (!d.shown) { d.shown = true; for (const x of others.values()) hide(x); G.rival.dress(d.look); G.explore.versus(G.explore.grounds.open(d.place), d.foe); } else G.duel.versus(d.foe); d.up = true; d.late?.(); if (d.gone) G.duel.gone(leftWord(d)); };
     G.motion.wipe(go);
   };
   const leftWord = d => /ko|time/.test(d.why) ? `${d.foe.name} left.` : '';      // otherwise the result has said it
   const endDuel = () => { const d = duel; if (!d) return; if (d.shown) G.duel.leave(); if (duel === d) { duel = null; send({ t: 'quit' }); $('msg').textContent = ''; } };
   // the line was gone for too long and the server ended the duel
   const lose = () => { const d = duel; if (!d) return; if (d.shown && d.up && !d.done) { d.done = true; d.why = 'lost'; G.duel.fight.finish(false); } d.gone = true; if (d.shown) G.duel.gone(''); else { duel = null; $('msg').textContent = ''; } };
+  // a challenge: first where to fight, right here, at a random place or in the closest dojo, then it goes out
+  let target = null, spots = {}; const busySpots = () => [...others.values()].filter(o => o.busy && o.there).map(o => o.goal).concat([...shows.list.values()].map(s => s.c.ring));
   const challenge = o => {
-    if (!o || duel || !joined() || !G.rival) return; if (asking) send({ t: 'unask' }); asking = o.id; let best = 0, low = 1e9; const p = G.explore.pos; G.explore.rings.forEach((r, i) => { const l = Math.hypot(r.x - p.x, r.z - p.z); if (l < low) { low = l; best = i; } }); send({ t: 'ask', to: o.id, ring: best }); if ($('net').open) shut($('net')); sound.play('dash'); G.busy(`Waiting for ${o.me.name}`, 21); paint();
+    if (!o || duel || !joined() || !G.rival) return; const Y = G.explore.grounds, p = G.explore.pos, busy = busySpots(); target = o.id; spots = { here: Y.here(p, busy), wild: null, dojo: Y.dojo(p, busy) }; if ($('net').open) shut($('net'));
+    $('spothead').textContent = `Duel ${o.me.name}`; $('spothere').lastElementChild.textContent = Y.name(spots.here); $('spotdojo').lastElementChild.textContent = Y.name(spots.dojo); $('spotdojo').hidden = spots.here[0] === DOJO; open($('spot'));
   };
+  const ask = kind => {
+    const o = others.get(target), Y = G.explore.grounds; if ($('spot').open) shut($('spot')); if (duel || !joined()) return; if (!o) return G.busy('They left', 2.5); if (asking) send({ t: 'unask' }); asking = o.id; send({ t: 'ask', to: o.id, place: spots[kind] || Y.wild(busySpots()) }); sound.play('dash'); G.busy(`Waiting for ${o.me.name}`, 21); paint();
+  };
+  for (const k of ['here', 'wild', 'dojo']) $('spot' + k).onclick = () => ask(k); $('spotno').onclick = () => shut($('spot'));
   $('askyes').onclick = () => { if (!asked) return; send({ t: 'yes', id: asked.id }); G.busy(`Duel with ${asked.me.name}`, 8); asked = null; shut($('asked')); }; $('askno').onclick = () => shut($('asked'));
   $('asked').addEventListener('close', () => { if (asked) { send({ t: 'nah', id: asked.id }); asked = null; } });
 
@@ -164,6 +172,7 @@ export function makeOnline(G, enter) {
   return {
     shows, draw(renderer, camera) { if (joined()) shows.draw(renderer, camera); }, quit, challenge, lobby, players: () => joined() ? [...others.values()].filter(o => o.there) : [], get joined() { return joined(); }, get dueling() { return !!duel; }, get closest() { return closest; }, get bodies() { return pool.filter(b => b.o).length; }, others,
     step(dt, base, cam, busy) {
+      document.body.classList.toggle('online', joined());
       if (!joined()) { $('meet').hidden = true; return; } shows.report(dt); shows.step(dt, cam); if (!duel?.shown) draw(dt, base, cam); const c = closest; $('meet').hidden = !c; if (c && $('meet').textContent !== `Duel ${c.me.name}`) $('meet').textContent = `Duel ${c.me.name}`;
       if ((since += dt) > 0.12) { since = 0; const p = G.explore.pos, r = hero.object.rotation, s = [r2(p.x), r2(p.y), r2(p.z), r2(Math.atan2(Math.sin(r.y), Math.cos(r.y))), r2(r.x), hero.starts, hero.transforming ? 'PowerUp' : hero.current, r2(hero.speed < 0.1 ? 1 : hero.speed), hero.form?.level || 0], B = G.explore.beast, _ = B.on && B.beast && (s[3] = r2(Math.atan2(Math.sin(B.facing), Math.cos(B.facing))), s.push(B.beast.move.name || '', Math.round(B.height)), B.ray && s.push(...B.ray)), m = JSON.stringify({ t: 'w', s, b: busy ? 1 : 0 }); if (m !== this.last || (this.still = (this.still || 0) + 1) > 8) { this.last = m; this.still = 0; if (ws?.readyState === 1) ws.send(m); } }
       if ((check += dt) > 1) { check = 0; if (!duel && JSON.stringify(me()) !== told) tell(); if ($('net').open) paint(); if (!duel && !asking && !asked && ws && !next && Date.now() - born > REFRESH) connect(); }

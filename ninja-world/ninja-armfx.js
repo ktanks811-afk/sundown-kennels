@@ -1,5 +1,6 @@
 // What weapons do when they connect: cut marks, blades clashing, thrown tools, and the signature art of every weapon.
 import * as THREE from 'three';
+import { meeting } from './hits.js';
 import { buildTool } from './ninja-weapons.js';
 import { starArt } from './ninja-techs.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TAU = Math.PI * 2, ease = t => 1 - (1 - Math.min(1, t)) ** 3;
@@ -17,7 +18,7 @@ export function cutMark(fx, at, f, heavy, turn = null) {
   } else { const e = fx.add(0.22, put => { const s = new THREE.Shape(), n = 9; for (let i = 0; i < n * 2; i++) { const a = i / n * Math.PI, r = i % 2 ? 0.42 : 1 - (i % 3) * 0.15; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } const g = new THREE.ShapeGeometry(s); return [put(g, flat(c, 0.95), 8), put(g.clone().scale(0.6, 0.6, 1), flat('#ffffff'), 9)]; }, (P, u) => P.forEach(m => { m.scale.setScalar((heavy ? 0.75 : 0.45) * (0.5 + 0.6 * ease(u * 2))); m.material.opacity = 1 - u * u; }), at); e.g.lookAt(at.clone().sub(d)); }
 }
 export function clash(a, b, g) {
-  const at = a.chest(V()).lerp(b.chest(V()), 0.5); g.sound?.play('clang'); g.shake(0.7); g.fx.flash(at, '#fff3b0', 0.8, 0.2); g.fx.ring(at, '#ffffff', { size: 1.3, life: 0.3, flat: false, dir: a.chest(V()) }); g.fx.spray(at, ['#fff3b0', '#ffb040', '#ffffff'], { n: 34, speed: 6.5, size: 0.04, life: 0.6 }); g.emit('clash', a);
+  const at = a.chest(V()).lerp(b.chest(V()), 0.5); g.sound?.strike(meeting(a.weapon, b.weapon), 'clang'); g.shake(0.7); g.fx.flash(at, '#fff3b0', 0.8, 0.2); g.fx.ring(at, '#ffffff', { size: 1.3, life: 0.3, flat: false, dir: a.chest(V()) }); g.fx.spray(at, ['#fff3b0', '#ffb040', '#ffffff'], { n: 34, speed: 6.5, size: 0.04, life: 0.6 }); g.emit('clash', a);
   for (const f of [a, b]) { f.struck = true; f.freeze = 0.12; f.want = null; f.safe = 0.25; f.n.play('GuardHit'); f.gain(0.05); const d = ahead(f); f.pos.addScaledVector(d, -0.25); g.bound(f); }
 }
 

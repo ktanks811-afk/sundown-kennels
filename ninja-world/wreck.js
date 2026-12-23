@@ -33,6 +33,7 @@ export class Craters {
 const LOOKS = {
   canyon: { kinds: ['rock', 'wall', 'rock'], rock: '#b5502f', wood: '#8a5636', leaf: '#8fae4e', ground: '#a9532f' }, forest: { kinds: ['tree', 'wall', 'rock'], rock: '#8f9684', wood: '#6b4630', leaf: '#4f9f45', ground: '#b9a88c' }, snow: { kinds: ['pine', 'rock', 'wall'], rock: '#9fb0cc', wood: '#5a3d30', leaf: '#cfe2ee', ground: '#b9bcc6' }, desert: { kinds: ['rock', 'wall', 'pillar'], rock: '#d6a55f', wood: '#a06a3e', leaf: '#5caa62', ground: '#c9b48f' },
   ash: { kinds: ['rock', 'pillar', 'rock'], rock: '#5c414a', wood: '#3a2a34', leaf: '#3a2a34', ground: '#8f7a78' }, blossom: { kinds: ['tree', 'wall', 'pillar'], rock: '#a8a0a4', wood: '#6b4630', leaf: '#f59cbf', ground: '#c9b48f' }, crystal: { kinds: ['shard', 'rock', 'shard'], rock: '#5d5496', wood: '#5d5496', leaf: '#b79bff', ground: '#a79cc0' },
+  dojo: { kinds: ['dummy', 'dummy', 'dummy'], rock: '#ecd08a', wood: '#7a4f38', leaf: '#c8362f', ground: '#c9bd7c' },
 };
 export const lookOf = biome => ['forest', 'forest', 'forest', 'canyon', 'desert', 'snow', 'ash', 'forest', 'blossom', 'crystal', 'forest'][biome] || 'forest';
 const MAKE = {
@@ -43,13 +44,14 @@ const MAKE = {
   pine: (k, L) => { k.cyl(0.14, 0.22, 1.4, 6, L.wood); for (const [r, y, h] of [[1.05, 0.9, 1.7], [0.8, 1.8, 1.5], [0.5, 2.7, 1.4]]) k.add(new THREE.ConeGeometry(r, h, 7).translate(0, h / 2, 0), '#5f8f86', xf(0, y, 0, y), { top: L.leaf }); return [0.42, 4]; },
   shard: (k, L) => { for (const [x, z, h, a, b] of [[0, 0, 2.5, 0.1, 0.1], [0.45, 0.15, 1.6, -0.4, 0.3], [-0.4, 0.25, 1.4, 0.3, -0.5]]) k.add(new THREE.CylinderGeometry(0, 0.34, h, 5).translate(0, h / 2, 0), '#7c5fe6', xf(x, -0.1, z, a, 1, a, b), { top: '#e9dcff', tint: -1 }); return [0.6, 2.2]; },
 };
+MAKE.dummy = (k, L) => { k.cyl(0.6, 0.7, 0.24, 12, '#3a2630'); k.cyl(0.13, 0.15, 2, 8, L.wood); k.cyl(0.36, 0.42, 1.05, 10, '#d9b36a', 0, 0.62, 0, { top: L.rock }); for (const h of [0.72, 1.1, 1.5]) k.cyl(0.44, 0.44, 0.07, 10, L.leaf, 0, h); k.ball(0.27, L.rock, 0, 1.95, 0); k.add(new THREE.CylinderGeometry(0.07, 0.07, 1.5, 7).rotateZ(Math.PI / 2), L.wood, xf(0, 1.42, 0)); return [0.5, 2.2]; };      // straw dummies of a dojo
 const SPOTS = [[6.7, -3.3], [-5.9, -4.6], [7.4, 1.3]];
 
 export function makeWreck({ scene, fx, sound }) {
   const pieces = new Pieces(scene, 130), craters = new Craters(scene, 9), mat = propMaterial(), made = {}, props = []; let look = LOOKS.canyon; const line = V(), v = V();
   const clear = () => { for (const p of props) scene.remove(p.o); props.length = 0; craters.clear(); };
   const model = (name, kind) => made[name + kind] ||= (() => { const k = new Kit(), [r, h] = MAKE[kind](k, LOOKS[name]); return { g: k.geometry(), r, h }; })();
-  const tones = p => p.kind === 'tree' ? [look.wood, look.leaf, look.leaf] : p.kind === 'pine' ? [look.wood, look.leaf, '#5f8f86'] : p.kind === 'wall' ? [look.wood, look.wood, '#3a2630'] : p.kind === 'shard' ? ['#b79bff', '#7c5fe6'] : [look.rock, '#fff4e0', look.rock];
+  const tones = p => p.kind === 'tree' ? [look.wood, look.leaf, look.leaf] : p.kind === 'pine' ? [look.wood, look.leaf, '#5f8f86'] : p.kind === 'wall' ? [look.wood, look.wood, '#3a2630'] : p.kind === 'dummy' ? [look.rock, look.leaf, look.wood] : p.kind === 'shard' ? ['#b79bff', '#7c5fe6'] : [look.rock, '#fff4e0', look.rock];
   const api = {
     props, scar: null, air: false, get ground() { return look.ground; },
     set(name) { clear(); look = LOOKS[name] || LOOKS.canyon; look.kinds.forEach((kind, i) => { for (const s of [1, -1]) { const { g, r, h } = model(LOOKS[name] ? name : 'canyon', kind), o = new THREE.Mesh(g, mat), [x, z] = SPOTS[i]; o.position.set(x * s, 0, z * s); o.rotation.y = Math.atan2(x * s, z * s); o.castShadow = o.receiveShadow = true; scene.add(o); props.push({ o, r, h, kind, at: o.position }); } }); },

@@ -5,7 +5,7 @@ module.exports=async({p,run,shot,boot})=>{
  const until=(f,a,t=60000)=>p.waitForFunction(f,a,{timeout:t,polling:60}),rest=ms=>p.waitForTimeout(ms),S=()=>p.evaluate(()=>{const S=__g.G.story,d=G=>__g.G.duel;return{where:S.where,run:S.run&&[S.run.i,S.run.k],scene:!!S.scene,duel:__g.G.duel.on,mode:__g.mode===__g.dojo?'dojo':'world',done:[...S.state.done],ends:[...S.state.ends],kept:S.state.kept,path:__g.G.kin.path,light:__g.G.kin.state.light,dark:__g.G.kin.state.dark,titan:__g.explore.titans.on}});
  await run(3);await p.evaluate(f=>{const S=__g.G.story;for(let i=0;i<f-1;i++)S.state.done.add(i)},FROM);
  const tap=async s=>{const b=await p.locator(s).boundingBox();if(!b)throw Error('no '+s);await p.touchscreen.tap(b.x+b.width/2,b.y+b.height/2);await rest(60);};
- await tap('#hstory');ok('episode screen',(await S()).where==='saga');await rest(450);await tap('#sagaplay');
+ await tap('#hstory');await rest(500);await tap('[data-book=starless]');ok('episode screen',(await S()).where==='saga');await rest(450);await tap('#sagaplay');
  const before=await p.evaluate(()=>__g.explore.state().pos);
  for(let e=FROM-1;e<TO;e++){
   let steps=0;for(;;){

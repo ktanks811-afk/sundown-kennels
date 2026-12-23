@@ -19,9 +19,11 @@ export function creator({ game, renderer, hero, onOpen, onClose, onBusy, onLoad,
   const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const k in props) k.startsWith('aria') || k === 'role' ? e.setAttribute(k, props[k]) : k === 'css' ? e.style.cssText = props[k] : e[k] = props[k]; e.append(...kids); return e; };
   document.head.append(el('style', { textContent: CSS }));
   const tabs = el('div', { className: 'tabs', role: 'tablist' }), body = el('div', { className: 'body' }), foot = el('div', { className: 'foot' }), root = el('div', { id: 'maker' }, tabs, body, foot), title = el('div', { id: 'makename' }), bar = el('div', { id: 'makebar' }); game.append(root, title, bar);
-  let W = null, loading = null, o = null, tab = 'body', chip = -1, past = [], job = 0;
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1 && s.slots) o = { ...defaultOutfit(), ...s }; } catch {}
-  const save = () => { try { o ? localStorage.setItem(KEY, JSON.stringify(o)) : localStorage.removeItem(KEY); } catch {} };
+  let W = null, loading = null, o = null, alias = '', tab = 'body', chip = -1, past = [], job = 0;
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1 && s.slots) o = { ...defaultOutfit(), ...s }; else if (typeof s?.name === 'string') alias = s.name.slice(0, 16); } catch {}
+  // the original ninja wears no outfit, but can have a name
+  const saved = () => o || (alias ? { v: 1, name: alias } : null);
+  const save = () => { try { saved() ? localStorage.setItem(KEY, JSON.stringify(saved())) : localStorage.removeItem(KEY); } catch {} };
   const ready = () => loading ||= loadWardrobe('wardrobe.glb', { onProgress: e => { onLoad?.(e.loaded); onBusy?.(`Loading the clothes, ${(e.loaded / 1048576).toFixed(1)} MB`); } }).then(w => { W = w; onBusy?.(''); return w; }).catch(e => { loading = null; onBusy?.(''); throw e; });
   const wear = () => { hero.dress(W.build(o)); title.textContent = o.name || 'Ninja'; };
   // every change goes through here, so it can be undone
@@ -83,16 +85,16 @@ export function creator({ game, renderer, hero, onOpen, onClose, onBusy, onLoad,
     el('button', { textContent: 'Done', className: 'go', onclick: () => close() }));
   let isOpen = false, after = null; const close = () => { if (!isOpen) return; isOpen = false; job++; document.body.classList.remove('making'); hero.travel = true; hero.rest = 'Idle'; hero.play('Idle'); save(); onClose?.(); const f = after; after = null; f?.(); };
   const api = {
-    get open() { return isOpen; }, get outfit() { return o; }, get name() { return o?.name || 'Ninja'; }, get focus() { return FOCUS[tab]; }, close, wardrobe: () => W,
+    get open() { return isOpen; }, get outfit() { return o; }, get saved() { return saved(); }, get name() { return o?.name || alias || 'Ninja'; }, rename(s) { s = String(s).trim().slice(0, 16) || 'Ninja'; if (o) o.name = s; else alias = s; save(); }, get focus() { return FOCUS[tab]; }, close, wardrobe: () => W,
     load: ready,
     // name: a new name to start with. done: what the last button says. onDone: called once when the creator closes
-    async show({ name = '', done = 'Done', onDone = null } = {}) { await ready(); if (!o) o = defaultOutfit(); if (name) o.name = name; after = onDone; bar.lastChild.textContent = done; isOpen = true; document.body.classList.add('making'); hero.travel = false; onOpen?.(); wear(); save(); paint(true); },
+    async show({ name = '', done = 'Done', onDone = null, tab: t = '' } = {}) { await ready(); if (t) { tab = t; chip = -1; } if (!o) o = { ...defaultOutfit(), ...(alias ? { name: alias } : {}) }; if (name) o.name = name; after = onDone; bar.lastChild.textContent = done; isOpen = true; document.body.classList.add('making'); hero.travel = false; onOpen?.(); wear(); save(); paint(true); },
     // put the saved character back on when the game starts
     async restore() { if (!o) return; await ready(); wear(); },
     // put on an outfit brought over from somewhere else
-    async adopt(s) { if (!s || s.v !== 1 || !s.slots) throw new Error('Not an outfit'); o = { ...defaultOutfit(), ...s }; past = []; await ready(); wear(); save(); },
+    async adopt(s) { if (s?.v === 1 && !s.slots && s.name) return api.rename(s.name); if (!s || s.v !== 1 || !s.slots) throw new Error('Not an outfit'); o = { ...defaultOutfit(), ...s }; past = []; await ready(); wear(); save(); },
     // back to the original ninja
-    reset() { o = null; past = []; save(); hero.dress(null); },
+    reset() { alias = o?.name || alias; o = null; past = []; save(); hero.dress(null); },
   };
   return api;
 }

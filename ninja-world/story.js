@@ -156,7 +156,7 @@ export function makeStory(G, { enter, home }, kept) {
   tale.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; e.preventDefault(); story.press(); }); skipB.onclick = () => story.skip();
   addEventListener('keydown', e => { if (story.where !== 'scene' || e.repeat) return; if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); story.press(); } });
   const story = {
-    singing: false, racing: false, books: BOOKS, tunes, shelf, get race() { return race; }, get state() { return now(); }, get book() { return B; }, set book(id) { B = BOOKS.find(b => b.id === id) || B; }, get on() { return !!run; }, get run() { return run; }, get scene() { return scene; }, open, shut, play, stop,
+    singing: false, racing: false, books: BOOKS, tunes, shelf, get race() { return race; }, get state() { return now(); }, get told() { return [BOOKS.reduce((n, b) => n + of(b).done.size, 0), BOOKS.reduce((n, b) => n + b.eps.length, 0)]; }, get book() { return B; }, set book(id) { B = BOOKS.find(b => b.id === id) || B; }, get on() { return !!run; }, get run() { return run; }, get scene() { return scene; }, open, shut, play, stop,
     get where() { if (document.body.classList.contains('saga')) return 'saga'; if (!run) return ''; if (!pick.hidden || won.classList.contains('on')) return 'tale'; return document.body.classList.contains('taling') ? 'scene' : ''; },
     press() { if (scene && !busy) scene.press(); }, skip() { if (scene && !busy && !scene.over) { sound.play('dodge'); scene.skip(); } },
     // to any step of the episode at once, for tests
