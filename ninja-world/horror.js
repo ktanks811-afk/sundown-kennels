@@ -41,7 +41,7 @@ const HEART = new THREE.SphereGeometry(1, 14, 10), MOB = 2, WILD = 11;
 export function makeHorror(G, g, say) {
   const { sound, motion, calm, stage, fx } = G, me = g.player, K = G.horror, el = (t, p) => Object.assign(document.createElement(t), p), body = (...x) => document.body.classList.toggle(...x), boneBtn = el('button', { innerHTML: BLADE, hidden: true }), box = el('div', { id: 'turned', hidden: true }), human = el('button', { className: 'human', textContent: 'Stay human' }), feed = el('button', { className: 'feed', textContent: 'Feed it' }), red = el('div', { id: 'bloody' });
   document.head.append(el('style', { textContent: CSS })); boneBtn.dataset.k = 'bone'; boneBtn.setAttribute('aria-label', 'Bone blade'); $('acts').append(boneBtn); box.append(human, el('i'), feed); $('hud').before(red); $('banner').before(box); for (const [q, k] of [[human, 'human'], [feed, 'feed']]) { q.onpointerdown = e => { e.preventDefault(); g.press(k); }; q.onclick = e => { if (e.detail === 0) g.press(k); }; }
-  let allowed = false, S = null, queue = [], shot = null, mob = [], making = null, biteAt = 0, armT = 0, once = false, clock = 0, spent = false, brutal = false, touched = new Set();
+  let drawT = 0, allowed = false, S = null, queue = [], shot = null, mob = [], making = null, biteAt = 0, armT = 0, once = false, clock = 0, spent = false, brutal = false, touched = new Set();
   const bloody = () => G.gore?.on !== false, H = f => f.hx, B = f => bodyOf(f.n), shake = k => { if (!calm) g.shake(k); }, chest = f => f.n.bone('Chest', V()), gush = (at, dir, k = 1) => G.gore?.burst(at.clone(), dir.clone(), k, true), full = f => f.full || 1000, facing = f => V(0, 0, 1).applyQuaternion(f.n.object.quaternion).setY(0).normalize();
   const hue = f => raceOf(f.kin?.race)?.glow || f.colors;
 
@@ -92,7 +92,7 @@ export function makeHorror(G, g, say) {
   };
   const cure = () => { const X = H(me), at = chest(me), c = ['#9fe8ff', '#ffffff']; X.turn = 0; X.bit = false; X.cured = true; brutal = true; me.hp = Math.min(full(me), me.hp + 0.2 * full(me)); me.shown = Math.max(me.shown, me.hp); me.energy = 1; fx.boom(at, c, 2); fx.ring(me.pos.clone().setY(0.06), c[0], { size: 4, life: 0.6, width: 0.14 }); fx.spray(at.clone(), c, { n: 40, speed: 4, gravity: -2, life: 1.1 }); sound.play('fuse'); motion.burst(c[0], 0.9); say('Still human', 1.5); };
   const draw = () => {
-    if (B(me).arm === 'gone' || me.n.arms?.id === 'bone' || me.hp < 0.16 * full(me) || !able() || !me.free) return sound.play('empty'); const old = me.n.arms.id;
+    if (B(me).arm === 'gone' || me.n.arms?.id === 'bone' || me.hp < 0.16 * full(me)) return sound.play('empty'); if (!able() || !me.free) { drawT = 2; return; } drawT = 0; const old = me.n.arms.id;
     play('blade', 1.15, [
       [0, () => { me.n.arms.equip('fists', { quiet: true }); H(me).weapon ??= old; apart(Math.max(2.2, S.foe.pos.distanceTo(me.pos))); me.n.play('H_Draw'); sound.play('slowin'); }], [0.22, () => { sound.play('gush'); gush(me.n.bone('LeftHand', V()), UP, 0.25); }], [0.44, () => { sound.play('bone'); shake(0.6); }],
       [WHEN.draw, () => { const at = me.n.bone('LeftHand', V()), t = me.n.time; me.n.arms.equip('bone', { quiet: true }); me.n.play('H_Draw'); me.n.actions.H_Draw.time = t; me.hp = Math.max(1, me.hp - 0.12 * full(me)); g.emit('damage', me, 0.12 * full(me)); gush(at, S.side.clone().setY(0.5), 0.4); G.gore?.drip(me, 3, null); sound.play('bone'); sound.play('slash'); shake(1.4); motion.burst('#efe4c8', 0.8); say('Bone blade', 1.2); H(me).blood = Math.min(1, H(me).blood + 0.2); }],
@@ -153,7 +153,7 @@ export function makeHorror(G, g, say) {
     off: false,      // for tests of something else
     get still() { return !!S; }, get scene() { return S?.id || ''; }, get mob() { return mob; }, prepare, get allowed() { return allowed; }, able, force(k) { ({ bite, turnFull, draw, regrow, berserk, shed, heart })[k](); }, loseArm: f => loseArm(f, f.foe), breakOff,
     begin(foe) {
-      allowed = !api.off && !foe.net && !foe.trial && !foe.me && !foe.task && !foe.tale && !foe.trying && !G.online?.joined; queue = []; spent = brutal = false; armT = -99; scarred(G.rival, foe.net?.scars); biteAt = allowed && (G.grind.all || !K.bit || R() < 0.4) ? 9 + R() * 12 : 0; if (allowed) prepare(); teachDemon(me.n);
+      allowed = !api.off && !foe.net && !foe.trial && !foe.me && !foe.task && !foe.tale && !foe.trying && !G.online?.joined; queue = []; drawT = 0; spent = brutal = false; armT = -99; scarred(G.rival, foe.net?.scars); biteAt = allowed && (G.grind.all || !K.bit || R() < 0.4) ? 9 + R() * 12 : 0; if (allowed) prepare(); teachDemon(me.n);
     },
     reset(f) { if (f === me) { if (S) { S.i = 1e9; S.hid?.forEach(o => { o.visible = true; }); S.heart?.removeFromParent(); S = null; body('horrid', false); } rearm(); body('wildly', false); hideMob(); shot = null; } f.hx = { power: 1, speed: 1, tough: 1, turn: 0, blood: 0, arm: 0, armT: 0, horn: 0, wild: 0, weapon: null }; if (f.n.layer) f.n.layer.reset(); touched.add(f); },
     clear() { for (const f of touched) { api.reset(f); f.hx = null; } touched.clear(); allowed = false; for (const q of [boneBtn, box]) q.hidden = true; red.style.opacity = 0; },
@@ -197,7 +197,7 @@ export function makeHorror(G, g, say) {
       if (g.state === 'fight') {
         const X = H(me); if (!X) return false; if (biteAt && mob.length && !g.team?.out && (biteAt -= t) <= 0 && me.hp < 0.9 * full(me)) { biteAt = 0; queue.push(bite); } if (!X.berserk && me.hp < 0.17 * full(me) && !me.dead && !queue.includes(berserk)) { X.berserk = true; queue.push(berserk); }
         if (g.auto?.on) { if (X.bit && !X.full && (X.fed = (X.fed || 0) - dt) < 0) { X.fed = 0.7; api.tap('feed'); } if (!X.drawn && clock > 0 && g.time - (X.t0 ??= g.time) > 14 && me.hp > 0.55 * full(me) && able() && me.free) { X.drawn = true; draw(); } }
-        if (queue.length && able()) queue.shift()();
+        if (queue.length && able()) queue.shift()(); else if (drawT > 0 && (drawT -= dt, able() && me.free)) draw();      // pressed in the middle of something: as soon as it can
       } pack(t); return !!S;
     },
     view(camAt, look, dt) {
