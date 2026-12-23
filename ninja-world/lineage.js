@@ -13,7 +13,7 @@ import { traitGear } from './race-gear.js';
 import { seal, erupt, artSound } from './race-arts.js';
 import { formOf, FORMS } from './ninja-forms.js';
 import { tricksOf } from './race-tricks.js';
-import { cleanSoul, elementAt, formWith, hybridName, mixTraits, tones } from './soul.js';
+import { cleanSoul, elementAt, formWith, hybridName, mixTraits, tones, SOUL } from './soul.js';
 import { TIERS, BORN, tierOf, packKin, cleanKin } from './race-fight.js';
 import { infoOf } from './skills.js';
 import { chanceOf } from './first.js';
@@ -110,7 +110,7 @@ export function makeLineage(G, kept) {
   // every soul eaten so far: one of them is part of the body, or none
   P.souls = () => {
     const now = soul(), card = (q, name, sub, c) => { const b = el('button', { className: 'eaten' }, el('b', { textContent: name }), el('span', { textContent: sub })); b.dataset.soul = q ? keyOf(q) : ''; b.style.background = `linear-gradient(105deg,${c[0]} 0 48%,${c[1]} 50%)`; b.setAttribute('aria-pressed', q === now); b.onclick = () => { if (soul() === q) return; S.soul = q ? keyOf(q) : ''; G.save(); merge(); title(); P.souls(); }; return b; }, r = raceOf(S.race);
-    const hunt = q => { const n = G.grind.soul(q.id), of = Math.max(1, G.grind.need()), b = el('div', { className: 'hunt' + (n >= of ? ' ripe' : '') }, el('b', { textContent: q.mark, ariaHidden: 'true' }), el('span', { textContent: `${Math.min(n, of)}/${of}` })); b.dataset.hunt = q.id; b.setAttribute('role', 'img'); b.setAttribute('aria-label', `${q.name} soul, ${Math.min(n, of)} of ${of}`); b.style.setProperty('--a', q.glow[0]); b.style.setProperty('--k', `${Math.min(1, n / of) * 100}%`); return b; };
+    const hunt = q => { const n = G.grind.soul(q.id), b = el('div', { className: 'hunt' + (n >= SOUL ? ' ripe' : '') }, el('b', { textContent: q.mark, ariaHidden: 'true' }), el('span', { textContent: n })); b.dataset.hunt = q.id; b.setAttribute('role', 'img'); b.setAttribute('aria-label', `${q.name} soul, ${n} pieces`); b.style.setProperty('--a', q.glow[0]); b.style.setProperty('--k', `${Math.min(1, n / SOUL) * 100}%`); return b; };
     page.replaceChildren(el('div', { className: 'hunts' }, ...RACES.map(hunt)), el('div', { className: 'eatens' }, card(null, `Pure ${r?.name || 'blood'}`, G.power || '', r?.glow || ['#35e0e6', '#1f9fb0']), ...[...S.souls].reverse().map(q => card(q, S.race ? hybridName(S.race, q) : raceOf(q.race).name, [raceOf(q.race).name, elementAt(q.el), q.who].filter(Boolean).join(', '), tones((r || RACES[0]).glow[0], q)))));
   };
   // the body takes the soul in, or lets it go

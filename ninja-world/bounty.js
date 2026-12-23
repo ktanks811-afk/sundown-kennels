@@ -9,6 +9,7 @@ import { open, shut } from './duel.js';
 import { ELS } from './fusion.js';
 import { FORMS } from './ninja-fighter.js';
 import { RACES, raceOf } from './races.js';
+import { SOUL } from './soul.js';
 export const TITLES = [[0, 'Stray'], [10, 'Blade'], [30, 'Hunter'], [75, 'Reaper'], [150, 'Warden'], [300, 'Warlord'], [500, 'Night King'], [800, 'Oni Breaker'], [1200, 'Sky Breaker'], [2000, 'Legend of the Isle']];
 export const FULL = 3, WEEK = [[150, 1, 0, 2], [200, 1, 1, 2], [250, 2, 1, 3], [300, 2, 1, 3], [400, 3, 2, 4], [500, 3, 2, 4], [1000, 6, 5, 12]];      // coins, crystal, spark, soul pieces
 export const streakBonus = run => Math.min(0.5, 0.1 * Math.max(0, run - 1)), SWAP = 50;
@@ -58,8 +59,8 @@ export function makeHunt(G, kept) {
   const prize = b => { const K = KINDS[b.k], work = K.work * b.of; return { points: Math.round(30 * work * (1 + 0.12 * (b.lv - 1))), coins: Math.round(5 * work) * 5, ...K.mats, soul: K.soul?.(b.of), piece: K.piece?.(b.of) }; };
   const count = (b, n = 1) => { if (full(b)) return; if (!touched.has(b)) touched.set(b, b.n); b.n = Math.min(b.of, b.n + n); }, each = (f, n) => { for (const b of S.list) if (f(b)) count(b, n); };
   const today = () => { const d = api.now(), k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; if (k > S.day) { S.day = k; S.today = 0; } };
-  // pieces go to the soul that is closest to being ready
-  const closest = () => { const need = G.grind.need(), L = RACES.filter(r => G.grind.soul(r.id) < need), most = Math.max(0, ...L.map(r => G.grind.soul(r.id))); return any(L.length ? L.filter(r => G.grind.soul(r.id) === most) : RACES); };
+  // pieces go to the soul the player knows best already
+  const closest = () => { const L = RACES.filter(r => G.grind.soul(r.id) < SOUL), most = Math.max(0, ...L.map(r => G.grind.soul(r.id))); return any(L.length ? L.filter(r => G.grind.soul(r.id) === most) : RACES); };
 
   // ---------- how things look
   const hue = b => b.k === 'race' ? raceOf(b.id).glow[0] : b.k === 'el' ? FORMS[b.id * 20].glow[0] : '#ffd23f', face = b => b.k === 'race' ? el('b', { textContent: raceOf(b.id).mark }) : svg(KINDS[b.k].icon);

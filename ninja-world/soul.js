@@ -12,6 +12,8 @@ import { teachRace } from './race-moves.js';
 import { SPECIALS, SIGNATURES } from './ninja-specials.js';
 
 export const cleanSoul = s => { const el = Math.round(+s?.el); return raceOf(s?.race) && el >= 0 && el < 15 ? { race: s.race, el } : null; };
+// pieces of one race that fill its sign: from there on more pieces do not help any further
+export const SOUL = 36;
 export const elementAt = i => FORMS[i * 20].element, elementIndex = level => Math.floor((Math.min(300, Math.max(1, level)) - 1) / 20);
 const HEAD = { kitsora: 'Kit', onikai: 'Oni', ryuuka: 'Ryu', tengari: 'Ten', volfen: 'Vol', gorum: 'Gor', abyssan: 'Aby', kumora: 'Kumo', novan: 'Nova', yureth: 'Yure' }, TAIL = { kitsora: 'sora', onikai: 'kai', ryuuka: 'ryu', tengari: 'gari', volfen: 'fen', gorum: 'rum', abyssan: 'ssan', kumora: 'mora', novan: 'van', yureth: 'reth' };
 export const hybridName = (race, soul) => !soul || !raceOf(race) ? raceOf(race)?.name || '' : race === soul.race ? `Twin ${raceOf(race).name}` : HEAD[race] + TAIL[soul.race];
