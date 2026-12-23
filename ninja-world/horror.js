@@ -68,7 +68,7 @@ export function makeHorror(G, g, say) {
   };
 
   // ---------- scenes: the fight waits while they play. Every cue happens once, also when the scene is skipped
-  const able = () => allowed && g.state === 'fight' && !S && g.hero === me && !g.net && !g.lock && !g.scene && !g.ultra && !g.duo && !g.feast && !g.ascend && !g.view && !g.xray?.on && !g.demon?.out && !me.dead && !me.n.transforming && !me.wild && !me.star && !me.copying && !me.casting && !me.tagIn && !me.away && !me.down && !(me.frozen > 0) && !(me.bound > 0) && !(me.foe.frozen > 0) && !g.auto?.flurry;
+  const able = () => allowed && g.state === 'fight' && !S && g.hero === me && !g.net && !g.lock && !g.scene && !g.ultra && !g.duo && !g.feast && !g.ascend && !g.view && !g.xray?.on && !g.demon?.out && !g.soulmind?.on && !me.dead && !me.n.transforming && !me.wild && !me.star && !me.copying && !me.casting && !me.tagIn && !me.away && !me.down && !(me.frozen > 0) && !(me.bound > 0) && !(me.foe.frozen > 0) && !g.auto?.flurry;
   const play = (id, end, cues, cam) => {
     if (g.sky.on) g.sky.grounding(); for (const f of [me, me.foe]) { f.want = null; f.casting = null; f.charging = false; f.glide.set(0, 0, 0); f.freeze = 0; f.pos.y = 0; f.lift = 0; f.n.speed = 1; f.n.travel = false; } me.combo = 0; me.away = 0; me.n.show(true); sound.charge(false); G.cutin.clear(); teachHorror(me.n); teachDemon(me.n); S = { id, end, cues, cam, t: 0, i: 0, foe: me.foe, dir: V() }; S.dir.copy(me.foe.pos).sub(me.pos).setY(0); if (S.dir.lengthSq() < 0.01) S.dir.copy(facing(me)); S.dir.normalize(); S.side = V(-S.dir.z, 0, S.dir.x); body('horrid', true); shot = null; g.emit('horror', me, id); };
   const over = () => { const s = S; if (!s) return; s.hid?.forEach(o => { o.visible = true; }); while (s.i < s.cues.length) s.cues[s.i++][1](); S = null; body('horrid', false); for (const f of [me, s.foe]) { f.n.travel = true; if (!f.dead && !f.down) { f.n.rest = 'Idle'; f.n.play('Idle'); } } me.safe = Math.max(me.safe, 0.6); };
@@ -168,11 +168,11 @@ export function makeHorror(G, g, say) {
     hurt(f, from, dmg, S0, at) {
       const X = f.hx, Y = from.hx; if (!allowed || !X || S || g.practice) return; X.blood = Math.min(1, X.blood + dmg / 1500); if (Y && S0.skill !== 'pack') { Y.blood = Math.min(1, Y.blood + dmg / (S0.cut ? 780 : 1150)); if (from === me && me.n.arms?.id === 'bone' && S0.cut) { me.hp = Math.max(1, me.hp - 5); me.shown = Math.max(me.hp, me.shown); } if (from === me && Y.wild && S0.by === 'D_Bite') { me.hp = Math.min(full(me), me.hp + 70); me.shown = Math.max(me.shown, me.hp); } }
       if (f.hp <= 0 || f.grunt || f.wild || f.star || f.gone) return; const hard = S0.heavy && dmg > 34, big = S0.final || S0.special && S0.heavy;
-      if (bloody() && !X.arm && !f.demon && g.time - armT > 9 && f.hp < 0.62 * full(f) && (S0.cut || big) && dmg > (big ? 30 : 46) && R() < (f === me ? 0.45 : 0.55)) { X.cutBy = from; return; }
+      if (bloody() && !X.arm && !f.demon && !g.soulmind?.on && g.time - armT > 9 && f.hp < 0.62 * full(f) && (S0.cut || big) && dmg > (big ? 30 : 46) && R() < (f === me ? 0.45 : 0.55)) { X.cutBy = from; return; }
       if (hard && !X.horn && R() < 0.6) { const L = B(f), kind = ['tusk', 'horn', 'wing'].find(k => L.has(k)); if (kind) breakOff(f, kind); }
     },
     // the blow that would have ended it. A heart or a skin, never both in one fight, and each has to grow again
-    get saves() { return allowed && !spent && !me.risen && !g.demon?.inside && !!mob.length && g.hero === me && !me.wild && (K.ready('heart') && bloody() || K.ready('skin')); },
+    get saves() { return allowed && !spent && !me.risen && !g.demon?.inside && !g.soulmind?.on && !!mob.length && g.hero === me && !me.wild && (K.ready('heart') && bloody() || K.ready('skin')); },
     refuse(f, from) { if (f !== me || !api.saves || g.state !== 'fight' || g.lock || g.ultra || g.duo) return false; spent = true; g.xray?.end(); if (g.demon?.out) g.demon.end(); const near = from.pos.distanceTo(me.pos) < 3.2 && from === me.foe && !from.wild, h = K.ready('heart') && bloody() && (near || !K.ready('skin')); g.bullet = 0; if (me.n.form && me.n.transforming) me.n.powerDown(); rise(h ? 0.25 : 0.30, h ? 'heart' : 'skin'); if (h) heart(); else shed(); return true; },
     spent() { spent = true; },
     // a swing of the player that goes past one of the pack that has turned
@@ -201,7 +201,7 @@ export function makeHorror(G, g, say) {
       } pack(t); return !!S;
     },
     view(camAt, look, dt) {
-      const X = me.hx, show = allowed && g.state === 'fight' && g.hero === me && !g.demon?.out && !!X; boneBtn.hidden = !show || me.n.arms?.id === 'bone' || !!X.wild; if (!boneBtn.hidden) boneBtn.classList.toggle('no', X.arm === 1 || me.hp < 0.16 * full(me)); box.hidden = !show || !X.bit || !!X.full; if (!box.hidden) { box.style.setProperty('--k', X.turn.toFixed(3)); box.classList.toggle('near', X.turn > 0.75); } red.style.opacity = X && allowed ? clamp(X.wild ? 1 : (X.blood - 0.45) * 1.3, 0, 1).toFixed(2) : 0; red.classList.toggle('wild', !!X?.wild);
+      const X = me.hx, show = allowed && g.state === 'fight' && g.hero === me && !g.demon?.out && !g.soulmind?.on && !!X; boneBtn.hidden = !show || me.n.arms?.id === 'bone' || !!X.wild; if (!boneBtn.hidden) boneBtn.classList.toggle('no', X.arm === 1 || me.hp < 0.16 * full(me)); box.hidden = !show || !X.bit || !!X.full; if (!box.hidden) { box.style.setProperty('--k', X.turn.toFixed(3)); box.classList.toggle('near', X.turn > 0.75); } red.style.opacity = X && allowed ? clamp(X.wild ? 1 : (X.blood - 0.45) * 1.3, 0, 1).toFixed(2) : 0; red.classList.toggle('wild', !!X?.wild);
       if (S) { if (calm) { const s = S.calm ||= S.cam(S.end); return place(s, camAt, look); } return place(S.cam(S.t), camAt, look); }
       if (shot) { if ((shot.t += dt) > 0.95 || g.state !== 'fight' || g.xray?.on || g.auto?.directing) { shot = null; return false; } const { f, d, at } = shot; b.set(-d.z, 0, d.x); camAt.copy(f.pos).addScaledVector(d, -1.5).addScaledVector(b, 2.0 - 0.3 * shot.t); camAt.y = f.pos.y + 1.0; look.copy(at).lerp(a.copy(f.pos).setY(f.pos.y + 1.35), 0.5); return true; } return false;
     },

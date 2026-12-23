@@ -82,11 +82,11 @@ export function makeHelix([a, b]) {
 }
 export const scrap = o => { o.removeFromParent(); o.traverse(m => { m.geometry?.dispose(); m.material?.dispose?.(); }); };
 
-export function makeFeast({ fight, winner: w, stage, soul, calm, sound, motion, say, onTake, trial = false, held = true, onFail }) {
+export function makeFeast({ fight, winner: w, stage, soul, calm, sound, motion, say, onTake, trial = false, held = true, after = false, onFail }) {
   const BREAK = BURST + (trial ? STRUGGLE : 0), LAST = BREAK + (held ? END - BURST : FALL), out = V(), thrown = V();
   const l = w.foe, n = w.n, fx = fight.fx, race = w.kin?.race || null, own = raceOf(race)?.glow[0] || n.form?.glow[0] || w.colors[0], T = tones(own, soul, true), root = new THREE.Group(), W = w.pos, L = l.pos, dir = V().copy(W).sub(L).setY(0), side = V(), from = V(), mouth = V();
   if (dir.lengthSq() < 0.01) dir.set(0, 0, -1); dir.normalize(); side.set(-dir.z, 0, dir.x);
-  let t = calm ? RISE + 0.3 : 0, clock = 0, shot = -1, since = 0, stage_ = 0, beat = 0, turn = 0, wave = 0, taken = false, broken = false, done = false; const place = makePlace(L.clone().addScaledVector(dir, 0.8), T), helix = makeHelix(T), skin = new Skin(n);
+  let t = after ? held ? GULP + 0.3 : BREAK : calm ? RISE + 0.3 : 0, clock = 0, shot = -1, since = 0, stage_ = 0, beat = 0, turn = 0, wave = 0, taken = false, broken = false, done = false; const place = makePlace(L.clone().addScaledVector(dir, 0.8), T), helix = makeHelix(T), skin = new Skin(n);
   root.add(place.g, helix.g); stage.scene.add(root); teach(n); if (race) teachRace(n, race); for (const f of [w, l]) { f.want = null; f.freeze = 0; f.hue = null; f.n.speed = 1; f.n.show(true); f.pos.y = 0; f.n.travel = false; } if (n.form) n.powerDown(); if (l.n.form) l.n.powerDown(); n.rest = 'Idle'; fight.slow = 1; sound?.charge(false);
   let ghost = null; const face = () => { n.object.rotation.y = Math.atan2(-dir.x, -dir.z); }, stand = () => { W.copy(L).addScaledVector(dir, 1.75).setY(0); face(); };
   const head = out => { n.bone('Head', out); return out.addScaledVector(dir, -0.13).setY(out.y + 0.03); };
@@ -104,6 +104,8 @@ export function makeFeast({ fight, winner: w, stage, soul, calm, sound, motion, 
     ...held ? [] : [[BREAK + 0.85, () => { n.speed = 0.01; fx.dust(W.clone(), 1.2); shake(0.8); sound?.play('heavy'); }], [BREAK + 1.75, () => { sound?.play('beam'); sound?.play('vanish'); fx.ring(ghost.root.position.clone().setY(0.06), T[1], { size: 4, life: 0.6 }); shake(1); }], [BREAK + 2.25, () => { ghost?.drop(); ghost = null; }], [LAST - 0.85, () => { n.speed = 1; n.play('GetUp'); }]],
     [LAST, () => { done = true; }],
   ];
+  // the soul has been fought for already (soul-mind.js): only what the blood does with it is left
+  if (after) { while (CUES[stage_][0] < t) stage_++; stand(); n.show(true); n.arms?.show(false); n.play('Idle'); }
   const take = () => {
     if (taken) return; taken = true; skin.clear(); onTake(); const id = w.kin ? awakened({ ...w.kin, level: w.level }) : w.level, f = n.transform(id, { instant: true }), at = W.clone().setY(0); w.energy = 1; w.into = id;
     n.play(f.race ? `Finish_${soul.race}` : 'PowerUp'); erupt(fx, at, { race: race || soul.race, rank: Math.max(18, f.rank), glow: f.glow }, true); if (!calm) { seal(fx, race || soul.race, at.clone().add(V(0, 2.1, 0)).addScaledVector(dir, 1.95), 1.1, [f.glow[0], '#ffffff'], 1.3); seal(fx, soul.race, at.clone().add(V(0, 2.1, 0)).addScaledVector(dir, -1.95), 1.1, [f.glow[1], '#ffffff'], 1.3); }

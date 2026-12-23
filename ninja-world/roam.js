@@ -137,7 +137,7 @@ export class Roam {
   }
   sink() { if (!this.stood) return; this.stood = false; const K = this.sky; if (this.slab) this.slab.visible = false; K.pieces.burst(K.at.clone(), K.place?.tones || ['#8b7f82', '#6f656b'], { n: 40, size: 0.8, speed: 12, up: 7 }); K.puff(K.at, 12, 2.4, 14, '#d8c7a8'); }
   // the scene is over: up and on with it
-  rise() { const g = this.g, K = this.sky; if (g.state !== 'fight' || g.ultra || g.feast || g.ascend || g.duo || g.scene || g.demon?.out || g.horror?.still) return; this.sink(); K.on = true; K.air(true); for (const f of [g.hero, g.rival]) { f.lift = f.pos.y; f.v.set(0, 0, 0); f.last = null; f.onLand = false; } }
+  rise() { const g = this.g, K = this.sky; if (g.state !== 'fight' || g.ultra || g.feast || g.ascend || g.duo || g.scene || g.demon?.out || g.soulmind?.on || g.horror?.still) return; this.sink(); K.on = true; K.air(true); for (const f of [g.hero, g.rival]) { f.lift = f.pos.y; f.v.set(0, 0, 0); f.last = null; f.onLand = false; } }
 
   // ---------- every frame, after both have moved
   step(dt) {
