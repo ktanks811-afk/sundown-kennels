@@ -1,31 +1,46 @@
-// Accounts kept on this device: a name, a password and a ninja with its own progress for each. Nothing leaves the phone.
-//   arrive()         before the game reads its saves: puts the right player's save in place
-//   makeAccount(G)   the button and the login screen
-// The player who is in has their save in the game's usual places. Everyone else's waits in the account list until they log in.
-// The screen has four views: pick (who is playing), in (that player's password), join (a new account) and me (the player who is in).
+// Accounts: a name, a password and a ninja with its own progress for each. An online account follows its player from phone to phone;
+// one made before that, or where the game cannot reach the servers, stays on this device until its player takes it online.
+//   arrive()         before the game reads its saves: puts the right player's save in place, with what another phone did since
+//   makeAccount(G)   the button and the login screen; start() keeps the save online while the game runs
+// The player who is in has their save in the game's usual places. Everyone else's waits in the account list until they log in, so the game plays the same without a connection.
+// The database side is server/accounts.sql. The key is made to be public: it only opens the seven functions named there.
 import { PerspectiveCamera } from 'three';
 import { FORMS } from './ninja-fighter.js';
 import { open, shut } from './duel.js';
 import { MARK } from './first.js';
 import { levelFor } from './train.js';
+// Off until server/accounts.sql is in the database. The tests turn it on themselves, and the test page (tools/trial.mjs) turns it off.
+const ON = self.__accounts ?? false, HOST = 'https://fikdilgfjponqygiwofa.supabase.co/rest/v1/rpc/', PUBLIC_KEY = 'sb_publishable_X7bhi2RvfjUxUt8cK_c88w_gTw1hB8x';
 const $ = id => document.getElementById(id), KEY = 'ninja-accounts-v1', SLOTS = { outfit: 'ninja-outfit-v1', world: 'ninja-world-v1', game: 'ninja-game-v1' };
 const blank = () => ({ list: [], on: null, last: '', guest: null }), read = () => { try { return { ...blank(), ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return blank(); } }, write = all => localStorage.setItem(KEY, JSON.stringify(all));
 
 // Logging in or out leaves the next save under `next`, because the page that is closing still writes its own on the way out.
 let swapped = false;
-export function arrive() {
+const place = d => { for (const k in SLOTS) d[k] ? localStorage.setItem(SLOTS[k], JSON.stringify(d[k])) : localStorage.removeItem(SLOTS[k]); }, placed = () => Object.fromEntries(Object.entries(SLOTS).map(([k, key]) => [k, JSON.parse(localStorage.getItem(key))]).filter(([, v]) => v));
+export async function arrive() {
   try {
-    const all = read(); if (!all.next) return;
-    for (const k in SLOTS) all.next[k] ? localStorage.setItem(SLOTS[k], JSON.stringify(all.next[k])) : localStorage.removeItem(SLOTS[k]);
-    delete all.next; write(all); swapped = true;
-  } catch (e) { console.error(e); }
+    const all = read(); if (all.next) { place(all.next); delete all.next; write(all); swapped = true; }
+    const me = ON && all.list.find(a => a.name === all.on); if (!me?.token || navigator.onLine === false) return;
+    const r = await call('nw_load', { p_token: me.token, p_rev: me.rev }, { wait: 4000 }); if (r.error === 'session') { me.token = null; return write(all); }
+    // Something played here that is not online yet stays: the first save brings the two together
+    if (r.rev === me.rev || !r.save) return; const mine = placed(); if (!blankSave(mine) && core(mine) !== me.core) return;
+    place(r.save); me.rev = r.rev; me.core = core(r.save); write(all);
+  } catch (e) { console.warn('Playing on the save kept here:', e.message); }
 }
+
+const call = async (name, body, { wait = 12000, leaving = false } = {}) => {
+  const text = JSON.stringify(body), r = await fetch(HOST + name, { method: 'POST', headers: { apikey: PUBLIC_KEY, 'content-type': 'application/json' }, body: text, keepalive: leaving && text.length < 60000, signal: AbortSignal.timeout(wait) });
+  if (!r.ok) throw new Error(`${name} ${r.status}`); return r.json();
+};
+// A short fingerprint of a save, to see whether anything changed. The database does not keep the order of names, so they are sorted. Where the player stands does not count.
+const sorted = v => JSON.stringify(v, (_, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map(k => [k, x[k]])) : x), blankSave = d => !d?.game || d.game.fresh === true;
+const core = d => { const { pos, yaw, flying, gps, ...world } = d.world || {}, t = sorted({ ...d, world }); let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } return `${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}.${t.length}`; };
 
 const hex = b => [...new Uint8Array(b)].map(v => v.toString(16).padStart(2, '0')).join('');
 const scramble = async (pass, salt) => { const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']); return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 210000 }, key, 256)); };
 
 // The screen covers everything, the strips beside a camera cutout too. The boxes sit at the top, where a phone's keyboard leaves them in view.
-const CSS = `#account{left:calc(-1*var(--l));right:calc(-1*var(--r));width:auto;max-width:none;height:100%;margin:0;border-radius:0;background:#140a22;overflow:hidden;--pic:url(loading.jpg)}
+const CSS = `#account{left:calc(-1*var(--l));right:calc(-1*var(--r));width:auto;max-width:none;height:100%;margin:0;border-radius:0;background:#140a22;overflow:clip;--pic:url(loading.jpg)}
 #acart{position:absolute;inset:0;background:var(--pic) 0 0/auto 160% no-repeat}#acart::after{content:"";position:absolute;inset:0;background:linear-gradient(#0000 45%,#140a22e0)}#aclogo{position:absolute;z-index:1;left:calc(var(--l) + 20px);bottom:18px;width:calc(33% - var(--l)*.75);height:auto;transform:rotate(-3deg)}
 #acpanel{position:absolute;z-index:2;top:0;bottom:0;right:0;width:59%;padding:16px calc(var(--r) + 22px) 14px 56px;display:flex;flex-direction:column;gap:12px;overflow:hidden auto;outline:none}#account::before{content:"";position:absolute;z-index:1;top:0;bottom:0;right:-60px;width:calc(59% + 60px);transform:skewX(-9deg);background:#1a1238;border-left:6px solid var(--gold)}
 #account [hidden]{display:none!important}#achead{font-size:38px;outline:none}#acsay{margin:0;color:var(--gold)}#acsay:empty{display:none}#account .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:auto}#account .row button{min-width:92px}
@@ -37,6 +52,7 @@ const CSS = `#account{left:calc(-1*var(--l));right:calc(-1*var(--r));width:auto;
 #acrow .more{border-style:dashed;border-color:#8f7fd6;background:#241850}#acrow .more b{color:var(--gold);font:400 70px/1 Bangers,Impact,sans-serif;-webkit-text-stroke:0}
 #acme{display:flex;align-items:center;gap:14px;min-width:0}#acme>div+div{flex:1}#acpic{position:relative;flex:none;width:76px;height:76px;overflow:hidden;border:3px solid #fff;border-radius:4px;background:linear-gradient(160deg,var(--a),#1a1238)}#acpic .acface{transform:none}#acpic b{font-size:44px;margin:0}#acpic img{object-position:50% 12%}#acwho{font-size:36px}#acrank{color:#d6cdf5}
 #account[data-view=me] #acrow button{width:104px;height:112px}#account[data-view=me] .acface b{font-size:44px;margin-bottom:34px}#account[data-view=me] #acrow .tagline{padding-top:10px}#account[data-view=me] .tagline small{display:none}#account[data-view=me] .tagline strong{font-size:18px}
+#accode{align-self:flex-start;font:400 44px/1.1 Bangers,Impact,sans-serif;letter-spacing:.06em;color:var(--gold);background:#0f0a24;border:3px dashed #8f7fd6;border-radius:4px;padding:12px 18px;-webkit-user-select:text;user-select:text}#acform .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}#acform .two:has(>[hidden]){grid-template-columns:1fr}#accodein{text-transform:uppercase}#account .row .go{font-size:21px;min-height:46px}
 #account[open]{animation:fadein .2s}#account[open] #acpanel{animation:acin .34s cubic-bezier(.2,1.1,.4,1) backwards}@keyframes acin{from{translate:60%;opacity:0}}
 @container(max-height:350px){#acpanel{padding-top:10px;gap:8px}#achead{font-size:30px}#acrow button{height:150px}#acform{gap:6px}#acform input{height:42px}#acform label{margin:0;line-height:1.1}#account .go{min-height:44px}#account .row button{min-height:42px}#acpanel{padding-bottom:8px}}
 @container(max-height:300px){#achead{display:none}#account[data-view=in] #acme{display:none}}
@@ -44,11 +60,19 @@ const CSS = `#account{left:calc(-1*var(--l));right:calc(-1*var(--r));width:auto;
 @container (orientation:portrait){#acart{background-size:auto 62%}#acart::after{background:linear-gradient(#0000 15%,#140a22 40%)}#aclogo{width:70%;left:20px;bottom:auto;top:24%}#acpanel{top:36%;width:100%;padding:18px 20px}#account::before{display:none}}
 @media(prefers-reduced-motion:reduce){#account[open],#account[open] #acpanel{animation:none}}`;
 
-// bundle(): everything the player has right now
-export function makeAccount(G, bundle) {
+const WHY = { name: 'A name has 3 to 16 letters, numbers or _.', taken: 'That name is taken. Try another one.', wrong: 'That name and password do not match.', wait: 'Too many tries. Wait 15 minutes, then try again.', code: 'That name and secret code do not match.', save: 'This save could not be stored online.' };
+const LEAST = ON ? 6 : 4; WHY.password = `A password has at least ${LEAST} characters.`;
+// what each view shows: its title, the boxes to fill in and the word on the big button
+const VIEWS = {
+  pick: { head: "Who's playing?" }, me: { head: 'Your account' }, code: { head: 'Your secret code' }, in: { pass: 'current-password', go: 'Log in' }, other: { head: 'Log in', name: 1, pass: 'current-password', go: 'Log in' },
+  join: { head: 'Sign up', name: 1, pass: 'new-password', go: 'Sign up' }, up: { head: 'Play on any phone', name: 1, pass: 'new-password', go: 'Go online' }, forgot: { head: 'New password', name: 1, code: 1, pass: 'new-password', go: 'Save' }, newcode: { pass: 'current-password', go: 'New secret code' },
+};
+
+// bundle(): everything the player has right now; absorb(save): takes in what another phone did; calm(): nothing would be interrupted
+export function makeAccount(G, { bundle, absorb, calm }) {
   document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
   const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-  let all = read(), view = '', who = null; const say = t => { $('acsay').textContent = t; }, find = name => all.list.find(a => a.name.toLowerCase() === name.toLowerCase()), secret = on => { $('acpass').type = on ? 'password' : 'text'; $('acsee').textContent = on ? 'Show' : 'Hide'; };
+  let all = read(), view = '', who = null, then = null, busy = null, over = false; const say = t => { $('acsay').textContent = t; }, set = (name, d) => { all = { ...all, list: all.list.map(a => a.name === name ? { ...a, ...d } : a) }; write(all); }, find = name => all.list.find(a => a.name.toLowerCase() === name.toLowerCase()), secret = on => { $('acpass').type = on ? 'password' : 'text'; $('acsee').textContent = on ? 'Show' : 'Hide'; };
   const wrong = t => { say(t); G.motion.jolt($('acform')); G.sound.play('guard'); };
 
   // A picture of the ninja as it stands there now, small enough to keep many of them.
@@ -65,42 +89,93 @@ export function makeAccount(G, bundle) {
   const card = a => { const f = fact(a), b = el('button', { type: 'button', onclick: () => { who = a; show('in'); } }, face(a), el('div', { className: 'tagline' }, el('strong', { textContent: a.name }), el('small', { textContent: f.text }))); b.dataset.name = a.name; b.style.setProperty('--a', f.color); return b; };
   const more = () => el('button', { type: 'button', className: 'more', id: 'acnew', onclick: () => show('join') }, el('div', { className: 'acface' }, el('b', { textContent: '+', ariaHidden: 'true' })), el('div', { className: 'tagline' }, el('strong', { textContent: 'New player' })));
 
-  const label = () => { $('acct').textContent = all.on || 'Sign up or log in'; $('acct').classList.toggle('go', !all.on); $('firstlogin').hidden = !!all.on; $('firstlogin').textContent = all.list.length ? 'Log in' : 'Sign up'; };
+  const label = () => { const on = all.on && find(all.on), again = on && on.online && !on.token; $('acct').textContent = again ? 'Log in again' : all.on || 'Sign up or log in'; $('acct').classList.toggle('go', !on || !!again); $('firstlogin').hidden = !!all.on; $('firstlogin').textContent = ON || all.list.length ? 'Log in' : 'Sign up'; };
   const paint = () => {
-    const pick = view === 'pick', join = view === 'join', me = view === 'me', form = join || view === 'in', shown = me ? find(all.on) : who; $('account').dataset.view = view;
-    $('achead').textContent = { pick: "Who's playing?", in: 'Log in', join: 'Sign up', me: 'Your account' }[view]; $('achead').hidden = view === 'in';
-    $('acrow').hidden = form; if (!form) $('acrow').replaceChildren(...all.list.filter(a => a.name !== all.on).sort((a, b) => (b.name === all.last) - (a.name === all.last)).map(card), more());
-    $('acme').hidden = pick || join; if (!$('acme').hidden) { const f = fact(shown); $('acwho').textContent = shown.name; $('acrank').textContent = f.text; $('acpic').replaceChildren(face(shown)); $('acpic').style.setProperty('--a', f.color); }
-    $('acform').hidden = !form; $('acnamed').hidden = !join; $('acgo').textContent = join ? 'Sign up' : 'Log in'; $('acpass').autocomplete = join ? 'new-password' : 'current-password';
-    $('acswap').hidden = !join || !all.list.length || !!all.on; $('acno').hidden = me; $('acno').textContent = G.fresh && !all.on && view !== 'in' ? 'Play without an account' : 'Back'; $('acback').hidden = $('acout').hidden = !me;
-    say(join ? 'Keep your password safe. It cannot be reset.' : view === 'in' && !all.on && !G.fresh ? `${G.maker.name} stays on this phone and is back when you log out.` : '');
+    const V = VIEWS[view], on = all.on && find(all.on), me = view === 'me', shown = me || view === 'newcode' ? on : who, is = (id, yes) => { $(id).hidden = !yes; }; $('account').dataset.view = view;
+    $('achead').textContent = V.head || ''; is('achead', V.head); is('acrow', view === 'pick' || me); if (!$('acrow').hidden) $('acrow').replaceChildren(...all.list.filter(a => a.name !== all.on).sort((a, b) => (b.name === all.last) - (a.name === all.last)).map(card), more());
+    is('acme', me || !V.head); if (!$('acme').hidden) { const f = fact(shown); $('acwho').textContent = shown.name; $('acrank').textContent = f.text; $('acpic').replaceChildren(face(shown)); $('acpic').style.setProperty('--a', f.color); }
+    is('acform', V.go); is('acnamed', V.name); is('accoded', V.code); is('accode', view === 'code'); if (V.go) { $('acgo').textContent = V.go; $('acpass').autocomplete = V.pass; $('acplabel').textContent = view === 'forgot' ? 'New password' : 'Password'; }
+    is('acup', ON && me && !(on.online && on.token)); $('acup').textContent = on?.online ? 'Log in again' : 'Play on any phone'; is('acnew2', ON && me && on.online && on.token); is('acforget', ON && (view === 'other' || view === 'in' && who.online)); is('acoff', view === 'in' && who.online && who.name !== all.on && (blankSave(who.save) || core(who.save) === who.core));
+    is('acswap', ON ? /^(pick|join|up)$/.test(view) : view === 'join' && all.list.length && !all.on); is('acgot', view === 'code'); is('acno', !me && view !== 'code'); $('acno').textContent = G.fresh && !all.on && /^(pick|join)$/.test(view) ? 'Play without an account' : 'Back'; is('acback', me); is('acout', me);
+    say(view === 'code' ? 'Write it down. If you forget your password, this code is the only way back in.' : view === 'join' ? ON ? '' : 'Keep your password safe. It cannot be reset.' : view === 'in' && !all.on && !G.fresh ? `${G.maker.name} stays on this phone and is back when you log out.` : '');
   };
   const show = to => {
-    view = to; const own = (G.maker.name || '').replace(/\W/g, '').slice(0, 16); $('acname').value = to === 'in' ? who.name : to === 'join' && !G.fresh && !all.on && own.length > 2 && !find(own) ? own : ''; $('acpass').value = ''; secret(true); paint();
+    const typed = $('acname').value, own = (G.maker.name || '').replace(/\W/g, '').slice(0, 16); view = to; $('acname').value = to === 'up' ? all.on : to === 'forgot' ? who?.name || typed : to === 'join' && !G.fresh && !all.on && own.length > 2 && !find(own) ? own : ''; $('acpass').value = $('accodein').value = ''; secret(true); paint();
     if (!$('account').open) open($('account')); else G.motion.slide($('acpanel'), 40);
     // the password box is the one thing to do there; elsewhere a keyboard that jumps up would hide the screen
-    (to === 'in' ? $('acpass') : $('achead')).focus({ preventScroll: true });
+    (/^(in|newcode)$/.test(to) ? $('acpass') : $('achead')).focus({ preventScroll: true });
   };
-  const start = () => { if (all.on) { const a = find(all.on), pic = picture(); if (a && pic) { a.pic = pic; try { write(all); } catch (e) { console.error(e); } } } show(all.on ? 'me' : all.list.length ? 'pick' : 'join'); };
+  const start = () => { who = null; if (all.on) { const pic = picture(); if (pic) try { set(all.on, { pic }); } catch (e) { console.error(e); } } show(all.on ? 'me' : all.list.length ? 'pick' : 'join'); }, leave = () => { shut($('account')); G.sound.play('gong'); G.motion.burst(); };
+  // the code is shown once; what comes after it waits for the button
+  const tell = (code, next) => { then = next; $('accode').textContent = code; show('code'); };
+  const lock = async pass => { const salt = hex(crypto.getRandomValues(new Uint8Array(16))); return { salt, pass: await scramble(pass, salt) }; }, fits = async (a, pass) => !!a?.salt && await scramble(pass, a.salt) === a.pass;
+
+  // ---------- keeping the save online. One at a time; it plays on when there is no connection and catches up later
+  const push = async leaving => {
+    for (let i = 0; i < 3; i++) {
+      const me = all.on && find(all.on); if (!ON || !me?.online || !me.token || G.fresh || over) return !me?.online || !!me.token;
+      const d = bundle(), now = core(d); if (now === me.core) return true;
+      const r = await call('nw_save', { p_token: me.token, p_rev: me.rev, p_save: d }, { leaving, wait: leaving ? 5000 : 12000 }); if (over) return false;
+      if (r.error === 'session') { set(me.name, { token: null }); label(); if ($('account').open && view === 'me') paint(); return false; }
+      if (r.error === 'newer') { if (!blankSave(r.save)) { if (!calm()) return false; await absorb(r.save); } set(me.name, { rev: r.rev }); continue; }
+      if (r.error) throw new Error(r.error); set(me.name, { rev: r.rev, core: now }); return true;
+    }
+    return false;
+  };
+  const sync = leaving => busy ||= push(leaving).catch(e => { console.warn('Not saved online yet:', e.message); return false; }).finally(() => { busy = null; });
+
+  // ---------- in and out
   // the page starts over with the other save
-  const swap = (to, d) => { write({ ...to, next: d || {} }); location.reload(); };
-  // the list with the progress of the player who is in put away
-  const kept = () => { if (!all.on) return all.list; const save = bundle(), pic = picture(); return all.list.map(a => a.name === all.on ? { ...a, save, ...(pic ? { pic } : {}) } : a); };
+  const swap = (to, d) => { write({ ...to, next: d || {} }); over = true; location.reload(); };
+  // The list with the progress of the player who is in put away. What could not be sent waits here for their next login.
+  const kept = async () => {
+    if (!all.on) return all.list; const me = find(all.on); if (me.online && me.token) { if (busy) await busy; await sync(true); if (find(all.on).token) call('nw_logout', { p_token: me.token }, { leaving: true }).catch(() => {}); }
+    const save = bundle(), pic = picture(); return all.list.map(a => a.name === all.on ? { ...a, save, ...(a.online ? { token: null } : {}), ...(pic ? { pic } : {}) } : a);
+  };
+  const guest = () => all.on ? all.guest : G.fresh ? null : bundle();
 
   const join = async (name, pass) => {
-    if (!/^\w{3,16}$/.test(name)) return wrong('A name has 3 to 16 letters, numbers or _.'); if (find(name)) return wrong('That name is taken on this phone.'); if (pass.length < 4) return wrong('A password has at least 4 characters.');
-    const salt = hex(crypto.getRandomValues(new Uint8Array(16))), a = { name, salt, pass: await scramble(pass, salt), save: null };
-    if (all.on) return swap({ ...all, list: [...kept(), a], on: name, last: name });
+    if (!/^\w{3,16}$/.test(name)) return wrong(WHY.name); const here = find(name), up = view === 'up'; if (here && !(up && here.name === all.on)) return wrong(ON ? WHY.taken : 'That name is taken on this phone.'); if (pass.length < LEAST) return wrong(WHY.password);
+    // a new player next to the one who is in starts from nothing; otherwise the ninja on the phone comes along
+    const d = G.fresh || all.on && !up ? null : bundle(), a = { name, ...await lock(pass), save: null }; let code;
+    if (ON) { const r = await call('nw_signup', { p_name: name, p_pass: pass, p_save: d }); if (r.error) return wrong(WHY[r.error] || 'That did not work. Try again.'); code = r.code; Object.assign(a, { online: true, token: r.token, rev: r.rev, core: d && core(d) }); }
+    if (up) { all = { ...all, list: all.list.map(x => x.name === all.on ? { ...x, ...a, save: x.save } : x), on: name, last: name }; write(all); label(); return tell(code, leave); }
+    if (all.on) { const next = async () => swap({ ...all, list: await kept(), on: name, last: name }, {}); all = { ...all, list: [...all.list, a] }; write(all); return code ? tell(code, next) : next(); }
     const next = { ...all, list: [...all.list, a], on: name, last: name }; write(next); all = next;
-    if (G.fresh && !$('firstname').value) $('firstname').value = name; label(); shut($('account')); G.sound.play('gong'); G.motion.burst();
+    if (G.fresh && !$('firstname').value) $('firstname').value = name; label(); code ? tell(code, leave) : leave();
   };
-  const enter = async (a, pass) => { if (await scramble(pass, a.salt) !== a.pass) { wrong('That password is not right.'); $('acpass').select(); return; } swap({ ...all, list: kept(), on: a.name, last: a.name, guest: all.on ? all.guest : G.fresh ? null : bundle() }, a.save); };
-  $('acform').onsubmit = async e => { e.preventDefault(); if ($('acgo').disabled) return; if (view === 'join' && $('acname').value && !$('acpass').value && document.activeElement === $('acname')) return $('acpass').focus(); $('acgo').disabled = true; try { await (view === 'join' ? join($('acname').value.trim(), $('acpass').value) : enter(who, $('acpass').value)); } catch (e) { console.error(e); say('That could not be saved on this phone.'); } $('acgo').disabled = false; };
-  $('acout').onclick = () => { try { swap({ ...all, on: null, guest: null, list: kept() }, all.guest); } catch (e) { console.error(e); say('That could not be saved on this phone.'); } };
-  $('acswap').onclick = () => show('pick'); $('acsee').onclick = () => secret($('acpass').type === 'text'); $('acct').onclick = $('firstlogin').onclick = start; $('acback').onclick = () => shut($('account'));
-  $('acno').onclick = () => { if (view === 'in' || view === 'join' && all.on) return show(all.on ? 'me' : 'pick'); shut($('account')); };
+  // an account that is only on this phone, or any account on it while there is no connection
+  const local = async a => { const list = await kept(); swap({ ...all, list, on: a.name, last: a.name, guest: guest() }, a.save); };
+  // the servers let the player in
+  const land = async (r, pass) => {
+    const keys = { ...await lock(pass), online: true, token: r.token }; if (r.name === all.on && find(r.name).online) { set(r.name, keys); label(); leave(); sync(); return; }
+    let list = await kept(), a = list.find(x => x.name.toLowerCase() === r.name.toLowerCase()), d = r.save, line = { rev: r.rev, core: r.save && core(r.save) };
+    // the same name was made on this phone before accounts went online: with the same password it is the same player, and both are brought together. Someone else keeps theirs under another name
+    if (a && !a.online) { if (await fits(a, pass)) { if (!blankSave(a.save)) { d = a.save; line = { rev: 0, core: null }; } } else { let n = 2, name; do name = `${a.name.slice(0, 13)}_${n++}`; while (find(name)); list = list.map(x => x === a ? { ...a, name } : x); a = null; } }
+    else if (a && !blankSave(a.save) && core(a.save) !== a.core) { d = a.save; line = { rev: a.rev, core: a.core }; }
+    const me = { save: null, ...a, name: r.name, ...keys, ...line }; swap({ ...all, list: a ? list.map(x => x.name === a.name ? me : x) : [...list, me], on: r.name, last: r.name, guest: guest() }, d);
+  };
+  const enter = async (name, pass) => {
+    const a = find(name), no = () => { wrong(view === 'in' ? 'That password is not right.' : WHY.wrong); $('acpass').select(); }; if (!ON || a && !a.online && view === 'in') return await fits(a, pass) ? local(a) : no(); if (!/^\w{3,16}$/.test(name)) return no();
+    let r; try { r = await call('nw_login', { p_name: name, p_pass: pass }); } catch (e) { if (a && a.name !== all.on && await fits(a, pass)) return local(a); throw e; }
+    if (r.error === 'wrong') return a && !a.online && await fits(a, pass) ? local(a) : no(); if (r.error) return wrong(WHY[r.error] || 'That did not work. Try again.'); return land(r, pass);
+  };
+  const reset = async (name, pass) => { if (pass.length < LEAST) return wrong(WHY.password); const r = await call('nw_reset', { p_name: name, p_code: $('accodein').value, p_pass: pass }); if (r.error) return wrong(WHY[r.error] || 'That did not work. Try again.'); tell(r.code, () => land(r, pass)); };
+  const renew = async (name, pass) => { const r = await call('nw_code', { p_name: name, p_pass: pass }); if (r.error) return wrong(r.error === 'wrong' ? 'That password is not right.' : WHY[r.error]); tell(r.code, () => show('me')); };
+
+  const wait = async (b, f) => { if (b.disabled) return; const word = b.textContent; b.disabled = true; if (ON) b.textContent = 'One moment'; try { await f(); } catch (e) { console.warn(e); say(/fetch|network|abort|time|nw_/i.test(`${e.name} ${e.message}`) ? 'No connection. Check your internet, then try again.' : 'That could not be saved on this phone.'); } b.disabled = false; if (b.textContent === 'One moment') b.textContent = word; };
+  $('acform').onsubmit = e => {
+    e.preventDefault(); const boxes = [...$('acform').querySelectorAll('input')].filter(i => i.getClientRects().length), at = boxes.indexOf(document.activeElement); if (at >= 0 && at < boxes.length - 1 && !boxes.at(-1).value) return boxes[at + 1].focus();
+    const name = view === 'newcode' ? all.on : view === 'in' ? who.name : $('acname').value.trim(), pass = $('acpass').value; wait($('acgo'), () => ({ join, up: join, forgot: reset, newcode: renew }[view] || enter)(name, pass));
+  };
+  $('acout').onclick = () => wait($('acout'), async () => { const list = await kept(); swap({ ...all, on: null, guest: null, list }, all.guest); });
+  $('acgot').onclick = () => { const f = then; then = null; wait($('acgot'), async () => f?.()); }; $('acup').onclick = () => { if (!find(all.on).online) return show('up'); who = find(all.on); show('in'); }; $('acnew2').onclick = () => show('newcode'); $('acforget').onclick = () => show('forgot');
+  $('acoff').onclick = () => { all = { ...all, list: all.list.filter(a => a !== who && a.name !== who.name), last: '' }; write(all); label(); show(all.on ? 'me' : all.list.length ? 'pick' : 'join'); };
+  $('acswap').onclick = () => { who = null; show(ON ? 'other' : 'pick'); }; $('acsee').onclick = () => secret($('acpass').type === 'text'); $('acct').onclick = $('firstlogin').onclick = start; $('acback').onclick = () => shut($('account'));
+  $('acno').onclick = () => { if (view === 'forgot') return show(who ? 'in' : 'other'); if (view === 'pick' || view === 'join' && !all.on && !all.list.length) return shut($('account')); if (view === 'join' && G.fresh && !all.on) return shut($('account')); show(all.on ? 'me' : all.list.length ? 'pick' : 'join'); };
   // an iPhone scrolls the page to show the box above the keyboard and can leave it there
-  $('acname').onblur = $('acpass').onblur = () => scrollTo(0, 0);
+  $('acname').onblur = $('acpass').onblur = $('accodein').onblur = () => scrollTo(0, 0);
   label(); if (G.fresh && !all.on) start(); if (G.fresh && all.on && !$('firstname').value) $('firstname').value = all.on;
-  return { greet() { if (swapped && all.on && !G.fresh) { swapped = false; G.dojo.title(`Welcome back, ${all.on}`, 2.6); G.motion.burst(); } } };
+  const away = () => { if (!over) sync(true); };
+  return { start() { if (!ON) return; sync(); setInterval(() => { if (!document.hidden) sync(); }, 20000); addEventListener('pagehide', away); addEventListener('online', () => sync()); document.addEventListener('visibilitychange', () => { if (document.hidden) away(); }); }, greet() { if (swapped && all.on && !G.fresh) { swapped = false; G.dojo.title(`Welcome back, ${all.on}`, 2.6); G.motion.burst(); } } };
 }

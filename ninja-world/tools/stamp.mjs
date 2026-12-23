@@ -6,7 +6,7 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const skip = /^(tools|tests|api|node_modules|out)\/|^package(-lock)?\.json$|^sw\.js$|^README|^vercel\.json$|^\.|LICENSE/;
+const skip = /^(tools|tests|api|server|node_modules|out)\/|^package(-lock)?\.json$|^sw\.js$|^README|^vercel\.json$|^\.|LICENSE/;
 const ignored = execSync('git ls-files -oi --exclude-standard -- . ":!node_modules" ":!tests"', { cwd: root, encoding: 'utf8' }).trim();
 if (ignored) throw new Error(`Git ignores these files, so they would be missing from the live game:\n${ignored}`);
 const walk = dir => readdirSync(dir, { withFileTypes: true }).flatMap(d => (d.isDirectory() ? walk(join(dir, d.name)) : [relative(root, join(dir, d.name)).replaceAll('\\', '/')]));
