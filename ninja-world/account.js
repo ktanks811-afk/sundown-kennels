@@ -9,8 +9,8 @@ import { FORMS } from './ninja-fighter.js';
 import { open, shut } from './duel.js';
 import { MARK } from './first.js';
 import { levelFor } from './train.js';
-// Off until server/accounts.sql is in the database and the mailer has its key. The tests turn it on themselves, and the test page (tools/trial.mjs) turns it off.
-const ON = self.__accounts ?? false, HOST = 'https://fikdilgfjponqygiwofa.supabase.co/', PUBLIC_KEY = 'sb_publishable_X7bhi2RvfjUxUt8cK_c88w_gTw1hB8x';
+// On since the database (server/accounts.sql) is in place. The tests choose for themselves, and the test page (tools/trial.mjs) turns it off.
+const ON = self.__accounts ?? true, HOST = 'https://fikdilgfjponqygiwofa.supabase.co/', PUBLIC_KEY = 'sb_publishable_X7bhi2RvfjUxUt8cK_c88w_gTw1hB8x';
 const $ = id => document.getElementById(id), KEY = 'ninja-accounts-v1', SLOTS = { outfit: 'ninja-outfit-v1', world: 'ninja-world-v1', game: 'ninja-game-v1' };
 const blank = () => ({ list: [], on: null, last: '', guest: null }), read = () => { try { return { ...blank(), ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return blank(); } }, write = all => localStorage.setItem(KEY, JSON.stringify(all));
 
