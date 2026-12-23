@@ -6,7 +6,7 @@ import { shut } from './duel.js';
 const $ = id => document.getElementById(id), A = 0, B = 1, X = 2, Y = 3, LB = 4, RB = 5, LT = 6, RT = 7, VIEW = 8, START = 9, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15, R3 = 11, L3 = 10;
 const FIGHT = { [X]: 'attack', [Y]: 'heavy', [A]: 'dodge', [B]: 'shot', [RB]: 'vanish', [RT]: 'special', [UP]: 'power', [L3]: 'fly', 8: 'ult' };
 const TEAM = { [LEFT]: 'tag', [R3]: 'team' };      // only in a tag team fight
-const TECH = { [X]: 't:0', [Y]: 't:1', [B]: 't:2', [A]: 'auto', [RB]: 'demon' };
+const TECH = { [X]: 't:0', [Y]: 't:1', [B]: 't:2', [A]: 'auto', [RB]: 'demon', [LEFT]: 'human', [RIGHT]: 'feed', [DOWN]: 'bone' };
 // which buttons can be picked on each screen, and the one to begin on
 const SCREENS = {
   saga: ['#saga:not(:has(#songs)) button, #songs button', '#songs [aria-pressed=true], #sagaplay:not(:disabled), #sagarow [aria-pressed=true], #shelf button'], tale: ['#talepick:not([hidden]) button, #talewon.on button', '#talewon.on .go, #talepick button'],
@@ -68,7 +68,7 @@ export function makePad(G, { dojo, first, world }) {
       // a button still down from the last screen does nothing until it is let go
       now.forEach((v, i) => { if (!v) stale.delete(i); }); const hit = i => now[i] && !was[i] && !stale.has(i), down = i => now[i] && !stale.has(i), [x, y] = tilt(p, 0), [lx, ly] = tilt(p, 2); if (now.some((v, i) => v && !was[i])) sound.unlock();
       if (screen === 'scene') { if (hit(A) || hit(X)) G.story.press(); if (hit(B) || hit(START)) G.story.skip(); }
-      else if (screen === 'fight') { for (const i in FIGHT) if (hit(+i)) d.fight.press(down(LB) && TECH[i] || FIGHT[i]); const pair = !!d.fight.team; if (pair) for (const i in TEAM) if (hit(+i)) d.fight.press(TEAM[i]); if (hit(R3) && !pair) d.fight.press('t:swap'); Object.assign(d.pad, { x, y: -y, rise: -ly, guard: down(LB), charge: down(LT) }); if (hit(LEFT) && !pair || hit(RIGHT)) d.swap(); if (hit(DOWN)) d.swapTool(); if (hit(START)) d.pause(); }
+      else if (screen === 'fight') { for (const i in FIGHT) if (hit(+i)) d.fight.press(down(LB) && TECH[i] || FIGHT[i]); const pair = !!d.fight.team; if (pair) for (const i in TEAM) if (hit(+i)) d.fight.press(TEAM[i]); if (hit(R3) && !pair) d.fight.press('t:swap'); Object.assign(d.pad, { x, y: -y, rise: -ly, guard: down(LB), charge: down(LT) }); if (!down(LB)) { if (hit(LEFT) && !pair || hit(RIGHT)) d.swap(); if (hit(DOWN)) d.swapTool(); } if (hit(START)) d.pause(); }
       else if (screen === 'world') {
         Object.assign(e.pad, { x, y, lx, ly, up: down(A), down: down(B) || down(LT), boost: down(RT) || down(RB) }); if (hit(A)) e.tap(); if (hit(R3)) e.ACT.beast(); if (hit(X)) e.ACT.strike(); if (hit(Y)) e.ACT.cast(); if (hit(LB) || hit(UP)) e.ACT.form(); if (hit(LEFT) || hit(RIGHT)) e.ACT.swap(); if (hit(VIEW)) e.atlas(); if (hit(START)) top = true;
       } else {
