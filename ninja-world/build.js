@@ -71,8 +71,8 @@ export function makeBuild(G, kept) {
   const worth = (q, n) => q.every ? Math.floor(n / q.every) : n * q.per;
   const sources = () => FROM.map(q => { const n = S.best[q.id] = Math.max(S.best[q.id] || 0, Math.min(q.top, whole(q.now()))), done = n >= q.top; return { id: q.id, name: q.name, n, top: q.top, points: worth(q, n), most: worth(q, q.top), next: done ? 0 : q.every ? q.every : 1, part: done ? 1 : q.every ? n % q.every / q.every : n / q.top, gives: done ? 0 : q.every ? 1 : q.per }; });
   const earned = () => sources().reduce((n, q) => n + q.points, 0) + (G.grind.all ? 200 : 0);
-  // the bloods in the body now: the own race, the eaten soul, and for a final form the third
-  const bloods = () => { const K = G.kin, d = K.final?.dna, L = d?.race === K.race && d ? [d.a.race, d.b.race] : K.soul ? [K.soul.race] : []; return [K.race, ...L.filter(r => r !== K.race)].filter(Boolean); };
+  // the bloods in the body now: the own race and the two biggest eaten ones; a final form keeps the two it was made of
+  const bloods = () => { const K = G.kin, d = K.final?.dna, L = d?.race === K.race && d ? [d.a.race, d.b.race] : K.soul ? K.soul.list.map(q => q.race).filter(r => r !== K.race).slice(0, 2) : []; return [K.race, ...L.filter(r => r !== K.race)].filter(Boolean); };
   // what the ninja is born with: [attribute, how much, where from]
   const gifts = () => { const [own, ...eaten] = bloods(), L = []; for (const id of BLOOD[own]?.good || []) L.push([id, 6, raceOf(own).name, own]); for (const r of eaten) for (const id of BLOOD[r].good) L.push([id, 4, raceOf(r).name, r]); const e = G.power && G.training.element; if (GIFT[e]) L.push([GIFT[e], 4, e, '']); return L; };
   const inborn = id => gifts().reduce((n, g) => n + (g[0] === id ? g[1] : 0), 0);

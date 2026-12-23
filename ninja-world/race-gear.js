@@ -6,6 +6,7 @@
 // Tails are one mesh whatever their number: the graphics chip bends them, so nine cost about as much as one.
 import * as THREE from 'three';
 import { trioGear, trioIdol } from './final-gear.js';
+import { fuseGear } from './blend-gear.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, INK = '#0d0b1f';
 const ramp = new THREE.DataTexture(new Uint8Array([112, 112, 190, 255, 255, 255]), 6, 1, THREE.RedFormat); ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
 export const toon = (color, more = {}) => new THREE.MeshToonMaterial({ color, gradientMap: ramp, ...more });
@@ -21,7 +22,7 @@ export function horn(points, r, seg = 14, sides = 8, power = 1.3) {
 const join = list => { const pos = [], nor = [], col = [], idx = []; let o = 0; for (const [g, c, M] of list) { const h = g.index ? g : g.clone().setIndex([...Array(g.attributes.position.count).keys()]); if (M) h.applyMatrix4(M); h.computeVertexNormals(); const P = h.attributes.position, N = h.attributes.normal, C = new THREE.Color(c); for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(C.r, C.g, C.b); } for (const i of h.index.array) idx.push(o + i); o += P.count; g.dispose(); } const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); out.setIndex(idx); return out; };
 
 // ---------- tails, arms, chains and wisps
-const KIND = { fluff: 0, scale: 1, arm: 2, thorn: 3, feather: 4, bolt: 5, light: 6, wisp: 6, chain: 7 };
+const KIND = { fluff: 0, scale: 1, arm: 2, thorn: 3, feather: 4, bolt: 5, light: 6, wisp: 6, chain: 7, blend: 8 };
 const BEND = `attribute vec4 sA;attribute vec2 sB;attribute float sD;varying float vD;uniform float sTime,sLen,sRad,sFan,sLift,sCurl,sWave,sSpeed,sFlow;uniform vec3 sLag;varying float vU,vA;
 vec3 sDir(float v,vec4 a,vec2 b){float t=sTime*sSpeed,w=sWave*(1.-.35*sFlow);float p=(sLift+b.x)*(1.-sFlow*.8)+sCurl*(1.-sFlow*.85)*v+w*sin(t-v*4.2+a.w*6.283)*(.12+v)+.05*sin(t*.31+a.w*9.);
   float y=sFan*(1.-.55*sFlow)*a.x+w*.75*sin(t*.77-v*3.4+a.w*17.)*(.1+v)-a.x*.35*sin(t*.4+a.w*5.)*v;return vec3(sin(y)*cos(p),sin(p),-cos(y)*cos(p));}
@@ -41,22 +42,29 @@ void strand(out vec3 P,out vec3 N){float u=sA.y,h=u/10.;P=vec3(a_off(sA.x),0.,0.
   r=sRad*(1.-u)+.001;float q=floor(sTime*13.);vec2 j=vec2(fract(sin((floor(u*7.)+q)*12.9+a_id(sA.x)*78.)*43758.),fract(sin((floor(u*7.)+q)*39.3+a_id(sA.x)*11.)*24634.))-.5;P+=(S*j.x+U*j.y)*.24*sLen*smoothstep(0.,.2,u);
 #elif KIND==7
   float l=fract(u*15.),odd=mod(floor(u*15.),2.);r=sRad*(.35+.85*sin(3.1416*l));e=odd<.5?vec2(1.25,.45):vec2(.45,1.25);
+#elif KIND==8
+  float m[7];for(int i=0;i<7;i++)m[i]=sMix[i];float th=floor(u*13.),bead=fract(u*14.),f0=(.30+1.05*pow(sin(3.1416*min(1.,pow(u,.82)*.955+.03)),.75))*smoothstep(1.02,.86,u)*(1.+.06*sin(sA.z*5.+u*22.)),f4=sin(3.1416*pow(u,.6)*.97+.05);
+  r=m[0]*f0+m[1]*(1.-pow(u,1.5))+m[2]*(1.05-.92*pow(u,.8))+m[3]*(1.-pow(u,1.8))*.8+m[4]*f4+m[5]*(1.-pow(u,1.2))*.9+m[6]*(.35+.75*sin(3.1416*bead));
+  r*=1.+1.3*sqrt(m[1])*pow(max(0.,s),12.)*(1.-fract(u*13.))*step(.04,u)+1.7*sqrt(m[3])*pow(max(0.,cos(sA.z-th*2.4)),10.)*(1.-abs(fract(u*13.)-.5)*2.);
+  float tip=smoothstep(.86,.95,u)*(1.-smoothstep(.95,1.,u))*step(.12,m[3]);r=sRad*r+.002+tip*sRad*.9*m[3];float flat_=smoothstep(.15,.85,m[4]+.7*tip);e=mix(vec2(1.),vec2(1.2,.16),flat_);
 #else
   r=sRad*(1.-pow(u,1.2))*(.55+.45*sin(min(1.,u*5.)*1.57))+.001;
 #endif
   N=normalize(S*c*e.y+U*s*e.x);P+=(S*c*e.x+U*s*e.y)*r;vU=u;vA=sA.z;vD=sD;}
-`.replace(/a_off\(sA\.x\)/, 'sA.x*sSpread').replace(/a_id\(sA\.x\)/g, '(sA.x+sB.x)').replace('uniform vec3 sLag;', 'uniform vec3 sLag;uniform float sSpread;');
-const SKINC = `varying float vU,vA,vD;uniform vec3 cA,cB,cC,cD;\n`, PAINT = [
+`.replace(/a_off\(sA\.x\)/, 'sA.x*sSpread').replace(/a_id\(sA\.x\)/g, '(sA.x+sB.x)').replace('uniform vec3 sLag;', 'uniform vec3 sLag;uniform float sSpread;\n#if KIND==8\nuniform float sMix[7];\n#endif\n');
+const SKINC = `varying float vU,vA,vD;uniform vec3 cA,cB,cC,cD;\n#if KIND==8\nuniform float sMix[7],sBands;uniform vec3 cE,cF;\n#endif\n`, PAINT = [
   'float z=.70-.07*abs(fract(vA*.955)*2.-1.);diffuseColor.rgb=mix(cA*(.82+.18*smoothstep(0.,.3,vU)),cB,smoothstep(z-.008,z+.008,vU));',
   'float s=sin(vA);diffuseColor.rgb=mix(cA,cB,max(smoothstep(-.55,-.7,s),smoothstep(.93,.97,s)));diffuseColor.rgb*=.86+.14*step(.5,fract(vU*22.+.5*step(.5,fract(vA*1.27))));',
   'float s=-sin(vA);diffuseColor.rgb=mix(cA,cB,smoothstep(.45,.55,s)*.75);vec2 q=vec2(vA*2.2,vU*17.);float d=length(vec2(abs(vA+1.5708)-.42,(fract(vU*17.)-.5)*.75));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),smoothstep(.30,.26,d)*step(.5,s)*.85);',
-  'diffuseColor.rgb=mix(cA,cB,smoothstep(.55,1.,vU));', 'diffuseColor.rgb=mix(cA,cB,smoothstep(.72,.78,vU)*.8);', '', '', 'diffuseColor.rgb=mix(cA,cB,.35*vU);'];
+  'diffuseColor.rgb=mix(cA,cB,smoothstep(.55,1.,vU));', 'diffuseColor.rgb=mix(cA,cB,smoothstep(.72,.78,vU)*.8);', '', '', 'diffuseColor.rgb=mix(cA,cB,.35*vU);',
+  // the skins of all bloods in one coat: fur tips, scales, suckers, glow, and a jagged band for each blood
+  'float jag=.05*abs(fract(vA*.955)*2.-1.),z=.74-jag*(.4+1.4*sMix[0]);diffuseColor.rgb=mix(cA*(.80+.20*smoothstep(0.,.3,vU)),cB,smoothstep(z-.008,z+.008,vU));if(sBands>1.5){float q=abs(vU+jag-.50);diffuseColor.rgb=mix(diffuseColor.rgb,cE,smoothstep(.045,.037,q));}if(sBands>2.5){float q=abs(vU+jag-.33);diffuseColor.rgb=mix(diffuseColor.rgb,cF,smoothstep(.030,.022,q));}diffuseColor.rgb*=1.-.20*sqrt(sMix[1])*step(.5,fract(vU*22.+.5*step(.5,fract(vA*1.27))));vec2 k=vec2(abs(vA+1.5708)-.42,(fract(vU*17.)-.5)*.75);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),smoothstep(.30,.26,length(k))*step(.5,-sin(vA))*.85*smoothstep(.12,.35,sMix[2]));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),sMix[5]*smoothstep(.45,1.,vU)*.8);'];
 // ctx.unit: how big the wearer is drawn, 1 for a ninja; o.fine: more pieces along a tail that is seen from close by
 export function strands(o, ctx) {
-  const kind = KIND[o.kind], shiny = kind === 5 || kind === 6, rows = Math.round((kind === 7 ? 46 : kind === 3 ? 40 : kind === 1 ? 30 : 17) * (o.fine || 1)), sides = kind === 1 ? 14 : kind === 3 ? 9 : shiny ? 6 : o.fine ? 14 : 10, n = Math.max(1, o.count), A = [], B = [], D = [], idx = [];
+  const kind = KIND[o.kind], shiny = kind === 5 || kind === 6, rows = Math.round((kind === 7 ? 46 : kind === 3 || kind === 8 ? 40 : kind === 1 ? 30 : 17) * (o.fine || 1)), sides = kind === 1 || kind === 8 ? 14 : kind === 3 ? 9 : shiny ? 6 : o.fine ? 14 : 10, n = Math.max(1, o.count), A = [], B = [], D = [], idx = [];
   for (let s = 0; s < n; s++) { const x = n > 1 ? s / (n - 1) * 2 - 1 : 0, back = n > 5 && s % 2, base = A.length / 4; for (let i = 0; i <= rows; i++) for (let j = 0; j <= sides; j++) { D.push(s % 2); A.push(x, i / rows, j / sides * TAU - Math.PI, (s * 0.618) % 1); B.push(back ? 0.38 : n > 2 ? 0.16 * (1 - x * x) : 0, back ? 0.86 : 1 - 0.08 * Math.abs(x)); } for (let i = 0; i < rows; i++) for (let j = 0; j < sides; j++) { const p = base + i * (sides + 1) + j, q = p + sides + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(A.length / 4 * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(A.length / 4 * 3).fill(0.577), 3)); g.setAttribute('sA', new THREE.Float32BufferAttribute(A, 4)); g.setAttribute('sB', new THREE.Float32BufferAttribute(B, 2)); g.setAttribute('sD', new THREE.Float32BufferAttribute(D, 1)); g.setIndex(idx);
-  const u = { sTime: { value: 0 }, sLen: { value: o.len }, sRad: { value: o.rad }, sFan: { value: o.fan }, sLift: { value: o.lift }, sCurl: { value: o.curl }, sWave: { value: o.wave }, sSpeed: { value: o.speed }, sFlow: { value: 0 }, sLag: { value: V() }, sSpread: { value: o.spread ?? Math.min(0.10, 0.016 * n) }, cA: { value: new THREE.Color(o.c[0]) }, cB: { value: new THREE.Color(o.c[1]) }, cC: { value: new THREE.Color((o.duo || o.c)[0]) }, cD: { value: new THREE.Color((o.duo || o.c)[1]) } };
+  const u = { sTime: { value: 0 }, sLen: { value: o.len }, sRad: { value: o.rad }, sFan: { value: o.fan }, sLift: { value: o.lift }, sCurl: { value: o.curl }, sWave: { value: o.wave }, sSpeed: { value: o.speed }, sFlow: { value: 0 }, sLag: { value: V() }, sSpread: { value: o.spread ?? Math.min(0.10, 0.016 * n) }, cA: { value: new THREE.Color(o.c[0]) }, cB: { value: new THREE.Color(o.c[1]) }, cC: { value: new THREE.Color((o.duo || o.c)[0]) }, cD: { value: new THREE.Color((o.duo || o.c)[1]) } }; if (kind === 8) Object.assign(u, { sMix: { value: o.mix }, sBands: { value: o.bands }, cE: { value: new THREE.Color(o.band[0]) }, cF: { value: new THREE.Color(o.band[1]) } });
   const bend = (m, w = 0) => { m.defines = { ...(m.defines || {}), KIND: kind }; m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u); const lights = s.vertexShader.includes('#include <beginnormal_vertex>') && m.isMeshToonMaterial; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + BEND);
     if (lights) s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', 'vec3 sP,sN;strand(sP,sN);vec3 objectNormal=sN;').replace('#include <begin_vertex>', 'vec3 transformed=sP;'); else s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 sP,sN;strand(sP,sN);vec3 transformed=sP+sN*${w.toFixed(5)};`);
@@ -94,6 +102,7 @@ export function buildGear(g, attach, ctx) {
   if (g.trio) return trioGear(g, attach, ctx);      // a final form, see final-gear.js
   const both = f => { f(1); f(-1); }, holdS = s => { const h = new THREE.Group(); h.scale.x = s; return h; }, mirror = (s, o) => { const h = new THREE.Group(), i = new THREE.Group(); i.scale.x = s; i.add(o); h.add(i); if (s < 0) o.traverse(m => { if (m.material?.side === THREE.BackSide) return; }); return h; };
   for (const s of [...(g.strands || []), ...(g.ruff ? [{ bone: 'Chest', at: [0, 0.25, -0.02], count: 9, len: 0.23 * g.ruff.size, rad: 0.062 * g.ruff.size, kind: 'fluff', fan: 2.35, lift: 0.15, curl: -0.5, wave: 0.12, speed: 3, c: g.ruff.c }] : [])]) { const [o, tick] = strands(s, ctx); attach(s.bone, ...s.at, o, tick); }
+  if (g.fuse) fuseGear(g.fuse, attach, ctx);      // horns, ears and wings of a blended blood, see blend-gear.js
   if (g.ears) both(s => { const e = ear(g.ears.kind, g.ears.size, g.ears.c); attach('Head', s * 0.070, 0.225, 0.005, e, t => { const twitch = Math.max(0, Math.sin(t * 1.7 + s) - 0.93) * 3; e.rotation.set(-0.08 - 0.5 * (ctx.flow || 0), s * 0.35, -s * (0.30 + 0.35 * twitch + 0.03 * Math.sin(t * 2.2 + s))); }); });
   if (g.horns) { const H = g.horns, z = H.size; for (let p = 0; p < H.pairs; p++) (H.single ? [0] : [1, -1]).forEach(s => {
     const o = new THREE.Group(), k = z * (1 - 0.34 * p), i = new THREE.Group(); i.scale.set((s || 1) * k, k, k); o.add(i);
@@ -191,7 +200,7 @@ export function idol(f) {
   if (f.gear.trio) return trioIdol(f);
   const g = new THREE.Group(), c = f.glow, G = f.gear, add = (o, x, y, z) => { o.position.set(x, y, z); g.add(o); return o; }, m = (geo, o = 0.6) => new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: new THREE.Color(c[0]).lerp(new THREE.Color(c[1]), 0.4), transparent: true, opacity: o + 0.15, depthWrite: false, side: THREE.DoubleSide }));
   for (const s of [1, -1]) { const e = new THREE.Shape(); e.moveTo(-0.030, -0.004); e.quadraticCurveTo(0, 0.022, 0.034, 0.018); e.quadraticCurveTo(0.012, -0.014, -0.030, -0.004); const q = add(new THREE.Mesh(new THREE.ShapeGeometry(e).scale(s * 1.15, 1.25, 1), new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, transparent: true })), s * 0.040, 0.128, 0.135); q.rotation.y = s * 0.3; const h = add(new THREE.Mesh(new THREE.ShapeGeometry(e).scale(s * 1.9, 2.3, 1), glow(c[0], 0.8)), s * 0.041, 0.127, 0.139); h.rotation.y = s * 0.3;
-    if (G.ears) { const w = add(m(leaf(0.24, 0.10), 0.5), s * 0.075, 0.20, 0); w.rotation.z = -s * 0.3; } if (G.horns || f.race === 'onikai') { const k = HORN[G.horns?.kind] || HORN.oni, w = add(m(horn(k, 0.036), 0.6), s * 0.062, 0.20, 0.05); w.scale.set(s, 1, 1); } if (G.crown || G.crest) for (let i = 0; i < 3; i++) { const w = add(m(leaf(0.24 - 0.03 * i, 0.035), 0.55), s * 0.03 * (i + 0.5), 0.23, -0.02); w.rotation.z = -s * 0.28 * (i + 0.4); } if (G.fins) { const w = add(m(leaf(0.24, 0.07), 0.5), s * 0.10, 0.12, -0.02); w.rotation.z = -s * 1.1; }
+    if (G.ears || G.fuse?.ears) { const w = add(m(leaf(0.24, 0.10), 0.5), s * 0.075, 0.20, 0); w.rotation.z = -s * 0.3; } if (G.horns || G.fuse?.horns || f.race === 'onikai') { const k = G.fuse?.horns?.points || HORN[G.horns?.kind] || HORN.oni, w = add(m(horn(k, 0.036), 0.6), s * 0.062, 0.20, 0.05); w.scale.set(s, 1, 1); } if (G.crown || G.crest) for (let i = 0; i < 3; i++) { const w = add(m(leaf(0.24 - 0.03 * i, 0.035), 0.55), s * 0.03 * (i + 0.5), 0.23, -0.02); w.rotation.z = -s * 0.28 * (i + 0.4); } if (G.fins) { const w = add(m(leaf(0.24, 0.07), 0.5), s * 0.10, 0.12, -0.02); w.rotation.z = -s * 1.1; }
     if (G.eyes) for (let i = 0; i < 2; i++) add(new THREE.Mesh(new THREE.CircleGeometry(0.010, 10), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true })), s * (0.020 + 0.024 * i), 0.182 + 0.018 * i, 0.128); if (/onikai|volfen|kitsora|ryuuka/.test(f.race)) add(new THREE.Mesh(new THREE.ConeGeometry(0.011, 0.045, 6).rotateX(Math.PI), glow('#ffffff', 0.9)), s * 0.026, 0.030, 0.125); }
   g.traverse(o => { if (o.material) { o.renderOrder = 3; o.frustumCulled = false; o.userData.o = o.material.opacity; } }); return g;
 }
@@ -200,15 +209,19 @@ export function idol(f) {
 export const markUniforms = () => ({ markK: { value: 0 }, markT: { value: 0 }, markKind: { value: 0 }, markC: { value: new THREE.Color() }, tintK: { value: 0 }, tintC: { value: new THREE.Color() } });
 export const MARKS = `uniform float markK,markT,markKind,tintK;uniform vec3 markC,tintC;
 float mh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float mn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mh(i),mh(i+vec2(1,0)),f.x),mix(mh(i+vec2(0,1)),mh(i+vec2(1,1)),f.x),f.y);}
-float marks(vec3 at,vec3 n){if(markK<.01)return 0.;vec3 an=abs(n);vec2 q=vec2(an.z>=an.x?abs(at.x):at.z+3.,at.y);float d=length((at-vec3(0.,1.32,0.))*vec3(1.05,.95,1.))*1.0+.10*mn(q*9.),on=smoothstep(markK*1.15,markK*1.15-.16,d),r;
-  if(markKind<.5){r=abs(mn(q*vec2(6.,4.)+vec2(mn(q*5.)*1.6,0.))-.5)*2.;r=smoothstep(.13,.07,r);}
-  else if(markKind<1.5){float a=abs(sin(q.y*30.+mn(q*vec2(9.,5.))*7.+q.x*14.));r=smoothstep(.26,.18,a)*smoothstep(.35,.5,mn(q*6.+4.));}
-  else if(markKind<2.5){vec2 g=q*vec2(24.,30.);g.x+=.5*mod(floor(g.y),2.);vec2 f=fract(g)-vec2(.5,0.);r=smoothstep(.10,.04,abs(length(f)-.5))*smoothstep(.38,.55,mn(q*5.));}
-  else if(markKind<3.5){float a=fract(q.x*8.+q.y*5.);r=smoothstep(.10,.05,abs(a-.5))*step(.45,mn(vec2(floor(q.x*8.+q.y*5.),q.y*4.)));}
-  else if(markKind<4.5){float z=abs(fract(q.y*7.)-.5)*.35;r=smoothstep(.055,.03,abs(fract(q.x*5.+z)-.5))*step(.35,mn(vec2(floor(q.x*5.+z),floor(q.y*3.))));}
-  else if(markKind<5.5){float e=9.,b=9.;vec2 g=q*8.;for(int i=-1;i<2;i++)for(int j=-1;j<2;j++){vec2 o=vec2(float(i),float(j)),c=floor(g)+o,w=c+vec2(mh(c),mh(c+7.7))-g;float l=dot(w,w);if(l<e){b=e;e=l;}else if(l<b)b=l;}r=smoothstep(.09,.03,sqrt(b)-sqrt(e));}
-  else if(markKind<6.5){float a=sin(q.y*26.+sin(q.x*18.+q.y*6.)*1.4);r=smoothstep(.90,.97,a)*smoothstep(.3,.5,mn(q*4.));}
+float mark1(vec2 q,float kind){float r;
+  if(kind<.5){r=abs(mn(q*vec2(6.,4.)+vec2(mn(q*5.)*1.6,0.))-.5)*2.;r=smoothstep(.13,.07,r);}
+  else if(kind<1.5){float a=abs(sin(q.y*30.+mn(q*vec2(9.,5.))*7.+q.x*14.));r=smoothstep(.26,.18,a)*smoothstep(.35,.5,mn(q*6.+4.));}
+  else if(kind<2.5){vec2 g=q*vec2(24.,30.);g.x+=.5*mod(floor(g.y),2.);vec2 f=fract(g)-vec2(.5,0.);r=smoothstep(.10,.04,abs(length(f)-.5))*smoothstep(.38,.55,mn(q*5.));}
+  else if(kind<3.5){float a=fract(q.x*8.+q.y*5.);r=smoothstep(.10,.05,abs(a-.5))*step(.45,mn(vec2(floor(q.x*8.+q.y*5.),q.y*4.)));}
+  else if(kind<4.5){float z=abs(fract(q.y*7.)-.5)*.35;r=smoothstep(.055,.03,abs(fract(q.x*5.+z)-.5))*step(.35,mn(vec2(floor(q.x*5.+z),floor(q.y*3.))));}
+  else if(kind<5.5){float e=9.,b=9.;vec2 g=q*8.;for(int i=-1;i<2;i++)for(int j=-1;j<2;j++){vec2 o=vec2(float(i),float(j)),c=floor(g)+o,w=c+vec2(mh(c),mh(c+7.7))-g;float l=dot(w,w);if(l<e){b=e;e=l;}else if(l<b)b=l;}r=smoothstep(.09,.03,sqrt(b)-sqrt(e));}
+  else if(kind<6.5){float a=sin(q.y*26.+sin(q.x*18.+q.y*6.)*1.4);r=smoothstep(.90,.97,a)*smoothstep(.3,.5,mn(q*4.));}
   else{vec2 g=q*vec2(5.,5.);float a=atan(fract(g.y)-.5,fract(g.x)-.5),l=length(fract(g)-.5);r=max(smoothstep(.05,.02,abs(sin(a*4.))*l),smoothstep(.035,.015,abs(fract(l*5.+.12*abs(sin(a*4.)))-.5)*.2));r*=step(l,.48);}
+  return r;}
+float marks(vec3 at,vec3 n){if(markK<.01)return 0.;vec3 an=abs(n);vec2 q=vec2(an.z>=an.x?abs(at.x):at.z+3.,at.y);float d=length((at-vec3(0.,1.32,0.))*vec3(1.05,.95,1.))*1.0+.10*mn(q*9.),on=smoothstep(markK*1.15,markK*1.15-.16,d),r;
+  // from 10 on two patterns grow through each other, those of a blended blood
+  if(markKind<9.5)r=mark1(q,markKind);else{float w=smoothstep(.40,.60,mn(q*4.3+3.));r=max(mark1(q,mod(markKind,10.))*(1.-w),mark1(q*1.12,floor(markKind/10.)-1.)*w);}
   return r*on*(.72+.28*sin(markT*4.-d*9.));}
 `;
 

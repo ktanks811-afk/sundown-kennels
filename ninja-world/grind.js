@@ -47,7 +47,7 @@ export function makeGrind(G, kept) {
     open: k => api.all || mine.has(k) || reached(k, levelFor(k)), knows: id => api.all || mine.has(id),
     has: e => { const i = ELS.indexOf(e); return els.has(i); }, pieces: e => Math.min(PIECES, Math.floor(el[ELS.indexOf(e)] || 0)),
     soul: id => Math.floor(race[id] || 0),
-    odds: soul => oddsOf({ level: G.training.level, race: G.kin.level, born: G.kin.born, pieces: race[soul.race] || 0, carried: G.kin.souls.length }, soul), endure: soul => Math.random() < api.odds(soul),
+    odds: soul => oddsOf({ level: G.training.level, race: G.kin.level, born: G.kin.born, pieces: race[soul.race] || 0, carried: new Set(G.kin.souls.map(q => `${q.race}.${q.el}`)).size }, soul), endure: soul => Math.random() < api.odds(soul),
     eaten(id) { race[id] = Math.max(0, (race[id] || 0) - SOUL); G.save(); }, scarred(id) { race[id] = tidy((race[id] || 0) + 1); G.save(); },
     // how strong the soul of a beaten one is: their rank in their element, and who they are
     weigh(foe, who) { return { rank: (Math.min(300, Math.max(1, who.level || 1)) - 1) % 20 + 1, tier: foe.roam?.tier || 0, extra: foe.roam ? 0 : foe.camp ? 4 : foe.fate ? 4 : foe.net || foe.mind || foe.revenge ? 2 : 0 }; },

@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { RACES, RANKS, raceOf, raceId } from './races.js';
 import { FORMS, formOf } from './ninja-forms.js';
-import { cleanSoul, tones, vivid, near, HEAD, TAIL, joinAll } from './soul.js';
+import { plainSoul, tones, vivid, near, HEAD, TAIL, joinAll } from './soul.js';
 
 export const FINAL = 50000;
 export const WAYS = [['attack', 'Hundred Arms'], ['heavy', 'World Breaker'], ['shot', 'Six Suns'], ['special', 'Last Word'], ['guard', 'Iron Heaven'], ['dodge', 'Nobody There'], ['vanish', 'Everywhere'], ['charge', 'Open Heart']];
@@ -18,7 +18,7 @@ const random = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul
 const mix = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString(), int = (v, hi) => Math.min(hi, Math.max(0, Math.round(+v) || 0));
 
 // ---------- the blood
-export const cleanDna = d => { const a = cleanSoul(d?.a), b = cleanSoul(d?.b); return raceOf(d?.race) && a && b && new Set([d.race, a.race, b.race]).size === 3 ? { race: d.race, el: int(d.el, 14), a, b, path: int(d.path, 2), way: int(d.way, WAYS.length - 1), seed: (+d.seed || 0) >>> 0 } : null; };
+export const cleanDna = d => { const a = plainSoul(d?.a), b = plainSoul(d?.b); return raceOf(d?.race) && a && b && new Set([d.race, a.race, b.race]).size === 3 ? { race: d.race, el: int(d.el, 14), a, b, path: int(d.path, 2), way: int(d.way, WAYS.length - 1), seed: (+d.seed || 0) >>> 0 } : null; };
 export const sealDna = (d, uses = {}) => { const best = WAYS.map(([k], i) => [(uses[k] || 0) * [1, 2.2, 2.6, 6, 3, 3, 4, 3][i], i]).sort((p, q) => q[0] - p[0])[0]; return cleanDna({ ...d, way: best[0] ? best[1] : 0, seed: crypto.getRandomValues(new Uint32Array(1))[0] }); };
 const at = race => RACES.findIndex(r => r.id === race);
 export const packDna = d => d ? [at(d.race), d.el, at(d.a.race), d.a.el, at(d.b.race), d.b.el, d.path, d.way].map(n => n.toString(16)).join('') + d.seed.toString(36) : '';

@@ -22,6 +22,8 @@ import { MARKS, markUniforms, Traits } from './race-gear.js';
 import { formWith, teachForm } from './soul.js';
 import { suitMaterial, WEAR } from './ninja-wardrobe.js';
 import { calm, Flex } from './flow.js';
+import { Physique } from './physique.js';
+import { frameOf } from './strain.js';
 import { Drape, FOLDS, LOOK, SHINE, TEXTILE, swung } from './cloth.js';
 export { FORMS };
 // The rival's own colours. Load him with loadNinja('rival.glb', { moves: ninja, ...RIVAL }).
@@ -199,7 +201,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   const H = { raw: hips.position.clone(), seen: hips.position.clone(), was: hips.position.clone(), x: new THREE.Vector3(), v: new THREE.Vector3() };
   const fx = new FormFX(object, Object.fromEntries(['Head', 'Chest', 'Hips', 'LeftUpperArm', 'RightUpperArm', 'LeftLowerArm', 'RightLowerArm', 'LeftHand', 'RightHand', 'LeftLowerLeg', 'RightLowerLeg'].map(n => { const bone = model.getObjectByName(n); return [n, { bone, bind: bone.getWorldQuaternion(new THREE.Quaternion()) }]; })));
   fx.skins = () => [suit, hair]; const traits = new Traits(fx.bones, object); let evo = { k: 0, eye: 0, aura: 0, shape: {}, marks: null }; const evoGlow = new THREE.Color(), evoC = { value: evoGlow }, evoEye = { value: 0 }; let quiet = null; const evoB = paint.evoB.value;
-  let blend = null, lastDt = 1 / 60, settle = 16; const flex = new Flex({ object, model }), turned = { x: 0, v: 0, yaw: null, at: new THREE.Vector3() };
+  let blend = null, lastDt = 1 / 60, settle = 16; const flex = new Flex({ object, model }), build = new Physique(model); for (const k of new Set(skins.map(m => m.skeleton))) build.dress(k); const turned = { x: 0, v: 0, yaw: null, at: new THREE.Vector3() };
   const decay = (s, t, w, out) => out.copy(s.x).multiplyScalar(1 + w * t).addScaledVector(s.v, t).multiplyScalar(Math.exp(-w * t));
   const q1 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
   function pose(dt) {
@@ -313,8 +315,9 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     get into() { return seq?.form.level || 0; },       // the form it is changing into right now
     dna: null,       // its final form, see final.js
     layer: null,
-    soul: null,      // the soul this ninja has eaten, see soul.js: every form is then melted with it
-    evolve(look) { api.worn.look = look?.src || ''; api.soul = look?.soul || null; api.dna = look?.dna || null; evo = { k: 0, eye: 0, aura: 0, shape: {}, marks: null, ...look }; if (evo.hair) { paint.evoA.value.set(evo.hair[0]); paint.evoB.value.set(evo.hair[1]); } evoGlow.set(evo.glow || '#ffffff'); if (quiet) { quiet.removeFromParent(); quiet.geometry.dispose(); quiet.material.dispose(); quiet = null; } if (evo.aura) { quiet = calmAura([evo.glow, evo.tip || '#ffffff'], evo.aura); object.add(quiet); } traits.set(evo.gear, evo.colors); if (!form) { fromHair = hair.morphTargetInfluences.slice(); shaped = 0; } }, traits,
+    soul: null,      // what the eaten souls have made of this ninja's blood, see strain.js: every form is then of that blood
+    build,           // and what they made of the body, see physique.js
+    evolve(look) { api.worn.look = look?.src || ''; api.soul = look?.soul || null; api.dna = look?.dna || null; build.to(look?.frame || (api.soul ? frameOf(api.soul) : null), !!look?.now || !model.visible); evo = { k: 0, eye: 0, aura: 0, shape: {}, marks: null, ...look }; if (evo.hair) { paint.evoA.value.set(evo.hair[0]); paint.evoB.value.set(evo.hair[1]); } evoGlow.set(evo.glow || '#ffffff'); if (quiet) { quiet.removeFromParent(); quiet.geometry.dispose(); quiet.material.dispose(); quiet = null; } if (evo.aura) { quiet = calmAura([evo.glow, evo.tip || '#ffffff'], evo.aura); object.add(quiet); } traits.set(evo.gear, evo.colors); if (!form) { fromHair = hair.morphTargetInfluences.slice(); shaped = 0; } }, traits,
     setPowered(on) { if (on) api.transform(1); else api.powerDown(); },
     update(dt) {
       dt = Math.min(dt, 0.1); time += dt; const step = dt * api.speed * (seq ? seq.form.pace : 1); let m = info[current];
@@ -328,7 +331,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
       const at = rootAt(m.root, actions[current].time), sx = rootAt(m.side, actions[current].time);
       if (api.travel && m.root) object.translateZ((at - travelled) * object.scale.z);
       if (api.travel && m.side) object.translateX((sx - slid) * object.scale.x);
-      travelled = at; slid = sx; object.updateWorldMatrix(true, true); flex.apply(dt, !!m.loop || m.cancel !== undefined && !m.phase && !/^(Knock|Launch|Juggle|GetUp|Slip|Hop|Backflip)/.test(current)); secondary(dt);
+      travelled = at; slid = sx; object.updateWorldMatrix(true, true); if (build.step(dt)) object.scale.setScalar(size * tall * grown * build.tall); build.shape(!!m.loop && !/^(Fly|KnockOut)/.test(current), current === 'Run'); flex.apply(dt, !!m.loop || m.cancel !== undefined && !m.phase && !/^(Knock|Launch|Juggle|GetUp|Slip|Hop|Backflip)/.test(current)); secondary(dt);
       for (const H = m.hits || (m.hit === undefined ? [] : [m.hit]), was = current; was === current && hitDone < H.length && actions[current].time >= H[hitDone];) { hitDone++; api.beat = hitDone; api.beats = H.length; if (api.onHit) api.onHit({ move: current, position: (m.limb || m.edge ? po : object.getWorldPosition(v2)).clone() }); }
       for (const k of ['torn', 'dusty']) battle[k].value += (hurt[k] - battle[k].value) * (1 - Math.exp(-dt * (hurt[k] > battle[k].value ? 9 : 1.6)));
       power += (target - power) * (1 - Math.exp(-dt * 5));
@@ -340,7 +343,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
       for (const k in D) { const i = D[k], to = form ? form.hairShape[k] || 0 : evo.shape[k] || 0, next = seq && seq.i < 2 ? seq.form.hairShape[k] || 0 : to; M[i] = (fromHair[i] + (to - fromHair[i]) * e) * (1 - tease) + next * tease + (to ? 0.03 * Math.sin(time * 9 + i) * power : 0); }
       evoEye.value = evo.eye; if (quiet) { const u = quiet.material.uniforms; u.time.value = time * 0.7; u.power.value += ((form || seq ? 0 : 1) - u.power.value) * (1 - Math.exp(-dt * 3)); quiet.visible = model.visible && u.power.value > 0.02; } paint.evoK.value = evo.k * (1 - worn) * (hair ? 1 : 0); traits.ctx.flow = fx.flow = current === 'Fly' ? 1 : current === 'Run' || current === 'Dash' ? 0.55 : 0; traits.update(dt, !form?.race && !(seq && seq.form.race && seq.i > 1));
       const mk = form ? form.gear?.marks : seq?.form.gear?.marks && seq.i === 1 ? { ...seq.form.gear.marks, k: seq.form.gear.marks.k * 0.8 } : evo.marks; if (mk) { paint.markKind.value = mk.kind; paint.markC.value.set(mk.c || (form || (seq && seq.i === 1 && seq.form))?.glow?.[0] || evo.glow || '#ffffff'); } paint.markT.value = time; paint.markK.value += ((mk ? mk.k : 0) - paint.markK.value) * (1 - Math.exp(-dt * (seq ? 5 : 2.2)));
-      const big = form?.grow || 1; if (grown !== big) { grown += (big - grown) * (1 - Math.exp(-dt * 5)); if (Math.abs(grown - big) < 1e-3) grown = big; object.scale.setScalar(size * tall * grown); }      // a final form stands taller
+      const big = form?.grow || 1; if (grown !== big) { grown += (big - grown) * (1 - Math.exp(-dt * 5)); if (Math.abs(grown - big) < 1e-3) grown = big; object.scale.setScalar(size * tall * grown * build.tall); }      // a final form stands taller
       const tn = form?.gear?.skin; if (tn) paint.tintC.value.set(tn.c); paint.tintK.value += ((tn ? tn.k : 0) - paint.tintK.value) * (1 - Math.exp(-dt * 4));
       const own = paint.evoK.value; hair.material.emissive.copy(paint.ends.value).lerp(evoB, own * (1 - worn)); hair.material.emissiveIntensity = Math.max(0, flick * 0.30 * (palette || outfit ? worn : 1)) + own * 0.22;
       if (suit && !outfit) suit.material.emissive.copy(baseEye).lerp(glow, worn * 0.8);
@@ -376,11 +379,11 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   api.dress = look => {
     api.worn.src = look?.src || null; tall = look ? look.height : 1;
     if (dressed) { for (const m of dressed) { m.parent.remove(m); if (m.geometry) m.geometry.dispose(); m.material.dispose(); } dressed = null; }
-    for (const m of [...skins, ...lines]) m.visible = !look; outfit = look; drape.fresh = true; cloths.length = 4; object.scale.setScalar(size * tall * grown); model.position.y = look ? look.lift : 0;
+    for (const m of [...skins, ...lines]) m.visible = !look; outfit = look; drape.fresh = true; cloths.length = 4; object.scale.setScalar(size * tall * grown * build.tall); model.position.y = look ? look.lift : 0;
     queueMicrotask(() => { if (fx.shells.length) fx.reskin(); });
     if (!look) { battle.skinC.value.set(palette ? '#aaa59a' : '#e2a070'); hair = skins.find(m => m.name.includes('Hair')); suit = skins.find(m => m !== hair); if (form) COLS.forEach((k, i) => paint[k].value.copy(wornCols[i])); return; }
     battle.skinC.value.set(look.skin || '#e2a070'); if (!capeBones) growCape(look.capes || CAPE_REST); if (look.capes) { cloths.push(...capeCloth); capeCloth.forEach(c => { c.fresh = true; }); }
-    if (!bones53) { const b = look.bones.map(n => model.getObjectByName(n)); bones53 = new THREE.Skeleton(b, look.bones.map(n => bindWorld[n].clone().invert().multiply(modelBind))); }
+    if (!bones53) { const b = look.bones.map(n => model.getObjectByName(n)); bones53 = new THREE.Skeleton(b, look.bones.map(n => bindWorld[n].clone().invert().multiply(modelBind))); build.dress(bones53); }
     const S = new THREE.SkinnedMesh(look.suit, suitMaterial(ramp, { cloth0: paint.cloth0, cloth1: paint.cloth1, cloth2: paint.cloth2, wornBy, glowC, evoC, evoEye, markK: paint.markK, markT: paint.markT, markKind: paint.markKind, markC: paint.markC, tintK: paint.tintK, tintC: paint.tintC, ...battle, ...drape.u })), hm = new THREE.MeshToonMaterial({ name: 'Hair', color: '#ffffff', gradientMap: ramp, map: white }), H = new THREE.SkinnedMesh(look.hair, hm);
     hm.onBeforeCompile = sh => { swayHair(sh, sway); recolourHair(sh, paint); };
     look.hairColors.forEach((c, i) => ownCols[3 + i].set(c)); const I = new THREE.Matrix4(); dressed = [];

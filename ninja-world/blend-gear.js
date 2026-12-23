@@ -4,7 +4,6 @@
 // Every race lends numbers, not pieces: how long, how wide, how curved, how furry or scaled. They are weighed by how much of that blood there is, so each soul moves the whole
 // shape a little, and strain.seed adds what nobody planned: one horn more, a split tail, another curl.
 import * as THREE from 'three';
-import { raceOf } from './races.js';
 import { cleanStrain, random, shares } from './strain.js';
 import { horn, inked, leaf, lit, glow, toon } from './race-gear.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp, mix = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();

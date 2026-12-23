@@ -22,9 +22,10 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), { clamp } = THREE
 // ---------- how it grows
 export const STAGES = [1, 4, 9, 18, 32], NAMES = ['', 'Whisper', 'Hunger', 'Frenzy', 'Ruin', 'Devourer'];
 export function makeGrowth(G, kept) {
+  const kinds = L => { const seen = new Set(); return L.filter(q => !seen.has(`${q.race}.${q.el}`) && seen.add(`${q.race}.${q.el}`)); };      // the same soul twice feeds it once
   const S = { wins: 0, lost: 0 }, take = d => { for (const n in S) S[n] = Math.max(S[n], Math.min(9999, Math.round(+d?.[n]) || 0)); }; take(kept);
   const api = {
-    get points() { return G.kin.souls.reduce((n, q) => n + ((G.kin.soulLevel?.(q) || 1) >= 5 ? 2 : 1), 0) + S.wins; }, get wins() { return S.wins; }, get lost() { return S.lost; },
+    get points() { return kinds(G.kin.souls).reduce((n, q) => n + ((G.kin.soulLevel?.(q) || 1) >= 5 ? 2 : 1), 0) + S.wins; }, get wins() { return S.wins; }, get lost() { return S.lost; },
     get stage() { const p = api.points, s = STAGES.filter(n => p >= n).length; return G.grind?.all ? 5 : s; }, get name() { return NAMES[api.stage]; }, get next() { return STAGES[api.stage] || 0; },
     // the colours of the souls inside it, the newest first
     get colors() { const L = [...new Set([...G.kin.souls].reverse().map(q => raceOf(q.race).glow[0]))]; if (L.length < 2 && G.grind?.all) for (const r of RACES) if (!L.includes(r.glow[0])) L.push(r.glow[0]); return L.length ? L : ['#ff3b6b']; },
