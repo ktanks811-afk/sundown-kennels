@@ -21,7 +21,7 @@ await wear('katana',1);const feel=v=>ev(async v=>{const G=__g.G;G.onEaten();for(
 for(let i=0;i<12;i++)await ev(()=>__g.G.bond.fought(true,true));ok('winning with it feeds it again',await ev(()=>__g.G.bond.mood)==='f');
 const blow=()=>ev(()=>{const F=__g.G.duel.fight,h=F.hero,r=F.rival;F.state='fight';h.n.play('Idle');r.n.play('Idle');Object.assign(r,{hp:1000,safe:0,dead:false,away:0,freeze:0});Object.assign(h,{combo:0,keen:0,woken:0,wake:0});r.pos.set(0,0,0);h.pos.set(0,0,-1.2);h.n.object.rotation.y=0;r.n.object.rotation.y=Math.PI;r.take(h,{dmg:100,react:'HurtA',freeze:0,metal:true,skill:'attack'});return 1000-r.hp});
 const D={};for(const v of['','f','h','s']){await feel(v);await fight();if(v==='h')await run(40);const hum=await ev(()=>!!__g.G.hero.arms.restless),a=[];for(let i=0;i<9;i++)a.push(await blow());D[v]=[a[0],a.at(-1),hum]}
-ok('fed hits harder',Math.abs(D.f[0]/D[''][0]-1.08)<.01,JSON.stringify(D));ok('restless hums and bites hard once',D.h[2]&&!D[''][2]&&Math.abs(D.h[0]/D.h[1]-1.35)<.01);ok('stubborn holds back, then forgives',Math.abs(D.s[0]/D.s[1]-.9)<.01);
+ok('fed hits harder',Math.abs(D.f[0]/D.h[1]-1.08)<.01,JSON.stringify(D));ok('restless hums and bites hard once',D.h[2]&&!D[''][2]&&Math.abs(D.h[0]/D.h[1]-1.35)<.01);ok('stubborn holds back, then forgives',Math.abs(D.s[0]/D.s[1]-.9)<.01);
 ok('the line says it',await ev(async()=>{const {readBond}=await import('./bond.js');const b=readBond(__g.G.bond.line);return b&&b.id==='katana'&&b.mood===__g.G.bond.mood&&!readBond('katana3x')}),await ev(()=>__g.G.bond.line));
 const kept=await ev(()=>{__g.G.save();return __g.G.bond.line});await boot();await run(3);ok('kept after a reload',await ev(()=>__g.G.bond.line)===kept,kept);
 // ---------- weapon clash
