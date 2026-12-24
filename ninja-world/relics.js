@@ -6,7 +6,7 @@ const TAU = Math.PI * 2, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const mix = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString(), flat = (c, o = 1) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide, transparent: o < 1, opacity: o, depthWrite: o === 1 }), many = (n, f) => Array.from({ length: n }, (_, i) => f(i)), at = (o, x, y, z) => { o.position.set(x, y, z); return o; };
 const sheet = (geo, c, o) => { const m = M(geo, flat(c, o)); m.renderOrder = o < 1 ? 5 : 0; return m; };
 // n pieces of one shape that move on their own: tick(o, i, t) places each
-function swarm(n, geo, mat, place, ink = true) {
+export function swarm(n, geo, mat, place, ink = true) {
   const O = new THREE.Object3D(), L = [new THREE.InstancedMesh(geo, mat, n)]; if (ink) L.push(new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: '#120c22', side: THREE.BackSide }), n)); L.forEach(m => { m.frustumCulled = false; });
   const g = G(L); g.move = t => { for (let i = 0; i < n; i++) { O.position.set(0, 0, 0); O.rotation.set(0, 0, 0); O.scale.setScalar(1); place(O, i, t); O.updateMatrix(); L[0].setMatrixAt(i, O.matrix); if (ink) { O.scale.multiplyScalar(1.13); O.updateMatrix(); L[1].setMatrixAt(i, O.matrix); } } L.forEach(m => { m.instanceMatrix.needsUpdate = true; }); }; g.move(0); return g;
 }
@@ -33,7 +33,7 @@ const R = {
   },
   hole(a, [c, d], k, s) {
     const core = M(new THREE.SphereGeometry(0.24, 26, 18), lit('#02010a')), rim = M(new THREE.TorusGeometry(0.255, 0.014, 8, 50), lit('#ffffff')), disk = G([0.30, 0.37, 0.45, 0.54].map((r, i) => M(new THREE.TorusGeometry(r, 0.030 - 0.005 * i, 5, 64).scale(1, 1, 0.25), glow(i % 2 ? d : c, 0.95 - 0.15 * i))));
-    const dust = swarm(40, new THREE.TetrahedronGeometry(0.018), flat(mix(d, '#ffffff', 0.4)), (o, i, t) => { const u = (t * 0.35 + i * 0.618) % 1, w = i * 2.4 + u * 9, r = 0.95 * (1 - u) + 0.14; o.position.set(cos(w) * r, sin(w) * r * 0.42, sin(w) * r * 0.55); o.scale.setScalar(1.6 * (1 - u * 0.8)); o.rotation.set(t * 4, i, 0); }, false); const tilt = G(disk); tilt.rotation.x = 1.15; const g = G(core, rim, tilt, dust); g.scale.setScalar(k * 1.55);
+    const dust = swarm(40, new THREE.TetrahedronGeometry(0.015), flat(mix(d, '#ffffff', 0.4)), (o, i, t) => { const u = (t * 0.35 + i * 0.618) % 1, w = i * 2.4 + u * 5.3, r = 0.60 * (1 - u) + 0.12; o.position.set(cos(w) * r, sin(w) * r * 0.42, sin(w) * r * 0.55); o.scale.setScalar(1.6 * (1 - u * 0.8)); o.rotation.set(t * 4, i, 0); }, false); const tilt = G(disk); tilt.rotation.x = 1.15; const g = G(core, rim, tilt, dust); g.scale.setScalar(k * 1.55);
     a('Chest', 0, 0.62, -0.42, G(g), t => { disk.rotation.z = -t * 2.6; tilt.rotation.y = 0.22 * sin(t * 0.7); rim.scale.setScalar(1 + 0.03 * sin(t * 9)); dust.move(t); }); if (s > 5) for (const q of [1, -1]) { const b = G(M(new THREE.SphereGeometry(0.055, 14, 10), lit('#02010a')), M(new THREE.TorusGeometry(0.085, 0.010, 5, 30), glow(d, 1))); a(q > 0 ? 'LeftHand' : 'RightHand', q * 0.06, -0.05, 0, b, t => { b.children[1].rotation.set(1.2, t * 3, 0); }); }
   },
   ribs(a, [c, d], k, s) {

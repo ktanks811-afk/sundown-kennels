@@ -4,6 +4,7 @@
 //   G.techs.grant('copy')       a power known from the start, whatever the level (a race can give one)
 // Powers open with the element's level. Saved in ninja-game-v1 as techs. Ranks are in skills.js under t:<id>.
 import { FORMS } from './ninja-forms.js';
+import { ARTLIST, artOf } from './art-names.js';
 // cost: energy out of 100. cool: seconds before it can be used again. at: the level that opens it. far: a computer opponent uses it from a distance
 export const TECHS = {
   infuse: { name: 'Element infusion', cost: 18, cool: 15, at: 1, need: 10, now: r => `Lasts ${12 + r - 1} seconds`, 3: 'Every third hit bursts', 5: 'The bursts hit everyone close by', icon: 'M20 2 9 13l2 2L22 4V2ZM7 13l4 4-2 1-1 3-2 1-4-4 1-2 3-1ZM5 1c1 3 4 4 4 7a4 4 0 0 1-8 0c0-2 1-3 2-4 0 1 1 1 1 2 1-2 1-3 1-5Z' },
@@ -17,16 +18,20 @@ export const TECHS = {
   fuse: { name: 'Fusion', cost: 50, cool: 14, at: 1, need: 10, now: r => `${5 * (r - 1)}% more damage`, 3: 'Costs less energy', 5: 'It explodes a second time', icon: 'M8 5a7 7 0 0 1 4 1 7 7 0 1 1 0 12A7 7 0 1 1 8 5Zm4 4a5 5 0 0 0 0 6 5 5 0 0 0 0-6Z' },
 };
 export const IDS = Object.keys(TECHS), SLOTS = 3;
+// the 150 giant attacks are found by their id, but do not show up in lists of the nine learned powers. They are shown in codex.js
+for (const a of ARTLIST) Object.defineProperty(TECHS, a.id, { value: a });
 export const elementOf = level => (FORMS[Math.min(FORMS.length, Math.max(1, Math.round(level) || 1)) - 1]).element;
 const FIRST = ['infuse', 'palm', 'breath'];
 
 export function makeTechs(G, kept) {
   const gift = new Set(); let list = [];
-  const open = id => id === 'fuse' ? !!G.fusion?.power && G.grind.open('fuse') : gift.has(id) || G.grind.knows(id) || G.training.level >= TECHS[id].at;
+  // a giant attack needs its element in the blood: the own one, one won by the grind, or one that came with a soul
+  const blood = el => G.training.strands().some(s => s.el === el), art = a => G.grind.all || blood(a.el) && G.training.level >= a.at;
+  const open = id => artOf(id) ? art(artOf(id)) : id === 'fuse' ? !!G.fusion?.power && G.grind.open('fuse') : gift.has(id) || G.grind.knows(id) || G.training.level >= TECHS[id].at;
   const read = L => (Array.isArray(L) ? L : []).filter((id, i, a) => TECHS[id] && a.indexOf(id) === i).slice(0, SLOTS);
   list = read(kept); if (!list.length) list = [...FIRST];
   const api = {
-    get list() { return list.map(id => id && open(id) ? id : null); }, open, at: id => TECHS[id].at,
+    blood, get list() { return list.map(id => id && open(id) ? id : null); }, open, at: id => TECHS[id].at,
     // puts a power on a button; one that is already on another button changes places with it
     equip(id, slot) { if (!open(id)) return false; while (list.length < SLOTS) list.push(null); const was = list.indexOf(id); if (was >= 0) list[was] = list[slot]; list[slot] = id; G.save(); return true; },
     grant(id) { if (TECHS[id]) gift.add(id); },

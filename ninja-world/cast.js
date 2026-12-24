@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { rng } from './kit.js';
 import { FORMS } from './ninja-fighter.js';
 import { RACES } from './races.js';
+import { bloodOf, lineFor } from './clans.js';
+import { brandFor, brandOf } from './brands.js';
 import { WEAPONS } from './ninja-weapons.js';
 import { inks } from './figures.js';
 export const TIERS = ['', 'Veteran', 'Elite', 'Legend'];
@@ -26,11 +28,13 @@ const SAY = ['You look strong. Prove it.', 'I have waited all day for this.', 'N
 const mix = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString(), clamp = THREE.MathUtils.clamp;
 
 export function person(seed, { race = null, el = null, size = 1, mine = 1 } = {}) {
-  const r = rng(seed * 7919 + 13), of = L => L[Math.floor(r() * L.length)], R = RACES.find(q => q.id === race) || of(RACES), e = el ?? Math.floor(r() * 15), u = r(), tier = u < 0.02 ? 3 : u < 0.10 ? 2 : u < 0.30 ? 1 : 0;
+  // two in three are of one of the new races, breed says which; blood is that race with its own colours, sign and name
+  const r = rng(seed * 7919 + 13), of = L => L[Math.floor(r() * L.length)], R0 = RACES.find(q => q.id === race) || of(RACES), breed = lineFor(seed), R = bloodOf(R0.id, breed), e = el ?? Math.floor(r() * 15), u = r(), tier = u < 0.02 ? 3 : u < 0.10 ? 2 : u < 0.30 ? 1 : 0;
   // six in ten are about as strong as the player, two in ten weaker and two in ten well above
   const way = r(), by = way < 0.6 ? Math.round(r() * 4 - 2) : way < 0.8 ? -3 - Math.floor(r() * 5) : 3 + Math.floor(r() * 6), rank = clamp(Math.round(mine + by + tier), 1, 20), level = e * 20 + rank, form = FORMS[level - 1], base = FORMS[e * 20];
   const dark = r() < 0.6, cloth = [dark ? mix(base.cloth[0], R.cloth[0], r() * 0.5) : mix(base.glow[0], '#201a30', 0.35 + 0.25 * r()), dark ? mix(base.glow[0], base.cloth[1], 0.25 + 0.4 * r()) : mix(base.cloth[0], '#15121f', 0.3), mix(R.glow[1], base.glow[1], r())], hair = [mix(R.hair[0], '#17121c', r() * 0.35), mix(R.hair[1], R.glow[0], r() * 0.4)], skin = of(SKINS), last = of(Z);
-  return { seed, name: of(A) + last, race: R.id, blood: R, el: e, element: base.element, tier, rank, level, form, size, style: Math.floor(r() * STYLES.length), weapon: r() < 0.3 ? 'fists' : of(WEAPONS.slice(1).filter(w => w.id !== 'living')).id, line: of(SAY), hot: r() < 0.14, cloth, hair, skin, ink: inks([...cloth, skin, hair[1]]), glow: [base.glow[0], R.glow[0]], palette: { cloth, hair, glow: base.glow[0] }, stage: Math.min(4, Math.floor(rank / 5)), phase: r() * 10 };
+  const one = { seed, name: of(A) + last, race: R0.id, breed, blood: R, el: e, element: base.element, tier, rank, level, form, size, style: Math.floor(r() * STYLES.length), weapon: r() < 0.3 ? 'fists' : of(WEAPONS.slice(1).filter(w => w.id !== 'living')).id, line: of(SAY), hot: r() < 0.14, cloth, hair, skin, ink: inks([...cloth, skin, hair[1]]), glow: [base.glow[0], R.glow[0]], palette: { cloth, hair, glow: base.glow[0] }, stage: Math.min(4, Math.floor(rank / 5)), phase: r() * 10 };
+  const k = brandFor(seed, tier); return Object.assign(one, { brand: brandOf(one.weapon, k) ? k : 0 });
 }
 
 // Training points, coins and materials for a win. Coins go by tier and by how strong they are next to the player, so that hunting beginners is no way up;

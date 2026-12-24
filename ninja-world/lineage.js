@@ -18,7 +18,7 @@ import { blendTraits, elementAt, formWith, hues, hybridName, plainSoul, tones, S
 import { frameOf, shares, strainKey, strainOf } from './strain.js';
 import { RARES, foundIn, rareOf } from './rare.js';
 import { TRAIT } from './blend-gear.js';
-import { bloodOf, clanTraits, cleanLine } from './clans.js';
+import { bloodOf, clanTraits, cleanLine, lineFor } from './clans.js';
 import { ensureArt, fusedId } from './blend-art.js';
 import { SIGNATURES } from './ninja-specials.js';
 import { TIERS, BORN, tierOf, packKin, cleanKin } from './race-fight.js';
@@ -49,7 +49,8 @@ function fused(o, race, stage, soul, line = 0) {
 }
 
 // the named rivals and camp captains have a race too. level: their element form, 1 to 300
-export const rivalKin = (name, level) => { const r = (Math.round(level) - 1) % 20 + 1; return { race: rivalRace(name), rank: Math.min(RANKS, Math.round(r * 1.25)), path: 0, tier: 0, born: 0 }; }, rivalLook = (name, level) => bodyLook({ race: rivalRace(name), stage: Math.min(4, Math.floor(((level - 1) % 20 + 1) / 5)) });
+const rivalLine = name => lineFor([...String(name)].reduce((n, c) => n * 31 + c.charCodeAt(0) | 0, 7));
+export const rivalKin = (name, level) => { const r = (Math.round(level) - 1) % 20 + 1; return { race: rivalRace(name), line: rivalLine(name), rank: Math.min(RANKS, Math.round(r * 1.25)), path: 0, tier: 0, born: 0 }; }, rivalLook = (name, level) => bodyLook({ race: rivalRace(name), line: rivalLine(name), stage: Math.min(4, Math.floor(((level - 1) % 20 + 1) / 5)) });
 
 const WHEN = { chain: 'Third hit', heavy: 'Heavy', dodge: 'Clean dodge', vanish: 'Teleport' };
 const CSS = `#race{display:none;position:fixed;inset:0;pointer-events:none;--race:#ff7a1f;--tip:#ffe08a}body.racing #race{display:block}body.racing :is(#home0,#dock,#side,#card,#first){display:none!important}

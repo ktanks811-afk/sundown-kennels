@@ -6,6 +6,7 @@ import { TRUE } from './bond.js';
 import { WEAPONS, BONE_BLADE, buildWeapon, buildChain, lifeOf } from './ninja-weapons.js';
 import { Shine, LEGEND } from './forge.js';
 import { Graft } from './graft.js';
+import { Coat, brandOf } from './brands.js';
 import { Poser, REST } from './ninja-poses.js';
 import { weaponCombo, isFinal } from './combo.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), D = Math.PI / 180, lerp = (a, b, t) => a + (b - a) * t, mix = (a, b, t) => a.map((x, i) => lerp(x, b[i], t));
@@ -205,11 +206,13 @@ export class Arms {
   restep() { this.step = this.id === 'fists' ? 0 : Math.min(3, this.steps?.(this.id) || 0); }
   // how far the living sword has grown: stages() gives 1 to 5
   get stage() { return Math.min(5, Math.max(1, Math.round(this.stages?.() || 1))); }
-  get color() { return this.step >= 3 ? LEGEND[this.id][1] : this.info.color; }
+  // a branded weapon, see brands.js
+  get brand() { return brandOf(this.id, this.brandOf?.(this.id) || 0); }
+  get color() { return this.brand ? this.brand.color : this.step >= 3 ? LEGEND[this.id][1] : this.info.color; }
   // the bond with this very weapon: bond() gives { id, stage, hue } or null, see bond.js
   get tie() { const b = this.bond?.(); return b && b.id === this.id ? b : null; }
   get hue() { return this.tie?.hue || null; }
-  get name() { return this.tie?.stage >= 4 ? TRUE[this.id] : this.step >= 3 ? LEGEND[this.id][0] : this.info.name; }
+  get name() { return this.brand ? this.brand.name : this.tie?.stage >= 4 ? TRUE[this.id] : this.step >= 3 ? LEGEND[this.id][0] : this.info.name; }
   // makes the weapon bigger (w) and longer (h) for a while
   grow(w = 1, h = w) { (this.want ||= V()).set(w, h, w); }
   get size() { return this.big ||= V(1, 1, 1); }
@@ -218,7 +221,7 @@ export class Arms {
   // the part of the weapon that is cutting right now, for hits: called by ninja-fighter.js
   edge(list, a, b) { const t = this.n.time, e = list.find(e => t <= e[1] + 0.02) || list.at(-1), s = e?.[2] || 'r'; this.tip(b, s === 'both' ? 'r' : s); a.copy(b); }
   tint(c) { this.glow.set(c || '#000'); }
-  update(dt, m, t) { this.move(dt, m, t); this.tricks?.update(dt, m, t); }
+  update(dt, m, t) { this.move(dt, m, t); if (this.brandOf) (this.coat ||= new Coat(this)).step(dt, !!m.edge?.some(e => t >= e[0] && t <= e[1])); this.tricks?.update(dt, m, t); }
   move(dt, m, t) {
     this.size.lerp(this.awake ? V().copy(this.want || ONE).multiply(WOKEN) : this.want || ONE, 1 - Math.exp(-dt * 16)); this.time += dt; this.sheen += dt; if (m.special || this.away) this.pop = Math.max(0, this.pop - dt * 9); else this.pop = Math.min(1, this.pop + dt * 5); if (this.chain) this.chain.root.visible = this.shown && this.pop > 0.05; const M = this.model, tie = this.tie, lit = Math.max(this.step || 0, this.awake ? 3 : tie?.stage >= 2 && !this.quiet ? 2 : 0), c = M ? this.awake && tie ? tie.hue : this.quiet ? '#4a4658' : this.n.form ? this.n.form.glow[0] : tie?.stage >= 2 ? tie.hue : this.color : '#fff', e = m.edge?.find(e => t >= e[0] && t <= e[1]); (this.graft ||= new Graft(this)).step(dt, M); if (!M) { for (const s of Object.values(this.sweeps)) s.update(dt, false); return; }
     const hum = this.restless || tie?.mood === 'h' && this.restless !== false, shiver = hum ? Math.max(0, Math.sin(this.time * 5.46)) ** 2 : 0, hot = this.quiet ? 0 : hum ? 0.12 + 0.62 * shiver : this.n.form || this.charged || this.awake ? 0.55 + 0.25 * Math.sin(this.time * 14) : [0, 0.10, 0.20 + 0.06 * Math.sin(this.time * 5), 0.24 + 0.08 * Math.sin(this.time * 6)][lit], k = 1 + Math.sin(this.pop * Math.PI) * 0.25; for (const o of [M.right, M.left]) if (o) { o.userData.heat.value.set(c).multiplyScalar(hot); o.userData.gleam.value = (this.sheen % 3.4) * 1.8 - 0.2; o.scale.copy(this.size).multiplyScalar(Math.max(0.01, this.pop) * k); o.position.set(0.0035 * shiver * Math.sin(this.time * 97), 0, 0.0035 * shiver * Math.sin(this.time * 83)); }

@@ -12,8 +12,11 @@ import { RACES, raceOf } from './races.js';
 import { TOP, cost } from './train.js';
 import { TECHS } from './techs.js';
 import { WIDER } from './skills.js';
+import { BRANDS } from './brands.js';
 import { raceCost } from './lineage.js';
 import { SOUL } from './soul.js';
+import { CLANS, clanOf } from './clans.js';
+export const BREED = 6;                                             // how many of a new race have to fall before the player may become one
 // what opens at which level; the beast goes by the level of the race
 export const OPENS = { awaken: 5, fuse: 8, ult: 10, beast: 5 }, NAMES = { awaken: 'Race form', fuse: 'Fusion', ult: 'Ultimate', beast: 'Giant beast' };
 export const PIECES = 20;                                         // pieces of an element that open it, once its master is beaten
@@ -37,9 +40,9 @@ export function carry(s) {
 }
 
 export function makeGrind(G, kept) {
-  const race = {}, el = Array(ELS.length).fill(0), els = new Set(), mine = new Set(); let total = 0, said = [];
+  const breeds = {}, race = {}, el = Array(ELS.length).fill(0), els = new Set(), mine = new Set(); let total = 0, said = [];
   const num = v => Number.isFinite(+v) && +v > 0 ? +v : 0, tidy = v => Math.round(v * 100) / 100;
-  const read = s => { if (!s) return; total = Math.max(total, num(s.total)); for (const r of RACES) race[r.id] = Math.max(race[r.id] || 0, num(s.race?.[r.id])); for (let i = 0; i < el.length; i++) el[i] = Math.max(el[i], num(s.el?.[i])); for (const i of Array.isArray(s.els) ? s.els : []) if (ELS[i]) els.add(i); for (const k of Array.isArray(s.kept) ? s.kept : []) if (OPENS[k] || TECHS[k]) mine.add(k); }; read(kept);
+  const read = s => { if (!s) return; total = Math.max(total, num(s.total)); for (const c of CLANS) { const n = num(s.breeds?.[c.id]); if (n) breeds[c.id] = Math.max(breeds[c.id] || 0, n); } for (const r of RACES) race[r.id] = Math.max(race[r.id] || 0, num(s.race?.[r.id])); for (let i = 0; i < el.length; i++) el[i] = Math.max(el[i], num(s.el?.[i])); for (const i of Array.isArray(s.els) ? s.els : []) if (ELS[i]) els.add(i); for (const k of Array.isArray(s.kept) ? s.kept : []) if (OPENS[k] || TECHS[k]) mine.add(k); }; read(kept);
   const reached = (k, n) => n >= OPENS[k], levelFor = k => k === 'beast' ? G.kin.level : G.training.level;
   const check = i => { if (els.has(i) || !G.beaten.has(i) || el[i] < PIECES) return; els.add(i); said.push([`${ELS[i]} is yours`, 'In your blood, for fusions']); };
   const api = {
@@ -49,13 +52,15 @@ export function makeGrind(G, kept) {
     soul: id => Math.floor(race[id] || 0),
     odds: soul => oddsOf({ level: G.training.level, race: G.kin.level, born: G.kin.born, pieces: race[soul.race] || 0, carried: new Set(G.kin.souls.map(q => `${q.race}.${q.el}`)).size }, soul), endure: soul => Math.random() < api.odds(soul),
     eaten(id) { race[id] = Math.max(0, (race[id] || 0) - SOUL); G.save(); }, scarred(id) { race[id] = tidy((race[id] || 0) + 1); G.save(); },
+    // how many of a new race were beaten, and one more
+    bred: c => Math.floor(breeds[c.id] || 0), breed(id, line, n = 1) { const c = clanOf(id, line); if (!c) return; const was = api.bred(c); breeds[c.id] = was + n; if (was < BREED && was + n >= BREED) said.push([c.name, 'You can become one. See the Codex']); },
     // how strong the soul of a beaten one is: their rank in their element, and who they are
     weigh(foe, who) { return { rank: (Math.min(300, Math.max(1, who.level || 1)) - 1) % 20 + 1, tier: foe.roam?.tier || 0, extra: foe.roam ? 0 : foe.camp ? 4 : foe.fate ? 4 : foe.net || foe.mind || foe.revenge ? 2 : 0 }; },
     // a rival of the world is beaten: their element may have been waiting for that
     master(i) { check(i); },
-    ko({ race: id, el: i, weight = 1 / 3, level, worth = 0 } = {}) {
+    ko({ race: id, breed = 0, el: i, weight = 1 / 3, level, worth = 0 } = {}) {
       G.kin.fed({ race: id, weight });      // the soul inside eats along
-      total++; if (i === undefined && level) i = Math.floor((level - 1) / 20); if (raceOf(id)) race[id] = tidy((race[id] || 0) + weight); if (ELS[i]) { el[i] = tidy(el[i] + weight); check(i); }
+      total++; api.breed(id, breed); if (i === undefined && level) i = Math.floor((level - 1) / 20); if (raceOf(id)) race[id] = tidy((race[id] || 0) + weight); if (ELS[i]) { el[i] = tidy(el[i] + weight); check(i); }
       let up = 0; if (worth) up = G.training.add(api.worth({ level, roam: { tier: 0 } }, worth)); else G.save(); return up;
     },
     // pieces from a bounty or a chest
@@ -64,7 +69,7 @@ export function makeGrind(G, kept) {
     // who counts how much. A watched fight, a tryout or a story fight gives no pieces
     after(foe, fight, who) {
       if (!api.counts(foe, fight)) return null; const r = foe.roam, i = Math.floor((Math.min(300, Math.max(1, who.level || 1)) - 1) / 20), id = who.kin?.race || r?.race;
-      const weight = r ? (TIER[r.tier] || 1) + Math.floor(((r.size || 1) - 1) / 2) : foe.camp ? 3 : foe.net ? 2 : foe.mind || foe.revenge ? foe.fate ? 5 : 2 : 1; api.ko({ race: id, el: i, weight }); G.hunt?.ko({ race: id, el: i, tier: r?.tier }); return { race: id, el: i, weight };
+      const weight = r ? (TIER[r.tier] || 1) + Math.floor(((r.size || 1) - 1) / 2) : foe.camp ? 3 : foe.net ? 2 : foe.mind || foe.revenge ? foe.fate ? 5 : 2 : 1; api.ko({ race: id, breed: who.kin?.line ?? r?.breed ?? 0, el: i, weight }); if (r?.tier > 1) api.breed(id, who.kin?.line ?? r?.breed ?? 0); if (r?.brand >= 0 && Math.random() < [0.10, 0.18, 0.30, 0.75][r.tier] && G.brands.win(r.brand)) said.push([BRANDS[r.brand].name, 'You took their weapon. See the Codex']); G.hunt?.ko({ race: id, el: i, tier: r?.tier }); return { race: id, el: i, weight };
     },
     worth(foe, points) { if (!foe.roam) return points; const rank = (Math.max(1, foe.level || 1) - 1) % 20 + 1; return points * (RICH[foe.roam.tier] || 1) * Math.min(1.6, Math.max(0.2, 1 + 0.08 * (rank - G.training.level))); },
     // what a new level opened
@@ -72,7 +77,7 @@ export function makeGrind(G, kept) {
     // rebirth goes back to level 1, but what was opened stays open
     hold() { for (const k of [...Object.keys(OPENS), ...Object.keys(TECHS)]) if (k !== 'fuse' || api.open(k)) if (OPENS[k] ? api.open(k) : G.training.level >= TECHS[k].at) mine.add(k); },
     news() { const n = said; said = []; return n; }, paint: () => paint(),
-    keep: () => ({ grind: { v: 1, total, race: { ...race }, el: [...el], els: [...els], kept: [...mine] } }), join(s) { read(s?.grind); paint(); },
+    keep: () => ({ grind: { v: 1, total, breeds: { ...breeds }, race: { ...race }, el: [...el], els: [...els], kept: [...mine] } }), join(s) { read(s?.grind); paint(); },
   };
   // the home buttons of what is still closed show the level that opens them
   const paint = () => { for (const [id, k] of [['hfuse', 'fuse'], ['hult', 'ult']]) { const b = document.getElementById(id), shut = !api.open(k); b.classList.toggle('closed', shut); if (shut) b.dataset.at = OPENS[k]; b.setAttribute('aria-label', shut ? `${NAMES[k]}, level ${OPENS[k]}` : NAMES[k]); } };

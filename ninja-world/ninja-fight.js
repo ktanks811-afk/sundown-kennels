@@ -35,6 +35,7 @@ import { makeFinals } from './final-fight.js';
 import { contact } from './hits.js';
 import { bondReset, sharpen, through, struck, bondLive, bondHear, ready, reachOf, tie, AWAKE } from './bond.js';
 import { meets } from './blade-lock.js';
+import { clanReset } from './clans.js';
 import { readBuild, hit as built, cheaper as thrift, live as thrive } from './build.js';
 
 export const HP = 1000, COST = { shot: 7, vanish: 14, special: 45, power: 35, dodge: 0 }, ARENA = 8.5;
@@ -43,7 +44,7 @@ const STRIKES = {
   Jab: { dmg: 20, react: 'HurtA', reach: 1.45, freeze: 0.045 }, Cross: { dmg: 26, react: 'HurtB', reach: 1.5, freeze: 0.05 }, Hook: { dmg: 30, react: 'HurtA', reach: 1.45, freeze: 0.06 }, Uppercut: { dmg: 38, react: 'HurtUp', reach: 1.45, freeze: 0.08 },
   Roundhouse: { dmg: 44, react: 'Stagger', reach: 1.75, freeze: 0.09, heavy: true }, SpinKick: { dmg: 64, react: 'KnockDown', reach: 1.85, freeze: 0.13, heavy: true }, Kick: { dmg: 58, react: 'Stagger', reach: 1.8, freeze: 0.11, heavy: true, breaks: true }, Launcher: { dmg: 54, react: 'Launch', reach: 1.6, freeze: 0.12, heavy: true }, ...CLAWS, ...BLOWS,
 };
-const TOOL_COST = { kunai: 7, star: 9, bomb: 20, smoke: 14, wind: 16, food: 30 }, casts = n => n.startsWith('Sig') || n.startsWith('K_') || n === 'Art' || n === 'Blast' || /^T_(palm|breath|freeze|threads|realm|fuse|land)$/.test(n);
+const TOOL_COST = { kunai: 7, star: 9, bomb: 20, smoke: 14, wind: 16, food: 30 }, casts = n => n.startsWith('Sig') || n.startsWith('K_') || n === 'Art' || n === 'Blast' || /^T_(palm|breath|freeze|threads|realm|fuse|land|j\d+)$/.test(n);
 const DOWNED = new Set(['KnockDown', 'Launch', 'JuggleA', 'JuggleB', 'GetUp', 'KnockOut']), WALK = { WalkF: 1.07, WalkB: 0.93, StrafeL: 0.86, StrafeR: 0.86, Run: 3.25 }, V = () => new THREE.Vector3(), a = V(), b = V(), c = V();
 const turnTo = (o, yaw, k) => { let d = yaw - o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.rotation.y += d * k; };
 
@@ -56,7 +57,7 @@ export class Fighter {
     this.ult = this.ultWant = 0; T.techReset(this); this.dirt = 0; n.batter(0, 0, true); n.powerDown(); n.show(true); n.rest = 'Idle'; n.play('Idle'); n.speed = 1; n.travel = true; n.object.position.set(0, 0, z); n.object.rotation.y = z < 0 ? 0 : Math.PI;
     n.onHit = h => this.strike(h); n.onStage = (s, f) => { this.stage?.(s, f); this.game.stage(this, s, f); };
     n.route = () => comboNext(this); n.flex.still(); n.flex.look = null; Object.assign(this, { clean: false, book: null, page: 0, paged: false, ending: false, sure: false, doom: 0, stomped: false, tempo: 1, glide: V() });
-    trickReset(this); bondReset(this);
+    trickReset(this); bondReset(this); clanReset(this);
     this.game.wild?.reset(this);
     this.game.finals.reset(this);
     this.game.demon?.reset(this);
@@ -200,7 +201,7 @@ export class Fighter {
     if (g.state === 'over' || this.dead) return; if (s[10] !== this.weapon?.id) n.arms?.equip(g.net.weapon(s[10]), { quiet: true }); if (s[11] !== (this.tool?.id || '')) this.tool = g.net.tool(s[11]);
     const into = isRaceId(s[8]) || s[8] === FINAL && n.dna ? s[8] : Math.min(300, Math.max(0, Math.round(s[8]))); if (s[9] & 4) { if (into && !n.transforming && n.form?.level !== into) { n.transform(into); if (into === FINAL) g.emit('ascend', this, false); else if (isRaceId(into)) g.emit('awaken', this, into); } } else if (n.form && !into && !n.transforming) { n.powerDown(); g.sound?.play('down'); } else if (into && !n.transforming && n.form?.level !== into) n.transform(into, { instant: true });
     if (this.away && !(s[9] & 2)) { this.away = 0; this.pos.copy(this.goal); n.show(true); this.arrive(); }
-    if (s[5] === this.seen) return; const sent = s[6] === 'Sig*' ? `Sig${n.form?.sig || n.form?.element}` : String(s[6]), move = n.moves[sent] ? sent : sent.split('+')[0], info = n.moves[move], react = /^(Hurt|Stagger|Guard|Knock|Launch|Juggle|GetUp)/.test(move);
+    if (s[5] === this.seen) return; T.heard(n, s[6]); const sent = s[6] === 'Sig*' ? `Sig${n.form?.sig || n.form?.element}` : String(s[6]), move = n.moves[sent] ? sent : sent.split('+')[0], info = n.moves[move], react = /^(Hurt|Stagger|Guard|Knock|Launch|Juggle|GetUp)/.test(move);
     if (this.hold > 0 && !react && !/^(Vanish|Appear|Slip|Hop|Dash)/.test(move)) return; this.seen = s[5]; if (!info || /^[TB]_lock$/.test(move) || info.phase || n.transforming) return;      // a reaction already shown here is on its way back from them
     // the next move came before this one's blow was reached here: it still counts
     if (this.attacking && !react && n.time > n.moves[n.current].hit - 0.12) this.strike({ move: n.current, position: this.chest(V()) });

@@ -11,6 +11,8 @@ import { buildWeapon, WEAPONS } from './ninja-weapons.js';
 import * as X from './ninja-techfx.js';
 import * as B from './blade-lock.js';
 import { puff, tornado } from './ninja-tricks.js';
+import { ARTELS, artOf } from './art-names.js';
+import { artCast, leave } from './arts.js';
 export const hue = X.hue;
 const { V, UP, ease } = X, a = V(), b = V(), R = Math.random, clamp = THREE.MathUtils.clamp;
 
@@ -41,6 +43,16 @@ const MOVES = {
   // leaning into the beam
   lock: { len: 0.8, loop: true, keys: () => { const p = { ...LUNGE, yaw: 0, twist: 0, lean: 24, r: [-0.09, 1.24, 0.62], l: [0.09, 1.24, 0.62], w: [0, 0.85, 0.5], nod: -10 }; return [0, 1, 2, 3, 4].map(i => k(i * 0.2, p, { hip: [0.008 * (i % 2 ? 1 : -1) * (i % 4 ? 1 : -1), -0.22 - 0.015 * (i % 2), 0.10], r: [-0.09, 1.24 + 0.016 * (i % 2), 0.62], l: [0.09, 1.24 + 0.016 * (i % 2), 0.62] })); } },
 };
+// the two ways a giant attack is called: up into the sky, or out of the ground
+const CALLS = {
+  sky: { len: 1.62, hit: 0.50, cancel: 1.34, keys: () => { const c = { ...WIDE, hip: [0, -0.24, 0], lean: 20, nod: 14, r: [-0.16, 0.92, 0.34], l: [0.16, 0.92, 0.34], w: [0, 0.6, 0.8] }, u = { ...WIDE, hip: [0, 0.03, 0], lean: -14, nod: -28, r: [-0.34, 2.02, 0.10], l: [0.34, 2.02, 0.10], w: [-0.3, 0.95, 0.1] }, d = { ...LUNGE, yaw: 0, twist: 0, lean: 26, r: [-0.24, 1.02, 0.58], l: [0.24, 1.02, 0.58], w: [0, 0.2, 1], nod: -12 }; return [k(0), k(0.18, c), k(0.42, u), end(0.86, u, { hip: [0, 0.0, 0], lean: -17 }), k(1.02, d), end(1.30, d), end(1.62)]; }, tricks: [[0.40, 'blur', { t: 0.3 }]] },
+  floor: { len: 1.62, hit: 0.50, cancel: 1.34, keys: () => { const u = { ...WIDE, hip: [0, 0.02, 0], lean: -8, nod: -8, r: [-0.40, 1.80, 0.10], l: [0.40, 1.80, 0.10], w: [0, 1, 0] }, d = { ...WIDE, hip: [0, -0.40, 0.05], lean: 48, nod: -30, r: [-0.22, 0.42, 0.42], l: [0.22, 0.42, 0.42], w: [0, -0.4, 0.9] }, r = { ...WIDE, hip: [0, -0.10, 0], lean: -10, nod: -18, r: [-0.52, 1.56, 0.30], l: [0.52, 1.56, 0.30], w: [-0.5, 0.8, 0.2] }; return [k(0), k(0.24, u), k(0.44, d), end(0.70, d), k(0.92, r), end(1.30, r, { lean: -12 }), end(1.62)]; }, tricks: [[0.32, 'blur', { t: 0.25 }]] },
+};
+const DEEP = new Set(['fist', 'tree', 'clock', 'mirror']);
+// a fighter learns the move of a giant attack the first time it is needed
+function learnArt(n, art) { const id = `T_${art.id}`; if (n.moves[id]) return; const how = DEEP.has(art.key) ? 'floor' : 'sky', m = CALLS[how], clip = (made[how] ||= new Poser(n).clip(id, m.keys(), m.len)).clone(); clip.name = id; n.learn(id, clip, { hit: m.hit, cancel: m.cancel, loop: false, tricks: m.tricks, tech: art.id }); }
+// the other phone's ninja is about to use one
+export const heard = (n, move) => { const a = artOf(String(move).slice(2)); if (a && String(move).startsWith('T_')) learnArt(n, a); };
 const made = {};
 export function teachTechs(ninja) {
   let P = null; for (const [id, m] of Object.entries(MOVES)) { const clip = made[id] ||= (P ||= new Poser(ninja)).clip(`T_${id}`, m.keys(), m.len); ninja.learn(`T_${id}`, clip, { hit: m.hits ? m.hits.at(-1) : m.hit, hits: m.hits, cancel: m.cancel, loop: !!m.loop, edge: m.edge, tricks: m.tricks, tech: id }); if (m.loop) ninja.actions[`T_${id}`].setLoop(THREE.LoopRepeat); }
@@ -70,12 +82,13 @@ export function techPress(f, key) {
   if (id === 'cursed' && f.cursed) return calm(f); const busy = !f.free && !(f.landed && f.attackMove);
   if (busy) { f.want = { k: key, t: 0.35 }; return; } if (!techReady(f, id)) return deny(f); f.energy -= techCost(f, id); f.cd[id] = TECHS[id].cool; cast(f, id);
 }
-function cast(f, id) { const g = f.game; f.want = null; f.latch = false; f.face(1); f.n.rest = 'Idle'; f.n.play(`T_${id}`); begin(f, id); if (!f.side && id !== 'cursed') f.practise(`t:${id}`, 2); if (!f.copying) g.emit('tech', f, id); }
+function cast(f, id) { const g = f.game; f.want = null; f.latch = false; if (artOf(id)) learnArt(f.n, artOf(id)); f.face(1); f.n.rest = 'Idle'; f.n.play(`T_${id}`); begin(f, id); if (!f.side && id !== 'cursed') f.practise(`t:${id}`, 2); if (!f.copying) g.emit('tech', f, id); }
 const view = (g, who, kind, dur) => { if (!who.grunt && (!who.side || /realm|fuse/.test(kind) || kind === 'face')) g.view = { who, kind, t: 0, dur }; };
 
 // what is seen and heard from the first moment of the move, on both phones
 export function begin(f, id) {
   const g = f.game, fx = g.fx, s = g.sound, n = f.n, m = n.moves[`T_${id}`], sp = () => n.speed || 1, C = tone(f), mv = `T_${id}`, on = () => n.current === mv && g.state !== 'idle'; f.latch = false;
+  const art = artOf(id); if (art) { const c = hue(art.el); s?.play('gather', { level: 120 + art.way * 18 }); s?.special(art.el, 'cast'); fx.windup(o => hands(f, o), c, m.hit / sp()); fx.ring(f.pos.clone().setY(0.05), c[0], { size: 2.2, life: 0.6 }); looks(f).skin.set('glow', 0.7, ...c); fx.later(0.9, () => looks(f).skin.set('glow', 0)); if (art.way >= 6) view(g, f, 'realm', 0.6); return; }
   if (id === 'cursed') { s?.play('gather', { level: 200 }); view(g, f, 'face', 0.75); fx.later(0.3, () => on() && (s?.play('roar', { depth: 0.9, level: 160 }), s?.play('curse'))); }
   if (id === 'infuse') { s?.play('kiswing'); looks(f).sheath.set(els(f), 0.6); s?.special(els(f)[0], 'cast'); }
   if (id === 'palm') { s?.special('Gale', 'cast'); X.palmBall(fx, o => n.bone('RightFingers1', o).addScaledVector(ahead(f), 0.10), C, t => 0.05 + 0.20 * ease(t * 1.9) + (f.latch ? 0.22 : 0), () => !on() || n.time > 1.2); }
@@ -92,6 +105,7 @@ const strikeAt = (f, foe, S) => { if (!open(foe)) return false; f.combo++; f.com
 const missed = (f, foe) => f.game.emit('dodged', foe);
 export function techStrike(f, h) {
   const id = h.move.slice(2), g = f.game, foe = f.foe, n = f.n, fx = g.fx, s = g.sound, beat = n.beat, last = beat === n.beats, r = rank(f, id), C = tone(f), G = f.side ? null : g.gang, sk = `t:${id}`; if (g.state !== 'fight' && g.state !== 'over') return;
+  if (artOf(id)) return artStrike(f, artOf(id));
   if (id === 'cursed') { if (!f.puppet) f.cursed = true; f.curseAt = g.time; s?.play('burst', { level: 260 }); g.shake(1.3); fx.boom(f.chest(V()), ['#ff1f34', '#2a0008'], 1.5); X.burst(fx, 'Crimson', f.chest(V()), 2); g.wreck?.crater(f.pos, 0.8); if (f.pos.distanceTo(foe.pos) < 2 && !foe.down) strikeAt(f, foe, { dmg: 25, react: 'Stagger', skill: sk }); return; }
   if (id === 'infuse') { if (!f.puppet) f.infused = 12 + r - 1; f.hits = 0; const E = els(f), at = n.bone('RightHand', V()); looks(f).sheath.set(E, 1); for (const el of E) X.burst(fx, el, at, 1.3); fx.ring(f.pos.clone().setY(0.05), hue(E[0])[0], { size: 1.8, life: 0.4 }); s?.special(E[0], 'land'); g.shake(0.4); return; }
   if (id === 'palm') {
@@ -118,6 +132,16 @@ export function techStrike(f, h) {
   if (id === 'realm') { const T = 7 + 0.5 * (r - 1); if (g.realm) g.realm.e.life = g.realm.e.t; const el = els(f)[0]; g.realm = { by: f, t: T, next: 1.1, e: X.realm(fx, V(0, 0, 0), el, T, hue(el)) }; s?.play('burst', { level: 300 }); s?.play('curse'); g.shake(1.6); g.emit('realm', f, el); return; }
   if (id === 'fuse') return fuseThrow(f);
   if (id === 'land') { const at = f.pos.clone().addScaledVector(ahead(f), 0.5), c = f.colors; fx.boom(at.clone().setY(0.4), [f.weapon.color, '#ffffff'], 1.5); fx.ring(at.clone().setY(0.06), c[0], { size: 3, life: 0.4 }); fx.spray(at, ['#b5502f', '#8c3c24', '#d9784c'], { n: 20, speed: 6, size: 0.11, shape: 'chip', gravity: 13, up: 1.4, life: 0.9 }); fx.dust(at, 1.6); g.wreck?.crater(at, 1); s?.play('burst', { level: 60 }); s?.play('clang'); g.shake(1.3); if (at.distanceTo(foe.pos) < 2.5) strikeAt(f, foe, { dmg: 120, react: 'Launch', heavy: true, metal: true, cut: true, freeze: 0.13 }); G?.splash(f, at, 2.5, { dmg: 100, react: 'KnockDown', heavy: true, special: true, metal: true }, foe); }
+}
+
+// a giant attack: it lands where the other one stood when it was called, so a good dodge or vanish still escapes it
+function artStrike(f, art) {
+  const g = f.game, foe = f.foe, fx = g.fx, s = g.sound, c = hue(art.el), to = foe.chest(V()), floor = foe.pos.clone().setY(0), sk = `t:${art.id}`, G = f.side ? null : g.gang; let caught = null; if (foe.down) to.y = Math.max(to.y, 0.4); g.shake(0.5);
+  artCast(fx, art, { from: hands(f, V()), to, floor, colors: c, hit: (k, last) => {
+    if (g.state !== 'fight' && g.state !== 'over') return; if (caught === null || last && caught) caught = open(foe) && foe.pos.distanceTo(floor) < 2.1; if (last) { s?.special(art.el, 'land'); s?.play('burst', { level: 120 + art.way * 16 }); g.shake(1.6); X.burst(fx, art.el, to, 2.6); g.wreck?.crater(floor, 1.2); g.wreck?.scar?.(floor, { size: 4, kind: 'beam', element: art.el, from: f }); g.wreck?.blast?.(floor, 1.6); } else { s?.play('hit'); g.shake(0.4); }
+    const S = { dmg: art.dmg * k, react: last ? 'KnockDown' : 'HurtLow', heavy: last, special: true, freeze: last ? 0.14 : 0.03, skill: sk }; G?.splash(f, floor, 2.6, { ...S, dmg: S.dmg * 0.85 }, foe); if (!caught) { if (last) missed(f, foe); return; }
+    if (last) g.slowmo(0.24); strikeAt(f, foe, S); if (last) leave(foe, f, art);
+  } });
 }
 
 // ---------- frozen
@@ -264,7 +288,9 @@ export function shot(g, camAt, look, dt, still = false) {
 // ---------- the computer opponent
 const LEAN = { Ember: 'infuse', Storm: 'freeze', Tide: 'breath', Frost: 'freeze', Gale: 'palm', Stone: 'palm', Venom: 'threads', Blossom: 'breath', Lunar: 'copy', Solar: 'breath', Void: 'realm', Crystal: 'freeze', Crimson: 'cursed', Spirit: 'threads', Dragon: 'realm' };
 // what a rival of this level knows: its element's own favourite first
-export function rivalTechs(level) { const rk = ((level - 1) % 20) + 1, know = Object.keys(TECHS).filter(id => id !== 'fuse' && TECHS[id].at * 2.2 - 1 <= rk), own = LEAN[elementOf(level)], rest = know.filter(id => id !== own); return [...(know.includes(own) ? [own] : []), ...[level * 7, level * 7 + 1 + level % Math.max(1, rest.length - 1)].map(i => rest[i % rest.length])].filter((id, i, A) => id && A.indexOf(id) === i).slice(0, 3); }
+// from its fourth rank on, a giant attack of its own element is one of its three
+export function rivalTechs(level) { const L = plainTechs(level), rk = ((level - 1) % 20) + 1; if (rk >= 4) L[Math.min(2, L.length)] = `j${ARTELS.indexOf(elementOf(level)) * 10 + Math.min(9, Math.floor((rk - 1) / 2) - level % 2)}`; return L; }
+function plainTechs(level) { const rk = ((level - 1) % 20) + 1, know = Object.keys(TECHS).filter(id => id !== 'fuse' && TECHS[id].at * 2.2 - 1 <= rk), own = LEAN[elementOf(level)], rest = know.filter(id => id !== own); return [...(know.includes(own) ? [own] : []), ...[level * 7, level * 7 + 1 + level % Math.max(1, rest.length - 1)].map(i => rest[i % rest.length])].filter((id, i, A) => id && A.indexOf(id) === i).slice(0, 3); }
 export function techThink(g, me, A, d) {
   if (me.grunt || g.practice) return false; const D = g.difficulty, foe = g.hero, go = (key, t = 0.9) => { me.press(key); A.plan = 'wait'; A.t = t; return true; };
   if (foe.casting && /^(Sig|Blast)/.test(foe.n.current) && !A.answered && foe.n.time < foe.n.moves[foe.n.current].hit * 0.6) { A.answered = true; if (me.free && d > 1.4 && me.energy > 0.45 && R() < [0.2, 0.4, 0.55][D]) { me.energy -= 0.45; me.face(1); me.n.special(); me.windup(); A.plan = 'wait'; A.t = 1.6; return true; } } if (!foe.casting) A.answered = false;
