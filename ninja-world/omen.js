@@ -6,10 +6,12 @@
 //   omen.stir(at, p, colors)           somebody else gathers power this frame (the fights already going on); omen.burst(at, p, colors) theirs breaks out
 //   omen.k                             how dark it is, 0 to 1; powerOf(form) how strong a form is, 0 to 1
 import * as THREE from 'three';
-import { isRaceId, readId } from './races.js';
+import { RACES, isRaceId, readId } from './races.js';
+import { FORMS } from './ninja-forms.js';
 const clamp = THREE.MathUtils.clamp, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), R = Math.random, TAU = Math.PI * 2, UP = V(0, 1, 0), ease = (k, dt) => 1 - Math.exp(-k * dt);
 export const powerOf = f => !f ? 0 : f.final ? 1 : clamp(f.race ? (f.rank || 1) / 30 : (f.level || 1) / 300, 0, 1) ** 0.6;
 const powerId = id => isRaceId(id) ? powerOf({ race: 1, rank: readId(id).rank }) : Number.isFinite(id) ? powerOf({ level: id }) : 1;
+const glowId = id => isRaceId(id) ? RACES[readId(id).race].glow : FORMS[id - 1]?.glow || ['#ffb050', '#ffffff'];
 const STONE = ['#8f8a86', '#8f8a86', '#7f8a74', '#b5502f', '#c9964f', '#8f9cb8', '#5c414a', '#8c9c90', '#a8a0a4', '#5d5496', '#7a8468'], WATER = ['#dff4ff', '#8fd8f4', '#5fb8e0'];
 
 export function makeOmen(G, { world, scene, sky, pos, base, puff, hoop, shakeBy, dust }) {
@@ -48,10 +50,9 @@ export function makeOmen(G, { world, scene, sky, pos, base, puff, hoop, shakeBy,
       // the strongest one who gathers right now leads
       let best = null; const see = (at, p, colors, own, rate = 1) => { const near = own ? 1 : clamp(1.4 - at.distanceTo(pos) / 160, 0, 1), s = p * near * rate; if (near > 0 && (!best || s > best.s)) best = { at, p, s, colors, near, rate }; };
       for (const [n, turning, form, at, own, charging] of who(dueling)) {
-        const was = seen.get(n), p = powerOf(form), now = { turning, form, id: n.aura?.now }; seen.set(n, now); if (turning) { n.omenT = (n.omenT || 0) + dt; const f = form || null, q = f ? p : powerId(n.into || 1); see(at, q, f?.glow || G.glow || ['#ffb050', '#ffffff'], own); if (was && was.turning && form && was.form !== form) { col.set(form.glow[0]); burst(at, p, form.glow[0], own ? 1 : 0.8); } } else { n.omenT = 0; if (charging) see(at, 0.12 + p * 0.5, form?.glow || ['#ffb050', '#ffffff'], own, 0.45); }
-        if (own && !turning && form && p > 0.45) held = Math.max(held, 0);
+        const was = seen.get(n), p = powerOf(form), now = { turning, form }; seen.set(n, now); if (turning) { const f = form || null, q = f ? p : powerId(n.into || 1); see(at, q, f?.glow || glowId(n.into || 1), own); if (was && was.turning && form && was.form !== form) { col.set(form.glow[0]); burst(at, p, form.glow[0], own ? 1 : 0.8); } } else { if (charging) see(at, 0.12 + p * 0.5, form?.glow || ['#ffb050', '#ffffff'], own, 0.45); }
       }
-      if (!dueling) for (const o of G.online?.others.values() || []) { if (!o.there) continue; const f = o.form || 0; if (o.omenF !== undefined && f && f !== o.omenF && o.pos.distanceTo(pos) < 200) { const c = o.me.kin?.race && isRaceId(f) ? null : null; omen.burst(o.pos, powerId(f), c || ['#ffe0a0', '#ffffff']); } o.omenF = f; }
+      if (!dueling) for (const o of G.online?.others.values() || []) { if (!o.there) continue; const f = o.form || 0; if (o.omenF !== undefined && f && f !== o.omenF && o.pos.distanceTo(pos) < 200) omen.burst(o.pos, powerId(f), glowId(f)); o.omenF = f; }
       for (const [at, p, colors] of extra.splice(0)) see(at, p, colors, false, 0.7); main = best;
       const mine = dueling ? G.duel.fight.hero?.n : G.hero, rest = mine?.form ? Math.max(0, powerOf(mine.form) - 0.45) * 0.22 : 0; held = Math.max(0, held - dt); let want = rest;
       if (best) { want = Math.max(want, (0.22 + 0.78 * best.p) * best.near * best.rate); col.lerp(c1.set(best.colors[0]), ease(6, dt));
