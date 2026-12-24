@@ -56,5 +56,7 @@ await k.tap('#begin');await r.p.waitForTimeout(400);ok('asked for a rematch',awa
 // a line that drops for a moment carries on
 if(srv){for(const l of lines)l.destroy();lines.clear();await both(20);await k.p.waitForTimeout(700);await k.ev(()=>{__g.G.duel.fight.hero.hp=640});await both(20);ok('a dropped line carries on',await k.ev(()=>__g.G.duel.fight.state==='fight')&&(await hp(r))[1]===640,JSON.stringify(await hp(r)))}
 await k.tap('#quit');await both(10);await till(()=>document.getElementById('menu').open,r,30);await r.tap('#leave');await both(10);
+// after a rematch the world is handed back too: nobody is left in a fight that is over, and the ninja walks
+for(const w of [k,r]){await w.ev(()=>{const e=__g.explore;window.__at=e.pos.clone();e.setLook(1.5,-.1);e.stick.y=-1});await w.run(20);ok(w.name+' walks on after a rematch',await w.ev(()=>{const e=__g.explore;e.stick.y=0;return !e.dueling&&!e.grounds.now&&e.pos.distanceTo(__at)>1}),await w.ev(()=>JSON.stringify([!!__g.explore.dueling,__g.explore.pos.distanceTo(__at)])))}
 await k.tap('#home');await k.p.waitForTimeout(700);ok('home leaves the server',await till(()=>__g.G.online.players().length===0,r,20)&&await k.ev(()=>!__g.G.online.joined));
 await b.close();srv?.close();console.log(bad?`${bad} failed`:'all passed');process.exit(bad?1:0)})().catch(e=>{console.log('FAIL',e.message.slice(0,900));process.exit(1)});
