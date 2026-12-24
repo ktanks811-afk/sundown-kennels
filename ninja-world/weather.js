@@ -3,6 +3,7 @@
 //   sky.p        0 to 1 through one day: sunrise at 0, sunset at DUSK, then night
 //   sky.night    0 to 1, sky.dark is true while the night rivals and scrolls are out; sky.storm 0 to 1
 //   sky.onStrike(x, y, z, far)    lightning has hit the ground
+//   sky.strike(x, z, eye, hue)    a bolt right now; one with a colour of its own belongs to somebody's power (omen.js) and leaves nothing behind
 //   sky.hold(p, storm)            stops the clock there, for tests; hold(null) lets it run again
 // world.js reads world.light, which is worked out here: colours to mix into each region's own.
 import * as THREE from 'three';
@@ -21,10 +22,10 @@ export function makeSky({ world, scene, sound, calm }) {
   // ---------- lightning: one jagged ribbon, redrawn for every strike
   const J = 34, bg = new THREE.BufferGeometry(), idx = []; bg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(J * 2 * 3 * 3), 3)); for (let b = 0; b < 3; b++) for (let i = 0; i < J - 1; i++) { const o = (b * J + i) * 2; idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } bg.setIndex(idx);
   const bolt = new THREE.Mesh(bg, new THREE.MeshBasicMaterial({ color: '#eaf2ff', transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); bolt.frustumCulled = false; bolt.renderOrder = 6; bolt.visible = false; bolt.userData.t = 9; scene.add(bolt);
-  const strike = (x, z, eye) => {
+  const strike = (x, z, eye, hue = '') => {
     const y = Math.max(0, world.floorAt(x, z)), P = bg.attributes.position, side = new THREE.Vector3(z - eye.z, 0, eye.x - x).normalize(), far = Math.hypot(x - eye.x, z - eye.z), fat = 1 + far * 0.006; let trunk = [];
     for (let b = 0; b < 3; b++) { const from = b ? trunk[6 + b * 7] : [x + (Math.random() - 0.5) * 260, y + 620, z + (Math.random() - 0.5) * 260], to = b ? [from[0] + (Math.random() - 0.5) * 260, y + from[1] * 0.25, from[2] + (Math.random() - 0.5) * 260] : [x, y - 1, z], pts = []; let ox = 0, oz = 0; for (let i = 0; i < J; i++) { const u = i / (J - 1); ox = ox * 0.72 + (Math.random() - 0.5) * 46; oz = oz * 0.72 + (Math.random() - 0.5) * 46; const e = Math.sin(Math.min(1, u * 1.02) * Math.PI) ** 0.5 || 0, q = [lerp(from[0], to[0], u) + ox * e, lerp(from[1], to[1], u), lerp(from[2], to[2], u) + oz * e], w = fat * (b ? 0.35 : 1) * (1.1 - u * 0.5); pts.push(q); for (const s of [0, 1]) P.setXYZ((b * J + i) * 2 + s, q[0] + side.x * w * (s - 0.5), q[1], q[2] + side.z * w * (s - 0.5)); } if (!b) trunk = pts; }
-    P.needsUpdate = true; bolt.visible = true; bolt.userData.t = 0; if (!calm) flash = Math.max(0.25, 1 - far / 1500); sound.play('thunder', { at: Math.min(2.4, far / 340), level: 300 * Math.max(0, 1 - far / 1200) }); api.onStrike?.(x, y, z, far);
+    P.needsUpdate = true; bolt.visible = true; bolt.userData.t = 0; if (!calm) flash = Math.max(0.25, 1 - far / 1500); sound.play('thunder', { at: Math.min(2.4, far / 340), level: 300 * Math.max(0, 1 - far / 1200) }); bolt.material.color.set(hue || '#eaf2ff'); if (!hue) api.onStrike?.(x, y, z, far);
   };
   const dusk = new THREE.Color('#ff8a4a'), dawn = new THREE.Color('#ffb07a'), glowing = new THREE.Color();
   const api = {
