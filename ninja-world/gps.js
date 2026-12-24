@@ -45,7 +45,7 @@ export function makeGuide({ world, scene, calm, onArrive, onChange }) {
       const t = path[Math.min(path.length - 1, w.at)], aim = Math.hypot(t.x - pos.x, t.z - pos.z) < 12 && path[w.at + 1] || t; $('gps').querySelector('svg').style.transform = `rotate(${yaw - Math.atan2(aim.x - pos.x, aim.z - pos.z)}rad)`; near = far;
     },
     get left() { return near; },
-    paint(x, scale) { if (path.length < 2) return; x.beginPath(); path.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](p.x, p.z)); x.lineJoin = x.lineCap = 'round'; x.strokeStyle = '#1a1238'; x.lineWidth = 13 / scale; x.stroke(); x.strokeStyle = COLOR; x.lineWidth = 7 / scale; x.stroke(); },
+    paint(x, scale) { if (path.length < 2) return; x.beginPath(); path.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](p.x, p.z)); x.lineJoin = x.lineCap = 'round'; x.strokeStyle = '#0d0b14'; x.lineWidth = 13 / scale; x.stroke(); x.strokeStyle = COLOR; x.lineWidth = 7 / scale; x.stroke(); },
     // the way as it would be from here, for the line on the big map
     line(pos, flying) { return !goal ? [] : flying || !path.length ? [pos, goal] : path; },
   };

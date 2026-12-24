@@ -40,7 +40,7 @@ export function makeArmory(G, kept, rivals) {
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d'), im = x.createImageData(W, H); for (let y = 0; y < H; y++) im.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4); x.putImageData(im, 0, 0); return cv;
   };
   const sketch = id => {
-    const cv = document.createElement('canvas'), x = cv.getContext('2d'); cv.width = W; cv.height = H; x.translate(74, 80); x.lineWidth = 7; x.lineJoin = 'round'; x.strokeStyle = '#1a1238';
+    const cv = document.createElement('canvas'), x = cv.getContext('2d'); cv.width = W; cv.height = H; x.translate(74, 80); x.lineWidth = 7; x.lineJoin = 'round'; x.strokeStyle = '#0d0b14';
     if (id === 'none') { const g = x.createRadialGradient(0, 0, 4, 0, 0, 44); g.addColorStop(0, '#ffffff'); g.addColorStop(0.45, '#8ff4f8'); g.addColorStop(1, '#35e0e6'); x.beginPath(); x.arc(0, 0, 40, 0, 7); x.fillStyle = g; x.stroke(); x.fill(); return cv; }
     const r = (a, b, w, h, q, f) => { x.beginPath(); x.roundRect(a, b, w, h, q); x.fillStyle = f; x.stroke(); x.fill(); }; r(-26, 18, 52, 38, 6, '#1f2a63'); r(-26, 14, 52, 12, 4, '#f0b440'); r(-36, -32, 72, 52, 14, '#f0b283'); for (let i = 0; i < 4; i++) r(-37 + i * 19, -38, 18, 34, 8, '#f7c39a'); r(-30, -6, 44, 18, 9, '#f7c39a'); return cv;
   };
