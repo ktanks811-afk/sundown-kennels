@@ -41,7 +41,7 @@ export function makeGrind(G, kept) {
   const num = v => Number.isFinite(+v) && +v > 0 ? +v : 0, tidy = v => Math.round(v * 100) / 100;
   const read = s => { if (!s) return; total = Math.max(total, num(s.total)); for (const r of RACES) race[r.id] = Math.max(race[r.id] || 0, num(s.race?.[r.id])); for (let i = 0; i < el.length; i++) el[i] = Math.max(el[i], num(s.el?.[i])); for (const i of Array.isArray(s.els) ? s.els : []) if (ELS[i]) els.add(i); for (const k of Array.isArray(s.kept) ? s.kept : []) if (OPENS[k] || TECHS[k]) mine.add(k); }; read(kept);
   const reached = (k, n) => n >= OPENS[k], levelFor = k => k === 'beast' ? G.kin.level : G.training.level;
-  const check = i => { if (els.has(i) || !G.beaten.has(i) || el[i] < PIECES) return; els.add(i); said.push([`${ELS[i]} is yours`, `${ELS[i]} forms and fusions`]); };
+  const check = i => { if (els.has(i) || !G.beaten.has(i) || el[i] < PIECES) return; els.add(i); said.push([`${ELS[i]} is yours`, 'In your blood, for fusions']); };
   const api = {
     all: false, get total() { return total; }, at: k => OPENS[k],
     open: k => api.all || mine.has(k) || reached(k, levelFor(k)), knows: id => api.all || mine.has(id),

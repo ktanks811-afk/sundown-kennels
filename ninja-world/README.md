@@ -12,14 +12,14 @@ After changing any file, run `node tools/stamp.mjs`. It writes each file's finge
 
 - `game.js` starts the game and switches between the dojo and the world
 - `song.js` the loading song (`song.m4a`, made by Kimari; without the file the game starts in silence): from opening the game until the player is in the world. The loading picture is `loading.jpg`; `game.js` takes it away once everything is loaded and has been drawn once
-- `form-tricks.js` each element's trick and each level's twist in words; `form-fight.js` how a trick opens, plays and lands; `forms-screen.js` the Forms screen with "Try it" (test: `tests/forms.cjs`)
+- `form-tricks.js` each element's trick and each level's twist in words; `form-fight.js` how a trick opens, plays and lands; `forms-screen.js` the Forms screen: the twenty steps of the one form the ninja has and what is mixed into it, with "Try it"; nothing is chosen there (test: `tests/forms.cjs`)
 - `radio.js` the radio of the open world: Kimari's songs while roaming and through the fights there, in three stations (test: `tests/radio.cjs`)
 - `dojo.js` home screen, forms and character creator; `explore.js` open world
 - `duel.js`, `rivals.js` the fights and the 15 rivals (add rivals only at the end: saves count by position)
 - `first.js` the first start: name, clothes, and the free scroll with its odds
 - `grind.js` what has to be earned: which level opens the race form, fusion, the ultimate and the beast, the pieces of souls and elements every knockout gives, how likely the player is to endure a soul (`odds`; anybody may try to eat any soul, strength decides), what beating somebody of the crowd is worth, and `carry()`, which brings saves from before the grind over without losing anything (test: `tests/grind.cjs`)
 - `bounty.js` what to fight for next: three bounties at a time, the daily chest (three bounties on one day; missed days cost nothing), wins in a row (up to 50% more training) and the ninja title by knockouts. Only fights by hand count. `fighters.js` marks who counts for a bounty (test: `tests/bounty.cjs`)
-- `train.js` levels: what training is worth and what each level costs; `hall.js` the training dojo and its dummies
+- `train.js` levels: what training is worth and what each level costs, and the one form the player has (`form`: the scroll's power at the level trained to, with every eaten soul mixed in by `soul.js`; nobody picks an element or a form) and what is in the blood (`strands()`: the scroll, the souls, elements won from masters); `hall.js` the training dojo and its dummies
 - `skills.js` mastery: every move, power and weapon ranks up from 1 to 5 by being used; the words and costs are there, what a rank does is in `ninja-fight.js`
 - `armory.js` coins, prices, what the player owns and holds; `shop.js` the shop building, `market.js` the shop screen. Coins are saved as everything ever earned, and what is owned is taken off
 - `sky.js` flying in fights: the land moves while the fighters stay near the middle, throws through mountains and floating rocks, chases, the flight camera (tests: `tests/air.cjs`, `tests/airfight.cjs`)

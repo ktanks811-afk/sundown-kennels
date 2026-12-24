@@ -7,6 +7,7 @@
 //   cleanStrain(x)            checks one from a save or the line; one plain soul { race, el } counts as a strain of one
 //   packStrain, readStrain    the same as a short text for the line
 //   strainName(race, strain)  the name of the new bloodline: the head stays, the end changes with every soul
+//   powerName('Void', strain, 'Void Veil')    the name of the own power or one of its forms with that blood in it: 'Voidrexa Veil'
 //   shares(race, strain)      how much of the body each blood has, the own one first: [{ race, k }], together 1
 //   frameOf(strain)           what it does to the build: { tall, broad, thick, arm, hunch, heavy }, all 0 for somebody who ate nobody
 // Order matters: the same souls eaten the other way round give another name, other mutations and another power.
@@ -42,6 +43,9 @@ export const weightOf = s => s?.list ? s.list.reduce((n, q) => n + q.n, 0) : 0;
 const FRONT = { kitsora: ['Kit', 'Kiz', 'Soren'], onikai: ['Onik', 'Onaz', 'Akur'], ryuuka: ['Ryuk', 'Ryuz', 'Drag'], tengari: ['Teng', 'Tenz', 'Garud'], volfen: ['Volf', 'Vulk', 'Fenr'], gorum: ['Gorm', 'Gorv', 'Grun'], abyssan: ['Abyss', 'Azur', 'Thal'], kumora: ['Kum', 'Kumr', 'Arak'], novan: ['Nov', 'Novr', 'Solv'], yureth: ['Yur', 'Yurv', 'Mourn'] };
 const MID = ['a', 'e', 'o', 'u', 'ai', 'ar', 'ez', 'or', 'ul', 'iv', 'en', 'ax'], END = ['kros', 'vane', 'thul', 'zar', 'mir', 'gath', 'rexa', 'nox', 'dric', 'shai', 'loth', 'vyr', 'kane', 'moru', 'zeth', 'rune', 'tara', 'goro', 'ryn', 'vex', 'dane', 'kiru', 'saga', 'bane'];
 export function strainName(race, s) { const R = raceOf(race); if (!R) return ''; const q = cleanStrain(s); if (!q) return R.name; const F = FRONT[race]; return F[q.root % F.length] + MID[(q.root >>> 8) % MID.length] + END[(q.seed >>> 4) % END.length]; }
+
+// the ninja's own power with that blood in it: the word grows another end with every soul
+export const powerName = (element, s, name = element) => { const q = cleanStrain(s); return q ? name.replace(element, element + END[(q.seed >>> 11) % END.length]) : name; };
 
 export function shares(race, s) {
   const q = cleanStrain(s), L = q ? q.list : [], own = 1.6 + 0.25 * L.length, by = new Map(raceOf(race) ? [[race, own]] : []); for (const o of L) by.set(o.race, (by.get(o.race) || 0) + o.n ** 0.65); const sum = [...by.values()].reduce((a, b) => a + b, 0) || 1; return [...by].map(([id, k]) => ({ race: id, k: k / sum }));
