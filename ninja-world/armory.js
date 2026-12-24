@@ -12,6 +12,7 @@ import { WEAPONS, TOOLS, lifeOf, buildWeapon, buildTool, buildChain } from './ni
 import { STEPS, MATS, LEGEND } from './forge.js';
 import { TRUE } from './bond.js';
 import { brandOf, dress } from './brands.js';
+import { graft, readCode, titleOf } from './fuse.js';
 import { ARTS, throwTool } from './ninja-armfx.js';
 export const PRICE = { fists: 0, katana: 0, chucks: 200, staff: 250, twin: 350, sickle: 450, naginata: 550, great: 800, club: 950, ki: 1500, shuriken: 700, living: 1200, kunai: 80, star: 120, smoke: 160, food: 220, wind: 260, bomb: 320 };
 // Coins for a win, listed Easy, Normal, Hard. A loss pays a tenth, and a rematch with a beaten rival half.
@@ -52,7 +53,7 @@ export function makeArmory(G, kept, rivals) {
     arms, owned, foe: null, get weapon() { return weapon; }, get tool() { return tool; },
     // the other weapon that is carried: the last one used. swapped(id): the fight has changed to it
     get second() { return other(); }, swapped(id) { second = weapon.id; weapon = find(id); holding = id; G.save(); api.refresh(); }, titleOf: id => api.nameOf(find(id)), get earned() { return earned; }, get coins() { return Math.max(0, earned - spent(owned, forged) - paid); }, get armed() { return arms.id !== 'fists'; },
-    paint(cv, id) { const x = cv.getContext('2d'); x.clearRect(0, 0, cv.width, cv.height); x.drawImage(G.brands?.on(id) ? G.brands.picture(brandOf(id, G.brands.on(id)).n) : picture(id), 0, 0, cv.width, cv.height); },
+    paint(cv, id) { const x = cv.getContext('2d'); x.clearRect(0, 0, cv.width, cv.height); x.drawImage(G.fuses?.on(id) ? G.fuses.picture(G.fuses.on(id)) : G.brands?.on(id) ? G.brands.picture(brandOf(id, G.brands.on(id)).n) : picture(id), 0, 0, cv.width, cv.height); },
     hold(id, quiet = true) { arms.equip(id, { quiet }); holding = id; }, holdOwn() { api.hold(weapon.id); },
     use(id) { const x = find(id); if (id !== 'none' && !owned.has(id)) return; if (WEAPONS.includes(x)) { if (x !== weapon && (!cycling || second === id)) second = weapon.id; weapon = x; api.hold(id); } else tool = x || null; G.save(); api.refresh(); },
     buy(id) { if (owned.has(id) || api.coins < PRICE[id]) return false; owned.add(id); api.use(id); return true; },
@@ -60,7 +61,7 @@ export function makeArmory(G, kept, rivals) {
     get life() { return life(); }, feed(n) { const was = life(); fed += Math.max(0, n) || 0; const now = life(); if (now.level === was.level) { if ((eaten += n) > 400) { eaten = 0; G.save(); } return 0; } G.save(); if (now.stage === was.stage) return 1; if (arms.id === 'living') arms.equip('living', { quiet: true }); api.refresh(); return 2; },
     infoOf: w => w.id === 'living' ? lifeOf(life().stage) : w,
     // ---------- materials, and forging a weapon one step further
-    step: id => forged[id] || 0, nameOf: w => G.brands?.on(w.id) ? brandOf(w.id, G.brands.on(w.id)).name : w.id === G.bond?.id && G.bond.stage >= 4 ? TRUE[w.id] : forged[w.id] >= 3 ? LEGEND[w.id][0] : api.infoOf(w).name, colorOf: w => G.brands?.on(w.id) ? brandOf(w.id, G.brands.on(w.id)).color : forged[w.id] >= 3 ? LEGEND[w.id][1] : w.color && api.infoOf(w).color,
+    step: id => forged[id] || 0, nameOf: w => G.fuses?.on(w.id) ? titleOf(G.fuses.on(w.id)) : G.brands?.on(w.id) ? brandOf(w.id, G.brands.on(w.id)).name : w.id === G.bond?.id && G.bond.stage >= 4 ? TRUE[w.id] : forged[w.id] >= 3 ? LEGEND[w.id][0] : api.infoOf(w).name, colorOf: w => G.brands?.on(w.id) ? brandOf(w.id, G.brands.on(w.id)).color : forged[w.id] >= 3 ? LEGEND[w.id][1] : w.color && api.infoOf(w).color,
     get mats() { return Object.fromEntries(MATS.map(k => [k, Math.max(0, found[k] - used(forged, k))])); },
     get forged() { return WEAPONS.map(w => forged[w.id] || 0).join(''); },
     gather(loot, show = true) { const L = MATS.filter(k => loot[k] > 0); for (const k of L) found[k] += Math.round(loot[k]); if (!L.length) return ''; G.save(); if (show) pop(loot); else api.refresh(); return `+${L.map(k => `${loot[k]} ${k}`).join(', +')}.`; },
@@ -70,7 +71,7 @@ export function makeArmory(G, kept, rivals) {
     // a gift: owned without costing anything
     grant(id, use = false) { if (!owned.has(id)) { earned += PRICE[id]; owned.add(id); } if (use) api.use(id); else { G.save(); api.refresh(); } },
     // coins for things that are not in PRICE, and a weapon for less than its price: both from the trader
-    pay(n) { if (api.coins < n) return false; paid += Math.round(n); G.save(); api.refresh(); return true; }, bargain(id, price) { if (owned.has(id) || api.coins < price) return false; earned += PRICE[id] - price; owned.add(id); api.use(id); return true; }, portrait(b) { const id = b.base, m = buildWeapon(id, life().stage), g = display(id, life().stage); for (const h of ['right', 'left']) if (m[h] && !(h === 'left' && m.chain)) { const c = dress(m, h, id, b.kind); c.step(1.7, false); if (h === 'left') c.position.z = 0.30; g.add(c); } return shoot(g, id === 'sickle' || id === 'chucks' ? 0.1 : 0.62, id === 'shuriken' ? 0 : { naginata: 1.02, staff: 0.52 }[id]); }, snap: (o, turn, close) => shoot(o, turn, close),
+    pay(n) { if (api.coins < n) return false; paid += Math.round(n); G.save(); api.refresh(); return true; }, bargain(id, price) { if (owned.has(id) || api.coins < price) return false; earned += PRICE[id] - price; owned.add(id); api.use(id); return true; }, portrait(b, second = 0) { const id = b.base, m = buildWeapon(id, life().stage), g = display(id, life().stage); for (const h of ['right', 'left']) if (m[h] && !(h === 'left' && m.chain)) { const L = [b.kind >= 0 && dress(m, h, id, b.kind), second && graft(m, h, second)].filter(Boolean); for (const c of L) { c.step(1.7, false); if (h === 'left') c.position.z = 0.30; g.add(c); } } if (second) g.scale.setScalar(0.8); return shoot(g, id === 'sickle' || id === 'chucks' ? 0.1 : 0.62, id === 'shuriken' ? 0 : { naginata: 1.02, staff: 0.52 }[id]); }, snap: (o, turn, close) => shoot(o, turn, close),
     earn(n) { earned += Math.round(n); G.save(); api.refresh(); },
     get weapons() { return mine(WEAPONS); }, get tools() { return [NO_TOOL, ...mine(TOOLS)]; },
     nextWeapon() { cycling = true; api.use(cycle(mine(WEAPONS), weapon).id); cycling = false; return weapon; }, nextTool() { api.use(cycle([NO_TOOL, ...mine(TOOLS)], tool || NO_TOOL).id); return tool || NO_TOOL; },

@@ -80,10 +80,10 @@ export function makeBrands(G, kept) {
   const api = {
     own, has: n => own.has(n), on: wears, get line() { return BASES.map(id => (on[id] || 0).toString(11)).join(''); },
     // the shop shows a kind that is not carried: try('katana', 3), try('katana', 0) for the plain one, try() ends it
-    try(id, k = 0) { seen = id ? { id, k } : null; },
-    carried: n => { const b = BRANDS[n]; return A().weapon.id === b.base && on[b.base] === b.kind + 1; },
+    try(id, k = 0) { seen = id ? { id, k } : null; G.fuses?.try(id); },
+    carried: n => { const b = BRANDS[n]; return !G.fuses?.on(b.base) && A().weapon.id === b.base && on[b.base] === b.kind + 1; },
     // the brand goes on, and the weapon it belongs to into the hand; without a brand, the plain weapon is back
-    use(n) { const b = BRANDS[n]; if (!own.has(n)) return false; if (!A().owned.has(b.base)) A().grant(b.base); on[b.base] = b.kind + 1; A().use(b.base); return true; }, plain(id) { delete on[id]; G.save(); A().refresh(); },
+    use(n) { const b = BRANDS[n]; if (!own.has(n)) return false; if (!A().owned.has(b.base)) A().grant(b.base); on[b.base] = b.kind + 1; G.fuses?.off(b.base); A().use(b.base); return true; }, plain(id) { delete on[id]; G.fuses?.off(id); G.save(); A().refresh(); },
     buy(n) { if (own.has(n) || !A().pay(BRANDS[n].price)) return false; own.add(n); return api.use(n); },
     // won from somebody who carried it
     win(n) { if (!BRANDS[n] || own.has(n)) return false; own.add(n); if (!A().owned.has(BRANDS[n].base)) A().grant(BRANDS[n].base); G.save(); return true; },

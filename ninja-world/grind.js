@@ -13,6 +13,7 @@ import { TOP, cost } from './train.js';
 import { TECHS } from './techs.js';
 import { WIDER } from './skills.js';
 import { BRANDS } from './brands.js';
+import { codeOf, titleOf } from './fuse.js';
 import { raceCost } from './lineage.js';
 import { SOUL } from './soul.js';
 import { CLANS, clanOf } from './clans.js';
@@ -69,7 +70,7 @@ export function makeGrind(G, kept) {
     // who counts how much. A watched fight, a tryout or a story fight gives no pieces
     after(foe, fight, who) {
       if (!api.counts(foe, fight)) return null; const r = foe.roam, i = Math.floor((Math.min(300, Math.max(1, who.level || 1)) - 1) / 20), id = who.kin?.race || r?.race;
-      const weight = r ? (TIER[r.tier] || 1) + Math.floor(((r.size || 1) - 1) / 2) : foe.camp ? 3 : foe.net ? 2 : foe.mind || foe.revenge ? foe.fate ? 5 : 2 : 1; api.ko({ race: id, breed: who.kin?.line ?? r?.breed ?? 0, el: i, weight }); if (r?.tier > 1) api.breed(id, who.kin?.line ?? r?.breed ?? 0); if (r?.brand >= 0 && Math.random() < [0.10, 0.18, 0.30, 0.75][r.tier] && G.brands.win(r.brand)) said.push([BRANDS[r.brand].name, 'You took their weapon. See the Codex']); G.hunt?.ko({ race: id, el: i, tier: r?.tier }); return { race: id, el: i, weight };
+      const weight = r ? (TIER[r.tier] || 1) + Math.floor(((r.size || 1) - 1) / 2) : foe.camp ? 3 : foe.net ? 2 : foe.mind || foe.revenge ? foe.fate ? 5 : 2 : 1; api.ko({ race: id, breed: who.kin?.line ?? r?.breed ?? 0, el: i, weight }); if (r?.tier > 1) api.breed(id, who.kin?.line ?? r?.breed ?? 0); const both = r?.fuse && codeOf(foe.weapon, r.brand >= 0 ? r.brand % 10 + 1 : 0, r.fuse); if (both && Math.random() < 0.5 && G.fuses.win(both)) said.push([titleOf(both), 'You took their fused weapon. See Origins, Weapons']); else if (r?.brand >= 0 && Math.random() < [0.10, 0.18, 0.30, 0.75][r.tier] && G.brands.win(r.brand)) said.push([BRANDS[r.brand].name, 'You took their weapon. See the Codex']); G.hunt?.ko({ race: id, el: i, tier: r?.tier }); return { race: id, el: i, weight };
     },
     worth(foe, points) { if (!foe.roam) return points; const rank = (Math.max(1, foe.level || 1) - 1) % 20 + 1; return points * (RICH[foe.roam.tier] || 1) * Math.min(1.6, Math.max(0.2, 1 + 0.08 * (rank - G.training.level))); },
     // what a new level opened

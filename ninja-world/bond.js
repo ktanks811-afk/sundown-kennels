@@ -39,25 +39,27 @@ export const oneBody = f => bound(f) && f.bond.stage >= 5 && !!f.form && !f.n.tr
 export const mood = f => { const m = bound(f) ? f.bond.mood || '' : ''; return m === 'h' && f.bites > 0 || m === 's' && f.bites >= SULK ? '' : m; };
 // it goes quiet: no gift beyond the plain one, no glow, no waking
 export function hush(f, t = 10) { if (!bound(f) || oneBody(f)) return false; f.quiet = t; f.wake = f.woken = 0; const g = f.game, p = f.n.arms.tip(V()); g.sound?.play('down'); g.fx.spray(p, ['#5a5570', '#2a2638'], { n: 22, speed: 2, gravity: 3, life: 0.8, size: 0.05 }); g.emit('quiet', f, f.n.arms); return true; }
-const might = f => (tie(f) ? 1.5 : 1) * (f.woken > 0 ? 1.3 : 1), holds = (f, id) => f.weapon?.id === id;
+// the other half of a fused weapon brings its gift along, see fuse.js
+const bound2 = f => f.weapon && f.n?.arms?.id === f.weapon.id ? f.n.arms.fused : null;
+const might = f => (tie(f) ? 1.5 : 1) * (f.woken > 0 ? 1.3 : 1), second = f => bound2(f)?.base, holds = (f, id) => f.weapon?.id === id || second(f) === id;
 export const bondReset = f => { Object.assign(f, { keen: 0, gash: 0, gashT: 0, gashK: 1, crack: 0, crackK: 0, wake: 0, woken: 0, quiet: 0, bites: 0, thrum: 0.4, merged: false }); if (f.n.arms) f.n.arms.awake = f.n.arms.quiet = f.n.arms.restless = false; };
 export const reachOf = f => f.woken > 0 && tie(f) ? 1.25 : 1;
 export const ready = f => { if (holds(f, 'katana')) f.keen = 2.5; };      // it got out of the way: the next cut answers
 export function sharpen(from, to, dmg, S, cut) {
-  if (to.crack > 0) dmg *= 1 + to.crackK; if (to.woken > 0) dmg *= 0.8; if (!cut) return dmg; const k = might(from), id = from.weapon?.id;
-  if (id === 'katana' && from.keen > 0) { from.keen = 0; dmg *= 1 + 0.5 * k; from.game.fx.flash(to.chest(V()), '#ffffff', 0.9); }
-  if (id === 'naginata' && Math.hypot(from.pos.x - to.pos.x, from.pos.z - to.pos.z) > 1.6) dmg *= 1 + 0.2 * k;
-  if (id === 'chucks') dmg *= 1 + Math.min(0.3, 0.03 * from.combo) * k; if (id === 'ki') dmg *= 1 + 0.22 * k * from.energy; if (id === 'shuriken' && aloft(to)) dmg *= 1 + 0.25 * k;
+  if (to.crack > 0) dmg *= 1 + to.crackK; if (to.woken > 0) dmg *= 0.8; if (!cut) return dmg; const k = might(from);
+  if (holds(from, 'katana') && from.keen > 0) { from.keen = 0; dmg *= 1 + 0.5 * k; from.game.fx.flash(to.chest(V()), '#ffffff', 0.9); }
+  if (holds(from, 'naginata') && Math.hypot(from.pos.x - to.pos.x, from.pos.z - to.pos.z) > 1.6) dmg *= 1 + 0.2 * k;
+  if (holds(from, 'chucks')) dmg *= 1 + Math.min(0.3, 0.03 * from.combo) * k; if (holds(from, 'ki')) dmg *= 1 + 0.22 * k * from.energy; if (holds(from, 'shuriken') && aloft(to)) dmg *= 1 + 0.25 * k;
   dmg *= POWER[tie(from)]; if (tie(from)) { const m = mood(from); dmg *= m === 'f' ? 1.08 : m === 'h' ? 1.35 : m === 's' ? 0.9 : 1; } if (oneBody(from)) dmg *= 1.08; if (from.woken > 0) dmg *= 1.3; return dmg;
 }
 export const through = (from, cut, k) => cut && holds(from, 'great') ? Math.max(k, Math.min(0.75, 0.35 * might(from))) : k;
 export function struck(from, to, dmg, S, cut, guard) {
-  if (!cut || S.echo || !(dmg > 0)) return; const g = from.game, k = might(from), id = from.weapon?.id, t = tie(from);
-  if (id === 'living' && !from.puppet && !from.dead) { from.hp = Math.min(from.full || 1000, from.hp + Math.min(dmg, to.hp) * 0.07 * k); from.shown = Math.max(from.shown, from.hp); } if (guard) return;
+  if (!cut || S.echo || !(dmg > 0)) return; const g = from.game, k = might(from), t = tie(from);
+  if (holds(from, 'living') && !from.puppet && !from.dead) { from.hp = Math.min(from.full || 1000, from.hp + Math.min(dmg, to.hp) * 0.07 * k); from.shown = Math.max(from.shown, from.hp); } if (guard) return;
   if (t) { const m = mood(from); from.bites++; if (m === 'h') { const at = to.chest(V()); g.sound?.play('gush'); g.fx.spray(at, ['#d4102c', '#ff4a5e'], { n: 30, speed: 4, size: 0.045, gravity: 8, life: 0.7 }); g.fx.flash(at, from.n.arms.hue || '#ff4a5e', 1); g.shake(0.6); } if (m && !mood(from)) g.emit('eased', from, m); }
-  if (id === 'twin') { to.gash = Math.min(6, (to.gash || 0) + 1); to.gashT = 4; to.gashK = k; }
-  if (id === 'staff') from.gain(0.022 * k); if (id === 'sickle') { const e = Math.min(to.energy, 0.02 * k); if (!to.puppet) to.energy -= e; from.gain(e); }
-  if (id === 'club' && S.heavy) { if (!(to.crack > 0)) g.fx.ring(to.chest(V()), '#ffffff', { size: 1.2, life: 0.3, flat: false, dir: from.chest(V()) }); to.crack = 4; to.crackK = 0.1 * k; }
+  if (holds(from, 'twin')) { to.gash = Math.min(6, (to.gash || 0) + 1); to.gashT = 4; to.gashK = k; }
+  if (holds(from, 'staff')) from.gain(0.022 * k); if (holds(from, 'sickle')) { const e = Math.min(to.energy, 0.02 * k); if (!to.puppet) to.energy -= e; from.gain(e); }
+  if (holds(from, 'club') && S.heavy) { if (!(to.crack > 0)) g.fx.ring(to.chest(V()), '#ffffff', { size: 1.2, life: 0.3, flat: false, dir: from.chest(V()) }); to.crack = 4; to.crackK = 0.1 * k; }
   if (t < 3) return; if (from.woken > 0) {
     if (t >= 5 && S.heavy) g.fx.later(0.16, () => { if (to.dead || to.away || from.dead || g.state !== 'fight') return; const at = to.chest(V()); g.fx.flash(at, from.n.arms.color, 0.8); g.fx.ring(at, from.n.arms.color, { size: 1.6, life: 0.25, flat: false, dir: from.chest(V()) }); g.sound?.play('slash'); to.take(from, { dmg: 26, react: 'HurtLow', freeze: 0.02, metal: true, special: true, cut: from.weapon.edge, echo: true }); });
   } else if (!from.puppet && (from.wake = Math.min(1, from.wake + (S.heavy ? 0.14 : 0.09) * (mood(from) === 's' ? 0.5 : 1))) >= 1) rouse(from);

@@ -64,7 +64,7 @@ export function dressClan(f, line) {
 }
 
 // ---------- in a fight
-export function traitsOf(f) { const k = f.kin, L = []; if (k) for (const [r, l] of [[k.race, k.line], ...(k.soul?.list || []).slice(0, 2).map(q => [q.race, q.line])]) { const c = clanOf(r, l); if (c) L.push(c.trait); } const w = f.n?.arms?.brand; if (w) L.push(w.trait); return L; }
+export function traitsOf(f) { const k = f.kin, L = []; if (k) for (const [r, l] of [[k.race, k.line], ...(k.soul?.list || []).slice(0, 2).map(q => [q.race, q.line])]) { const c = clanOf(r, l); if (c) L.push(c.trait); } const w = f.n?.arms?.brand; if (w) L.push(w.trait); const u = f.n?.arms?.fused?.brand; if (u) L.push(u.trait); return L; }
 const has = (f, i) => { const g = f.game; if (!g) return traitsOf(f).includes(i); if (f.trT !== g.time) { f.trT = g.time; f.trL = traitsOf(f); } return f.trL.includes(i); }, hurt = (f, n, floor = 1) => { if (f.puppet || f.dead) return; f.hp = Math.max(floor, f.hp - n); f.chip = Math.max(f.chip || 0, 0.2); };
 export const clanSpeed = f => has(f, 9) ? 1.07 : 1, clanReset = f => { f.trT = -1; f.trN = 0; f.trHit = f.trHurt = 0; };
 export function clanMeet(from, to, dmg, S) {

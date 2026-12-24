@@ -7,6 +7,7 @@ import { FORMS } from './ninja-fighter.js';
 import { RACES } from './races.js';
 import { bloodOf, lineFor } from './clans.js';
 import { brandFor, brandOf } from './brands.js';
+import { fuseFor } from './fuse.js';
 import { WEAPONS } from './ninja-weapons.js';
 import { inks } from './figures.js';
 export const TIERS = ['', 'Veteran', 'Elite', 'Legend'];
@@ -34,7 +35,7 @@ export function person(seed, { race = null, el = null, size = 1, mine = 1 } = {}
   const way = r(), by = way < 0.6 ? Math.round(r() * 4 - 2) : way < 0.8 ? -3 - Math.floor(r() * 5) : 3 + Math.floor(r() * 6), rank = clamp(Math.round(mine + by + tier), 1, 20), level = e * 20 + rank, form = FORMS[level - 1], base = FORMS[e * 20];
   const dark = r() < 0.6, cloth = [dark ? mix(base.cloth[0], R.cloth[0], r() * 0.5) : mix(base.glow[0], '#201a30', 0.35 + 0.25 * r()), dark ? mix(base.glow[0], base.cloth[1], 0.25 + 0.4 * r()) : mix(base.cloth[0], '#15121f', 0.3), mix(R.glow[1], base.glow[1], r())], hair = [mix(R.hair[0], '#17121c', r() * 0.35), mix(R.hair[1], R.glow[0], r() * 0.4)], skin = of(SKINS), last = of(Z);
   const one = { seed, name: of(A) + last, race: R0.id, breed, blood: R, el: e, element: base.element, tier, rank, level, form, size, style: Math.floor(r() * STYLES.length), weapon: r() < 0.3 ? 'fists' : of(WEAPONS.slice(1).filter(w => w.id !== 'living')).id, line: of(SAY), hot: r() < 0.14, cloth, hair, skin, ink: inks([...cloth, skin, hair[1]]), glow: [base.glow[0], R.glow[0]], palette: { cloth, hair, glow: base.glow[0] }, stage: Math.min(4, Math.floor(rank / 5)), phase: r() * 10 };
-  const k = brandFor(seed, tier); return Object.assign(one, { brand: brandOf(one.weapon, k) ? k : 0 });
+  const k = brandFor(seed, tier); return Object.assign(one, { brand: brandOf(one.weapon, k) ? k : 0, fuse: fuseFor(seed, tier, one.weapon, k) });
 }
 
 // Training points, coins and materials for a win. Coins go by tier and by how strong they are next to the player, so that hunting beginners is no way up;
