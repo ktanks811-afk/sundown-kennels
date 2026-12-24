@@ -13,7 +13,7 @@ export const cleanKin = k => { const n = (v, hi) => Math.min(hi, Math.max(0, Mat
 export const packKin = (k, stage = 0) => k ? [k.race, k.rank, k.path, k.tier, k.born, stage, ...(k.soul ? [RACES.findIndex(r => r.id === k.soul.race), k.soul.el] : [])].join('.') + (k.dna || k.soul ? `~${k.dna ? packDna(k.dna) : ''}` : '') + (k.soul ? `~${packStrain(cleanSoul(k.soul))}` : '') : '', readKin = s => { const [plain, code, blood] = String(s || '').split('~'), [race, rank, path, tier, born, stage, eaten, el] = plain.split('.'), k = cleanKin({ race, rank, path, tier, born, soul: readStrain(blood) || (el !== undefined ? { race: RACES[+eaten]?.id, el } : null), dna: readDna(code) }); return k && { ...k, stage: Math.min(5, Math.max(0, Math.round(+stage) || 0)) }; };
 
 // what the two biggest bloods in it can do, a blended ninja can do as well; a final form has that of three races
-const is = (f, race) => f.kin?.race === race || (f.n.form?.final ? f.n.form.final.a.race === race || f.n.form.final.b.race === race : !!f.kin?.soul && (f.kin.soul.race === race || f.kin.soul.list?.[1]?.race === race)), low = f => 1 - Math.max(0, f.hp) / (f.full || 1000);
+const is = (f, race) => f.kin?.race === race || f.lean?.race === race || (f.n.form?.final ? f.n.form.final.a.race === race || f.n.form.final.b.race === race : !!f.kin?.soul && (f.kin.soul.race === race || f.kin.soul.list?.[1]?.race === race)), low = f => 1 - Math.max(0, f.hp) / (f.full || 1000);
 const heal = (f, n) => { if (f.dead || f.puppet || !(n > 0)) return; f.hp = Math.min(f.full || 1000, f.hp + n); f.shown = Math.max(f.shown, f.hp); };
 // strength after race, race form and rebirth
 export function blood(f, s) {

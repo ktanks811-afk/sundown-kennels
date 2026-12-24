@@ -1,6 +1,7 @@
 // Eating the soul of a beaten ninja: it is torn out of the body, drawn in, winds itself into the winner's DNA, and a hybrid of the two breaks out.
 // Or it does not: a soul that is too strong tears the DNA apart, bursts out of the chest as a giant, throws the winner down and leaves.
 //   const feast = makeFeast({ fight, winner, stage, soul, calm, sound, motion, say, onTake, trial, held, onFail })   winner: the fighter who eats; onTake() is called when the two become one
+//   onMutate(ninja, at)      called at the moment the old body bursts and the new one stands there, for whatever else changes with it
 //   trial: the two bloodlines struggle first, and held says how that ends. When it is false onFail() is called instead of onTake()
 //   fight.feast = feast        Fight.update() then only calls feast.step(dt), and any press calls feast.skip()
 //   feast.view(camAt, look)    where the camera is; feast.over is true at the end; feast.end() clears everything away
@@ -12,9 +13,15 @@ import { teachRace } from './race-moves.js';
 import { whip, seal, erupt } from './race-arts.js';
 import { Poser, REST } from './ninja-poses.js';
 import { Skin, shade } from './ninja-techfx.js';
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); }, ease = t => 1 - (1 - clamp(t)) ** 3, span = (t, a, b) => clamp((t - a) / (b - a));
+import { bodyOf, husk } from './horror-body.js';
+import { raceSign, slamName } from './name-slam.js';
+import { frameOf } from './strain.js';
+import { rareBy } from './rare.js';
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, UP = new THREE.Vector3(0, 1, 0), clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); }, ease = t => 1 - (1 - clamp(t)) ** 3, span = (t, a, b) => clamp((t - a) / (b - a));
 // when each part begins, in seconds
-const RISE = 0.9, PULL = 2.15, GULP = 3.3, BURST = 5.15, END = 7.5, STRUGGLE = 1.15, FALL = 3.7;
+const RISE = 0.9, PULL = 2.15, GULP = 3.3, BURST = 5.15, END = 7.5, STRUGGLE = 1.15, FALL = 3.7, CRACK = 1.75, NAME = 0.62;
+// what the body tries to be while it is still looking for its new shape
+const TWIST = [{ tall: 0.02, broad: -0.10, thick: -0.22, arm: 0.30, hunch: 0.30, heavy: 0 }, { tall: 0.07, broad: 0.55, thick: 0.40, arm: 0.05, hunch: 0.10, heavy: 0.4 }, { tall: -0.05, broad: -0.10, thick: -0.25, arm: 0.42, hunch: 0.42, heavy: 0 }];
 // how much of the DNA belongs to the soul during a struggle: it surges, is pushed back, surges again. Up to the last moment both endings look the same
 const FIGHT = [[0, 0], [0.2, 0], [0.4, 0.68], [0.52, 0.26], [0.67, 0.86], [0.8, 0.4]], swing = (u, held) => { const L = [...FIGHT, [0.95, held ? 1 : 0.97], [1, held ? 1 : 0.97]]; for (let i = 1; i < L.length; i++) if (u <= L[i][0]) return L[i - 1][1] + (L[i][1] - L[i - 1][1]) * smooth(span(u, L[i - 1][0], L[i][0])); return L.at(-1)[1]; };
 
@@ -32,7 +39,7 @@ const teach = n => {
 };
 
 // ---------- the soul: the beaten ninja again, made of light. It can be drawn out into a stream that ends in a mouth
-const soulSkin = (a, b) => {
+export const soulSkin = (a, b) => {
   const u = { t: { value: 0 }, k: { value: 0 }, s: { value: 0 }, foot: { value: 0 }, a: { value: new THREE.Color(a) }, b: { value: new THREE.Color(b) }, mouth: { value: V() } }, m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending }); m.userData = {}; m.customProgramCacheKey = () => 'eaten-soul';
   m.onBeforeCompile = q => { Object.assign(q.uniforms, u);
     q.vertexShader = 'uniform float t,s,foot;uniform vec3 mouth;varying vec3 P,vE,vN;varying float vK;\n' + q.vertexShader.replace('#include <project_vertex>', `vec3 on=normal;
@@ -82,11 +89,11 @@ export function makeHelix([a, b]) {
 }
 export const scrap = o => { o.removeFromParent(); o.traverse(m => { m.geometry?.dispose(); m.material?.dispose?.(); }); };
 
-export function makeFeast({ fight, winner: w, stage, soul, calm, sound, motion, say, onTake, trial = false, held = true, after = false, onFail }) {
-  const BREAK = BURST + (trial ? STRUGGLE : 0), LAST = BREAK + (held ? END - BURST : FALL), out = V(), thrown = V();
+export function makeFeast({ fight, winner: w, stage, soul, calm, sound, motion, say, onTake, trial = false, held = true, after = false, onFail, onMutate }) {
+  const SINK = BURST + (trial ? STRUGGLE : 0), BREAK = SINK + (held ? CRACK : 0), LAST = BREAK + (held ? END - BURST + 0.75 : FALL), out = V(), thrown = V();
   const l = w.foe, n = w.n, fx = fight.fx, race = w.kin?.race || null, own = raceOf(race)?.glow[0] || n.form?.glow[0] || w.colors[0], T = tones(own, soul, true), root = new THREE.Group(), W = w.pos, L = l.pos, dir = V().copy(W).sub(L).setY(0), side = V(), from = V(), mouth = V();
   if (dir.lengthSq() < 0.01) dir.set(0, 0, -1); dir.normalize(); side.set(-dir.z, 0, dir.x);
-  let t = after ? held ? GULP + 0.3 : BREAK : calm ? RISE + 0.3 : 0, clock = 0, shot = -1, since = 0, stage_ = 0, beat = 0, turn = 0, wave = 0, taken = false, broken = false, done = false; const place = makePlace(L.clone().addScaledVector(dir, 0.8), T), helix = makeHelix(T), skin = new Skin(n);
+  let slam = null, twist = -1, t = after ? held ? GULP + 0.3 : BREAK : calm ? RISE + 0.3 : 0, clock = 0, shot = -1, since = 0, stage_ = 0, beat = 0, turn = 0, wave = 0, taken = false, broken = false, done = false; const place = makePlace(L.clone().addScaledVector(dir, 0.8), T), helix = makeHelix(T), skin = new Skin(n);
   root.add(place.g, helix.g); stage.scene.add(root); teach(n); if (race) teachRace(n, race); for (const f of [w, l]) { f.want = null; f.freeze = 0; f.hue = null; f.n.speed = 1; f.n.show(true); f.pos.y = 0; f.n.travel = false; } if (n.form) n.powerDown(); if (l.n.form) l.n.powerDown(); n.rest = 'Idle'; fight.slow = 1; sound?.charge(false);
   let ghost = null; const face = () => { n.object.rotation.y = Math.atan2(-dir.x, -dir.z); }, stand = () => { W.copy(L).addScaledVector(dir, 1.75).setY(0); face(); };
   const head = out => { n.bone('Head', out); return out.addScaledVector(dir, -0.13).setY(out.y + 0.03); };
@@ -98,7 +105,9 @@ export function makeFeast({ fight, winner: w, stage, soul, calm, sound, motion, 
     [RISE + 0.25, () => { ghost = makeSoul(l.n, [T[1], '#ffffff']); root.add(ghost.root); ghost.u.foot.value = 0.35; ghost.rise(); sound?.special('Spirit', 'cast'); sound?.play('gather', { level: 120 }); const g = L.clone().setY(0.05); fx.ring(g, T[1], { size: 2.4, life: 0.7 }); fx.spray(g.setY(0.3), [T[1], '#ffffff'], { n: 26, speed: 2.4, gravity: -3, life: 1.1, shape: 'dot' }); }],
     [PULL, () => { sound?.play('beam'); sound?.play('roar', { level: 80, depth: w.side ? 0.9 : 0.4 }); motion?.burst(T[1], 0.9); shake(1); for (let i = 0; i < 7; i++) whip(fx, GULP - PULL + 0.1, (v, u, o) => { const s = ease(u * 3) * (1 - v) + smooth((u - 0.55) / 0.42) * v, a = i / 7 * TAU + v * 8 - u * 15, r = Math.sin(Math.PI * v) * (0.18 + 0.05 * (i % 3)) * (1 - s * 0.6); from.copy(L).setY(1.45 - 0.5 * u); o.copy(from).lerp(mouth, s); o.addScaledVector(side, Math.cos(a) * r); o.y += Math.sin(a) * r; }, (v, u) => (0.012 + 0.030 * Math.sin(Math.PI * Math.min(1, v + 0.1))) * smooth((1 - u) * 5), [new THREE.MeshBasicMaterial({ color: T[i % 2], transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })], { n: 30, sides: 5 }); }],
     [GULP, () => { ghost?.drop(); ghost = null; head(mouth); fx.flash(mouth.clone(), '#ffffff', 0.32, 0.25); fx.flash(mouth.clone(), T[1], 0.5, 0.3); fx.spray(mouth.clone(), T, { n: 30, speed: 5, size: 0.04 }); sound?.play('heavy'); sound?.play('eat'); shake(1.6); motion?.burst(T[1], 1); }],
-    [GULP + 0.3, () => { n.object.rotation.y = Math.atan2(side.x, side.z); if (race) n.play(`Strain_${race}`); else n.play('Devour'); n.speed = race ? 0.72 * (BURST - GULP - 0.3) / (BREAK - GULP - 0.3) : 1; skin.set('glow', 1, T[0], T[1]); sound?.play('gather', { level: 280 }); sound?.special(elementAt(soul.el), 'cast'); if (!calm) { seal(fx, race || soul.race, W.clone().add(V(0, 1.9, 0)).addScaledVector(dir, 1.75), 0.95, [T[0], '#ffffff'], 1.4); seal(fx, soul.race, W.clone().add(V(0, 1.9, 0)).addScaledVector(dir, -1.75), 0.95, [T[1], '#ffffff'], 1.4); } }],
+    [GULP + 0.3, () => { n.object.rotation.y = Math.atan2(side.x, side.z); if (race) n.play(`Strain_${race}`); else n.play('Devour'); n.speed = race ? 0.72 * (BURST - GULP - 0.3) / (SINK - GULP - 0.3) : 1; skin.set('glow', 1, T[0], T[1]); sound?.play('gather', { level: 280 }); sound?.special(elementAt(soul.el), 'cast'); if (!calm) { seal(fx, race || soul.race, W.clone().add(V(0, 1.9, 0)).addScaledVector(dir, 1.75), 0.95, [T[0], '#ffffff'], 1.4); seal(fx, soul.race, W.clone().add(V(0, 1.9, 0)).addScaledVector(dir, -1.75), 0.95, [T[1], '#ffffff'], 1.4); } }],
+    // the blood is in. The old body does not fit it any more: it swells here, shrinks there, and cracks
+    ...held ? [[SINK, () => { teachRace(n, soul.race); stand(); n.object.rotation.y = Math.atan2(side.x, side.z); n.play(`Strain_${soul.race}`); n.speed = 0.7; bodyOf(n).glow(T[1]); skin.set('glow', 0.55, T[1], '#ffffff'); crack(0); }], [SINK + 0.52, () => crack(1)], [SINK + 1.0, () => crack(2)], [SINK + 1.4, () => { fight.slow = 1; sound?.play('slowin'); n.speed = 0.12; }]] : [],
     [BREAK, () => { ghost?.drop(); ghost = null; stand(); n.object.rotation.y = Math.atan2(side.x, side.z); n.show(true); n.speed = 1; if (held) take(); else burst(); }],
     // it hangs over the one who tried, then it is gone, up into the sky
     ...held ? [] : [[BREAK + 0.85, () => { n.speed = 0.01; fx.dust(W.clone(), 1.2); shake(0.8); sound?.play('heavy'); }], [BREAK + 1.75, () => { sound?.play('beam'); sound?.play('vanish'); fx.ring(ghost.root.position.clone().setY(0.06), T[1], { size: 4, life: 0.6 }); shake(1); }], [BREAK + 2.25, () => { ghost?.drop(); ghost = null; }], [LAST - 0.85, () => { n.speed = 1; n.play('GetUp'); }]],
@@ -106,11 +115,23 @@ export function makeFeast({ fight, winner: w, stage, soul, calm, sound, motion, 
   ];
   // the soul has been fought for already (soul-mind.js): only what the blood does with it is left
   if (after) { while (CUES[stage_][0] < t) stage_++; stand(); n.show(true); n.arms?.show(false); n.play('Idle'); }
+  const crack = i => {
+    twist = i; const B = bodyOf(n), at = W.clone().setY(0); B.want.crack = [0.45, 0.75, 1][i]; n.build.to(TWIST[i]); shake(0.8 + 0.5 * i); sound?.play('bone'); sound?.play(i === 2 ? 'roar' : 'heavy', { level: 120, depth: 0.7 }); motion?.burst(T[i % 2], 0.5 + 0.2 * i);
+    const p = n.bone(['LeftUpperArm', 'Chest', 'Head'][i], V()); fx.flash(p, T[1], 0.4 + 0.1 * i, 0.16); fx.spray(p, ['#a39a94', T[1]], { n: 14 + 8 * i, speed: 3.6 + i, shape: 'chip', size: 0.05, life: 0.9, gravity: 7 }); fx.ring(at.setY(0.05), T[1], { size: 2 + i, life: 0.4 });
+    // light finds its way out
+    fx.add(BREAK - t + 0.1, put => Array.from({ length: 4 + 3 * i }, (_, k) => { const geo = new THREE.ConeGeometry(0.16 + 0.05 * (k % 3), 2.6, 8, 4, true).translate(0, -1.3, 0).rotateX(Math.PI), y = geo.attributes.position; geo.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: y.count }, (_, j) => (1 - clamp(y.getY(j) / 2.6)) ** 1.3).flatMap(c => [c, c, c]), 3));
+      const m = put(geo, new THREE.MeshBasicMaterial({ color: T[k % 3 ? 1 : 0], vertexColors: true, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 7); m.quaternion.setFromUnitVectors(UP, V(Math.sin(k * 2.4 + i), 0.35 + 0.9 * Math.sin(k * 1.7 + i * 2), Math.cos(k * 2.4 + i)).normalize()); return m; }), (P, u, time, _, g) => { n.bone('Chest', g.position); P.forEach((m, k) => { const z = ease(time * 5 - k * 0.12); m.scale.set(z * (0.5 + 0.5 * u), Math.max(0.01, z), z * (0.5 + 0.5 * u)); m.material.opacity = 0.26 * z * (0.75 + 0.25 * Math.sin(time * 40 + k)); }); });
+  };
+  const healed = () => { const B = n.layer; if (B && twist >= 0) { B.want.crack = B.now.crack = 0; } };
+  // the old body, in two halves, thrown off to both sides
+  const peel = () => { if (twist < 0) return; const q = new THREE.Quaternion(), out_ = V(Math.cos(n.object.rotation.y), 0, -Math.sin(n.object.rotation.y)), fwd = V(Math.sin(n.object.rotation.y), 0, Math.cos(n.object.rotation.y)), L = husk(n); fx.add(1.5, put => L.map(h => { const m = put(h.geo, h.mat, 0); m.userData.s = h.s; return m; }), (P, u, time, _, g) => { for (const m of P) { const s = m.userData.s, k = ease(time * 1.6); m.position.copy(out_).multiplyScalar(s * (0.15 + 1.7 * k)).setY(0.9 * Math.sin(Math.min(1, time * 1.5) * Math.PI) - 1.1 * smooth(span(time, 0.8, 1.5))); m.quaternion.copy(q.setFromAxisAngle(fwd, -s * 1.9 * k)); } }, L[0].at.clone()); };
   const take = () => {
-    if (taken) return; taken = true; skin.clear(); onTake(); const id = w.kin ? awakened({ ...w.kin, level: w.level }) : w.level, f = n.transform(id, { instant: true }), at = W.clone().setY(0); w.energy = 1; w.into = id;
+    if (taken) return; peel(); healed(); taken = true; skin.clear(); fight.slow = 1; onTake(); if (twist < 0) n.build.to(TWIST[1], true); n.build.to(frameOf(n.soul)); const id = w.kin ? awakened({ ...w.kin, level: w.level }) : w.level, f = n.transform(id, { instant: true }), at = W.clone().setY(0); w.energy = 1; w.into = id;
     n.play(f.race ? `Finish_${soul.race}` : 'PowerUp'); erupt(fx, at, { race: race || soul.race, rank: Math.max(18, f.rank), glow: f.glow }, true); if (!calm) { seal(fx, race || soul.race, at.clone().add(V(0, 2.1, 0)).addScaledVector(dir, 1.95), 1.1, [f.glow[0], '#ffffff'], 1.3); seal(fx, soul.race, at.clone().add(V(0, 2.1, 0)).addScaledVector(dir, -1.95), 1.1, [f.glow[1], '#ffffff'], 1.3); }
     fx.boom(at.clone().setY(1.1), f.glow, 3); [0, 0.12, 0.26].forEach((d, i) => fx.later(d, () => fx.ring(at.clone().setY(0.06 + 0.3 * i), f.glow[i % 2], { size: 4.5 + i, life: 0.7, width: 0.12 }))); fx.spray(at.clone().setY(1), [f.glow[0], f.glow[1], '#ffffff'], { n: 60, speed: 9, up: 0.8, size: 0.06, life: 0.9 });
-    sound?.play('fuse'); sound?.play('burst', { level: 300 }); sound?.play('roar', { level: 260, depth: w.side ? 0.95 : 0.5 }); fx.later(0.25, () => sound?.special(elementAt(soul.el), 'land')); motion?.burst(f.glow[1], 1); shake(2.2); say(race ? hybridName(race, w.kin.soul || soul) : f.name, 2.1); stage.tone?.set(f.glow[0]);
+    sound?.play('fuse'); sound?.play('burst', { level: 300 }); sound?.play('roar', { level: 260, depth: w.side ? 0.95 : 0.5 }); fx.later(0.25, () => sound?.special(elementAt(soul.el), 'land')); motion?.burst(f.glow[1], 1); shake(2.2); onMutate?.(n, at); stage.tone?.set(f.glow[0]);
+    // what stands there now has a name
+    const r = rareBy(f.rare), blood = race ? hybridName(race, w.kin.soul || soul) : ''; slam = slamName({ mark: r?.mark || '', name: r ? r.name : blood || f.name, under: r ? blood : f.name.replace(blood, '').trim(), colors: f.glow, rare: !!r, calm, wait: NAME, onHit(i, end) { sound?.play(end ? 'ko' : 'heavy'); shake(end ? 1.4 : 0.4); if (end) { motion?.burst(f.glow[0], 1); fx.ring(W.clone().setY(0.06), f.glow[1], { size: 5, life: 0.6, width: 0.12 }); } } });
   };
   // the soul wins: the DNA flies apart, it breaks out of the chest, and the blow of that throws the body across the ring
   const burst = () => {
@@ -127,18 +148,19 @@ export function makeFeast({ fight, winner: w, stage, soul, calm, sound, motion, 
     step(dt) {
       clock += dt; t += dt; while (stage_ < CUES.length && t >= CUES[stage_][0]) CUES[stage_++][1](); if (done) return;
       head(mouth); if (ghost && !broken) { const up = smooth(span(t, RISE + 0.25, PULL)); ghost.root.position.set(L.x, 0.16 * up + 0.05 * Math.sin(clock * 4), L.z); ghost.u.foot.value = ghost.root.position.y; ghost.u.mouth.value.copy(mouth); ghost.u.s.value = span(t, PULL + 0.05, GULP - 0.03); ghost.u.k.value = smooth(span(t, RISE + 0.25, RISE + 0.7)); ghost.step(dt); if ((beat -= dt) < 0) { beat = 0.09; fx.charge(L.clone(), T[1]); } }
-      const dna = t > GULP + 0.3 && t < BREAK + (held ? 0.1 : 0), u = span(t, GULP + 0.3, BREAK), mix = trial ? swing(u, held) : smooth(span(u, 0.3, 0.82)), was = wave; if (trial && dna && !broken) { wave = Math.sign(mix - (api.mix ?? 0)) || wave; api.mix = mix; if (wave !== was && u > 0.2) { const c = T[wave > 0 ? 1 : 0]; fx.ring(W.clone().setY(1.1), c, { size: 2.6, life: 0.35 }); fx.flash(W.clone().setY(1.2), c, 0.45, 0.18); motion?.burst(c, 0.7); sound?.play('heavy'); shake(1.1); skin.set('glow', 1, c, c); } } helix.g.position.copy(W).setY(-0.05); helix.set(clock, dna ? ease(u * 3.2) : 0, mix, held ? span(u, trial ? 0.95 : 0.86, 1) : -0.5 * smooth(span(u, 0.86, 1))); if (broken) { const q = t - BREAK; W.copy(thrown).addScaledVector(side, -2.5 * ease(q / 0.75)); if (ghost) { ghost.u.k.value = smooth(q * 6) * 0.9; ghost.u.s.value = smooth(span(q, 1.75, 2.25)); ghost.step(dt); if (q < 1.7 && (beat -= dt) < 0) { beat = 0.12; fx.charge(ghost.root.position.clone(), T[1]); shake(0.35); } } }
+      const dna = t > GULP + 0.3 && t < SINK + (held ? 0.1 : 0), u = span(t, GULP + 0.3, SINK), mix = trial ? swing(u, held) : smooth(span(u, 0.3, 0.82)), was = wave; if (trial && dna && !broken) { wave = Math.sign(mix - (api.mix ?? 0)) || wave; api.mix = mix; if (wave !== was && u > 0.2) { const c = T[wave > 0 ? 1 : 0]; fx.ring(W.clone().setY(1.1), c, { size: 2.6, life: 0.35 }); fx.flash(W.clone().setY(1.2), c, 0.45, 0.18); motion?.burst(c, 0.7); sound?.play('heavy'); shake(1.1); skin.set('glow', 1, c, c); } } helix.g.position.copy(W).setY(-0.05); helix.set(clock, dna ? ease(u * 3.2) : 0, mix, held ? span(u, trial ? 0.95 : 0.86, 1) : -0.5 * smooth(span(u, 0.86, 1))); if (broken) { const q = t - BREAK; W.copy(thrown).addScaledVector(side, -2.5 * ease(q / 0.75)); if (ghost) { ghost.u.k.value = smooth(q * 6) * 0.9; ghost.u.s.value = smooth(span(q, 1.75, 2.25)); ghost.step(dt); if (q < 1.7 && (beat -= dt) < 0) { beat = 0.12; fx.charge(ghost.root.position.clone(), T[1]); shake(0.35); } } }
       if (dna && !taken) { if ((beat -= dt) < 0) { beat = 0.13 - 0.07 * u; const i = Math.random() < 0.5 ? 0 : 1; fx.charge(W.clone(), T[i]); shake(0.25 + 0.5 * u); if (u > 0.3) fx.bolt(W.clone().add(V((Math.random() - 0.5) * 1.6, 0.1, (Math.random() - 0.5) * 1.6)), W.clone().setY(1 + Math.random() * 0.7), T[i], { width: 0.04, life: 0.16 }); } }
-      place.set(clock, smooth(span(t, 0.05, 0.5)) * (1 - smooth(span(t, LAST - 0.55, LAST - 0.05))), Math.max(smooth(span(t, PULL, PULL + 0.3)) * 0.55, smooth(span(t, GULP + 0.3, BREAK))) * (taken ? 0.75 : 1) * (broken ? 1 - 0.8 * smooth(span(t, BREAK + 1.8, BREAK + 2.6)) : 1), turn); skin.step(dt); n.update(dt); l.n.update(dt); W.y = L.y = 0; fx.update(dt);
+      slam?.step(dt); if (twist >= 0 && !taken) { shake(0.25 + 0.3 * span(t, SINK, BREAK)); if ((beat -= dt) < 0) { beat = 0.10; fx.bolt(W.clone().add(V((Math.random() - 0.5) * 1.8, 0.1, (Math.random() - 0.5) * 1.8)), W.clone().setY(0.7 + Math.random()), T[Math.random() < 0.5 ? 0 : 1], { width: 0.03, life: 0.12 }); } } place.set(clock, smooth(span(t, 0.05, 0.5)) * (1 - smooth(span(t, LAST - 0.55, LAST - 0.05))), Math.max(smooth(span(t, PULL, PULL + 0.3)) * 0.55, smooth(span(t, GULP + 0.3, BREAK))) * (taken ? 0.75 : 1) * (broken ? 1 - 0.8 * smooth(span(t, BREAK + 1.8, BREAK + 2.6)) : 1), turn); skin.step(dt); n.update(dt); l.n.update(dt); W.y = L.y = 0; fx.update(dt);
     },
     // any press goes on to the moment the two become one, and after that to the end
     skip() { if (clock < 0.35 || done) return; if (!taken && !broken) { t = BREAK; clock = 0; while (stage_ < CUES.length && CUES[stage_][0] < BREAK) stage_++; } else if (clock > 0.6) t = LAST; },
     view(camAt, look, dt) {
-      const k = t < RISE ? 0 : t < PULL ? 1 : t < GULP + 0.3 ? 2 : t < BREAK ? 3 : held ? 4 : t < BREAK + 0.95 ? 5 : t < BREAK + 2.25 ? 6 : 7; if (k !== shot) { shot = k; since = 0; } since += dt; const s = calm ? 0 : since;
+      const k = t < RISE ? 0 : t < PULL ? 1 : t < GULP + 0.3 ? 2 : t < SINK ? 3 : t < BREAK ? 8 + twist : held ? 4 : t < BREAK + 0.95 ? 5 : t < BREAK + 2.25 ? 6 : 7; if (k !== shot) { shot = k; since = 0; } since += dt; const s = calm ? 0 : since;
       if (k === 0) { camAt.copy(L).addScaledVector(dir, -1.7 + 0.25 * s).addScaledVector(side, 0.95).setY(0.42); look.copy(L).addScaledVector(dir, 1.7).setY(1.15); }                                    // over the fallen body, up at the winner
       else if (k === 1) { camAt.copy(L).addScaledVector(dir, 0.75).addScaledVector(side, 4.2 - 0.35 * s).setY(0.95 + 0.12 * s); look.copy(L).addScaledVector(dir, 0.8).setY(1.2); }                      // both from the side as the soul comes out
       else if (k === 2) { camAt.copy(W).addScaledVector(dir, -1.25 + 0.2 * s).addScaledVector(side, 1.75 - 0.2 * s).setY(1.42); look.copy(W).addScaledVector(dir, -0.42).setY(1.5); }                      // close on the mouth
       else if (k === 3) { const a = 0.45 - 0.42 * s, r = trial ? 4.3 - 0.55 * Math.min(s, 1.6) : 4.3 - 0.4 * s; camAt.copy(W).addScaledVector(side, Math.cos(a) * r).addScaledVector(dir, Math.sin(a) * r).setY(0.75 + 0.25 * s); look.copy(W).setY(1.28); }      // round the turning DNA
+      else if (k > 7) { const i = k - 8, q = t > SINK + 1.4 ? ease((t - SINK - 1.4) / 0.3) * 0.35 : 0, a = [0.35, -0.75, 0.05][i] + 0.12 * s, r = [2.3, 2.6, 1.9][i] - 0.35 * s - q; camAt.copy(W).addScaledVector(side, Math.cos(a) * r).addScaledVector(dir, Math.sin(a) * r).setY([1.75, 0.55, 1.25][i]); look.copy(W).setY([1.15, 1.25, 1.3][i]); }      // cut by cut around the body that breaks
       else if (k === 5) { camAt.copy(thrown).addScaledVector(dir, 5.6 + 0.5 * s).addScaledVector(side, -0.4).setY(0.7); look.copy(thrown).addScaledVector(side, -0.7).setY(1.7); }                               // both from the side: the giant tears loose, the body flies
       else if (k === 6) { camAt.copy(W).addScaledVector(side, -1.9 - 0.15 * s).addScaledVector(dir, 0.75).setY(0.42); look.copy(thrown).addScaledVector(side, 0.2).setY(1.95 + 0.9 * ease((s - 0.8) / 0.7)); }     // from behind the fallen one, up at what they tried to eat
       else if (k === 7) { camAt.copy(W).addScaledVector(side, 2.5 - 0.2 * s).addScaledVector(dir, 1.5).setY(0.75); look.copy(W).setY(0.75); }                                                                 // and back on their feet
@@ -146,7 +168,7 @@ export function makeFeast({ fight, winner: w, stage, soul, calm, sound, motion, 
       turn = -Math.atan2(look.z - camAt.z, camAt.x - look.x);      // the sky splits right behind whatever is looked at
     },
     // clears everything away; whatever had not happened yet happens now, so a scene that is cut short still counts
-    end() { done = true; ghost?.drop(); ghost = null; skin.clear(); skin.bare(); scrap(root); n.speed = 1; n.travel = true; l.n.travel = true; n.show(true); if (fight.feast === api) fight.feast = null; if (!held) { if (!broken) { broken = true; onFail?.(); } } else if (!taken) { taken = true; onTake(); } },
+    end() { done = true; ghost?.drop(); ghost = null; skin.clear(); skin.bare(); slam?.end(); healed(); if (twist >= 0) n.build.to(frameOf(n.soul)); scrap(root); n.speed = 1; n.travel = true; l.n.travel = true; n.show(true); if (fight.feast === api) fight.feast = null; if (!held) { if (!broken) { broken = true; onFail?.(); } } else if (!taken) { taken = true; onTake(); } },
   };
   return api;
 }

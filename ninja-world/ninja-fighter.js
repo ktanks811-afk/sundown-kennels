@@ -281,7 +281,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     // One tap, one strike. Tapping early is remembered and lands as soon as the current strike has connected.
     attack() { if (seq) land(); if (info[current].cancel === undefined) start(CHAIN[0]); else queued = Math.min(queued + 1, 2); },
     // The signature attack of the current form. Its `hit` moment is reported through onHit like any strike.
-    special() { if (seq) land(); queued = 0; start(form ? 'Sig' + (form.sig || form.element) : 'Blast'); return current; },
+    special(sig) { if (seq) land(); queued = 0; start(sig && info['Sig' + sig] ? 'Sig' + sig : form ? 'Sig' + (form.sig || form.element) : 'Blast'); return current; },
     // the origin moved: cloth, hair and trail come along without noticing
     shift(v) { drape.shift(v); for (const c of cloths) { for (const p of c.p) p.add(v); for (const p of c.o) p.add(v); } lag.add(v); for (const p of trail.pts) { p.i.add(v); p.o.add(v); } },
     get free() { const m = info[current]; return !seq && !m.hold && (!!m.loop || (m.cancel !== undefined && actions[current].time >= m.cancel)); },

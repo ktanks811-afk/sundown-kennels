@@ -2,7 +2,7 @@
 //   regalia(id, at, [c1, c2])     at(bone, x, y, z, object, tick(t, dt)) hangs it on a bone, see FormFX.load in ninja-forms.js
 import * as THREE from 'three';
 import { glow, horn, inked, leaf, lit } from './race-gear.js';
-const TAU = Math.PI * 2, group = (...L) => { const g = new THREE.Group(); g.add(...L); return g; }, mesh = (geo, mat) => new THREE.Mesh(geo, mat), solid = c => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }), blade = (len, w) => { const s = new THREE.Shape(); s.moveTo(-w, 0); s.lineTo(0, len); s.lineTo(w, 0); return new THREE.ShapeGeometry(s); };
+const TAU = Math.PI * 2, group = (...L) => { const g = new THREE.Group(); g.add(...L); return g; }, small = (...L) => { const g = group(...L); g.scale.setScalar(0.86); return group(g); }, mesh = (geo, mat) => new THREE.Mesh(geo, mat), solid = c => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }), blade = (len, w) => { const s = new THREE.Shape(); s.moveTo(-w, 0); s.lineTo(0, len); s.lineTo(w, 0); return new THREE.ShapeGeometry(s); };
 const ringOf = (n, make) => group(...Array.from({ length: n }, (_, i) => { const o = make(i); o.rotation.z = i / n * TAU; return o; }));
 
 function wolf(c1, c2) {
@@ -16,7 +16,7 @@ const WEAR = {
   // a black sun stands behind the shoulders
   eclipse(at, [c1, c2]) {
     const rays = ringOf(18, i => mesh(blade(i % 2 ? 0.20 : 0.34, 0.034).translate(0, 0.37, 0), glow(i % 2 ? c2 : c1, 0.9))), rim = mesh(new THREE.TorusGeometry(0.385, 0.016, 6, 60), lit('#fff3d0')), dark = mesh(new THREE.CircleGeometry(0.385, 48), solid('#06030c')); dark.position.z = 0.004;
-    at('Chest', 0, 0.30, -0.34, group(rays, dark, rim), t => { rays.rotation.z = t * 0.35; rays.scale.setScalar(1 + 0.05 * Math.sin(t * 3)); });
+    at('Chest', 0, 0.40, -0.30, small(rays, dark, rim), t => { rays.rotation.z = t * 0.35; rays.scale.setScalar(1 + 0.05 * Math.sin(t * 3)); });
     at('Head', 0, 0.30, 0.02, group(mesh(new THREE.RingGeometry(0.10, 0.118, 40, 1, 0.5, 5.3).rotateX(-1.3), glow(c1, 1, false))), null);
   },
   // the jaws of something far too big close around the shoulders, and its light hangs in front
@@ -47,12 +47,12 @@ const WEAR = {
   },
   // a red moon behind the back, and what it was sharpened on
   moon(at, [c1, c2]) {
-    const disc = mesh(new THREE.CircleGeometry(0.36, 48), solid(c1)), dark = mesh(new THREE.CircleGeometry(0.32, 48).translate(0.09, 0.05, 0.003), solid('#2a0410')), haze = mesh(new THREE.RingGeometry(0.36, 0.47, 48), glow(c1, 0.45)); at('Chest', 0, 0.34, -0.36, group(haze, disc, dark), t => { haze.scale.setScalar(1 + 0.04 * Math.sin(t * 2.2)); });
+    const disc = mesh(new THREE.CircleGeometry(0.36, 48), solid(c1)), dark = mesh(new THREE.CircleGeometry(0.32, 48).translate(0.09, 0.05, 0.003), solid('#2a0410')), haze = mesh(new THREE.RingGeometry(0.36, 0.47, 48), glow(c1, 0.45)); at('Chest', 0, 0.42, -0.30, small(haze, disc, dark), t => { haze.scale.setScalar(1 + 0.04 * Math.sin(t * 2.2)); });
     for (const s of [1, -1]) for (let i = 0; i < 2; i++) { const b = group(inked(horn([[0, 0, 0], [0.24, 0.16, 0], [0.42, 0.10, 0.02], [0.52, -0.12, 0.06]], 0.050, 18, 6, 2.2).scale(1, 1, 0.35), '#3b0a16', 0.005), mesh(horn([[0.02, -0.015, 0], [0.24, 0.125, 0], [0.40, 0.07, 0.02], [0.51, -0.12, 0.06]], 0.022, 18, 5, 2.2), lit(c2))), k = 1 - 0.22 * i; b.scale.set(s * k, k, k); at('Chest', s * 0.08, 0.16 - 0.14 * i, -0.19, group(b), t => { b.rotation.z = s * ((i ? -0.35 : 0.42) + 0.08 * Math.sin(t * 1.9 + i)); b.rotation.y = s * (0.30 + 0.08 * Math.sin(t * 1.3)); }); }
   },
   // a clock that does not agree with itself
   zero(at, [c1, c2]) {
-    const face = group(mesh(new THREE.RingGeometry(0.40, 0.425, 60), solid('#ffffff')), mesh(new THREE.RingGeometry(0.28, 0.288, 60), glow(c2, 1, false)), ringOf(12, i => mesh(new THREE.PlaneGeometry(i % 3 ? 0.012 : 0.024, i % 3 ? 0.05 : 0.09).translate(0, 0.355, 0), solid(i % 3 ? c2 : '#ffffff')))), back = mesh(new THREE.CircleGeometry(0.40, 48).translate(0, 0, -0.006), glow('#1a1038', 0.5, false)), long = mesh(blade(0.36, 0.016), lit(c2)), short = mesh(blade(0.22, 0.024), lit('#ffffff')); long.position.z = short.position.z = 0.006; at('Chest', 0, 0.32, -0.34, group(back, face, long, short), t => { face.rotation.z = -t * 0.12; const tick = Math.floor(t * 2) + Math.min(1, (t * 2 % 1) * 5); long.rotation.z = -tick * TAU / 12; short.rotation.z = t * 1.9; });
+    const face = group(mesh(new THREE.RingGeometry(0.40, 0.425, 60), solid('#ffffff')), mesh(new THREE.RingGeometry(0.28, 0.288, 60), glow(c2, 1, false)), ringOf(12, i => mesh(new THREE.PlaneGeometry(i % 3 ? 0.012 : 0.024, i % 3 ? 0.05 : 0.09).translate(0, 0.355, 0), solid(i % 3 ? c2 : '#ffffff')))), back = mesh(new THREE.CircleGeometry(0.40, 48).translate(0, 0, -0.006), glow('#1a1038', 0.5, false)), long = mesh(blade(0.36, 0.016), lit(c2)), short = mesh(blade(0.22, 0.024), lit('#ffffff')); long.position.z = short.position.z = 0.006; at('Chest', 0, 0.40, -0.30, small(back, face, long, short), t => { face.rotation.z = -t * 0.12; const tick = Math.floor(t * 2) + Math.min(1, (t * 2 % 1) * 5); long.rotation.z = -tick * TAU / 12; short.rotation.z = t * 1.9; });
     const S = Array.from({ length: 6 }, (_, i) => mesh(new THREE.OctahedronGeometry(0.035).scale(0.45, 1.6, 0.45), lit(i % 2 ? c2 : '#ffffff'))); at('Chest', 0, 0.05, 0, group(...S), t => S.forEach((m, i) => { const u = Math.floor(t * 3 + i * 0.5) * 0.7 + i / 6 * TAU; m.position.set(Math.cos(u) * 0.50, 0.22 * Math.sin(i * 1.9), Math.sin(u) * 0.50); }));
   },
 };

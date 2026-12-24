@@ -10,6 +10,7 @@
 //   duel.update(dt, camera)     runs the fight and points the camera, in stage coordinates
 import { makeDemon } from './demon.js';
 import { makeHorror } from './horror.js';
+import { makeSurge } from './surge.js';
 import { makeSoulMind } from './soul-mind.js';
 import { feed } from './strain.js';
 import * as THREE from 'three';
@@ -100,6 +101,7 @@ export function makeDuel(G) {
   const gore = fight.gore = G.gore = makeGore(G, G.goreKept), xray = fight.xray = makeXray({ G, fight, calm, say });
   const wild = fight.wild = makeWild(G, fight, say), tag = G.tag = makeTag(G, G.mateKept, k => fight.press(k)), ults = fight.ults = makeUlts({ fight, stage, sound, motion, calm, land: () => G.explore?.land });
   const demon = fight.demon = makeDemon(G, fight, say), horror = fight.horror = makeHorror(G, fight, say), soulmind = fight.soulmind = makeSoulMind(G, fight, { say, soulOf: who => soulOf(who), onEnd: (...x) => fought(...x) });
+  fight.surge = makeSurge(G, fight, say);
   const camAt = new THREE.Vector3(), look = new THREE.Vector3(), sky = fight.sky; sky.build(stage.scene, stage.ground, [camAt, look]);
   // watching: cut makes the usual camera start afresh behind the hero
   const auto = fight.auto = makeAuto({ G, fight, calm, onChange: go => { drop(); if (!go) cut = true; if (go) motion.burst('#ffffff', 0.7); } });
@@ -144,7 +146,7 @@ export function makeDuel(G) {
     const a = new THREE.Vector3().copy(who.pos).setY(who.pos.y + 1), b = new THREE.Vector3(); for (let i = 0; i < 8; i++) fx.later(0.25 + i * 0.05, () => { if (!on) return; b.copy(hero.object.position).setY(hero.object.position.y + 1.1).lerp(a, 1 - i / 7); b.y += Math.sin(i / 7 * 3.14) * 0.8; fx.spray(b.clone(), R.glow, { n: 6, speed: 1.1, life: 0.6, gravity: 0 }); }); sound.play('appear'); return true;
   };
   const endFeast = () => { soulmind.end(); fight.feast?.end(); document.body.classList.remove('feasting'); back = null; };
-  const feast = (winner, soul, onTake, fate = {}) => { hideSoul(); if ($('menu').open) { back = [$('mt').textContent, $('mp').textContent]; shut($('menu')); } else if (!fate.after) back = null; G.cutin.clear(); drop(); punch = 0; orbit = null; fight.posed = true; document.body.classList.remove('won'); document.body.classList.add('feasting'); fight.sky.grounding(); fight.feast = makeFeast({ fight, winner, stage, soul, calm, sound, motion, say, onTake, ...fate }); };
+  const feast = (winner, soul, onTake, fate = {}) => { hideSoul(); if ($('menu').open) { back = [$('mt').textContent, $('mp').textContent]; shut($('menu')); } else if (!fate.after) back = null; G.cutin.clear(); drop(); punch = 0; orbit = null; fight.posed = true; document.body.classList.remove('won'); document.body.classList.add('feasting'); fight.sky.grounding(); fight.feast = makeFeast({ fight, winner, stage, soul, calm, sound, motion, say, onTake, onMutate: (n, at) => G.onMutate?.(n, n.soul, at), ...fate }); };
   // three bloods become one (final-scene.js). The first time everything is shown, later only the end of it
   const who_ = () => { const f = fight.player; f.ascended = true; f.n.dna = f.kin.dna = G.kin.final.dna; return f; };
   const ascend = (who, onEnd_) => { G.cutin.clear(); demon.end(); auto.cut?.(); drop(); punch = 0; bannerT = 0; $('banner').firstElementChild.classList.remove('on'); document.body.classList.add('feasting'); fight.sky.grounding(); fight.ascend = makeAscend({ fight, who, stage, calm, sound, motion, say, full: G.kin.ascended() || !!foe.showing || !!onEnd_, onEnd() { document.body.classList.remove('feasting'); cut = true; punch = 0; who.safe = Math.max(who.safe, 0.6); onEnd_?.(); } }); };
