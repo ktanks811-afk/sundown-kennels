@@ -262,4 +262,8 @@ self.retryLoad = () => {
 </script>
 <script type="module" src="song.js"></script>
 <script type="module" src="game.js" onerror="retryLoad()"></script>
+<script>
+// Vercel Speed Insights: how fast the page is for real players. Only on the live address, after the page has loaded, and nothing happens if it does not come
+if (location.hostname.endsWith('.vercel.app') && self === top) addEventListener('load', () => { window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); }; const s = document.createElement('script'); s.defer = true; s.src = '/_vercel/speed-insights/script.js'; document.body.append(s); });
+</script>
 </body></html>
