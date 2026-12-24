@@ -44,7 +44,7 @@ const STRIKES = {
   Jab: { dmg: 20, react: 'HurtA', reach: 1.45, freeze: 0.045 }, Cross: { dmg: 26, react: 'HurtB', reach: 1.5, freeze: 0.05 }, Hook: { dmg: 30, react: 'HurtA', reach: 1.45, freeze: 0.06 }, Uppercut: { dmg: 38, react: 'HurtUp', reach: 1.45, freeze: 0.08 },
   Roundhouse: { dmg: 44, react: 'Stagger', reach: 1.75, freeze: 0.09, heavy: true }, SpinKick: { dmg: 64, react: 'KnockDown', reach: 1.85, freeze: 0.13, heavy: true }, Kick: { dmg: 58, react: 'Stagger', reach: 1.8, freeze: 0.11, heavy: true, breaks: true }, Launcher: { dmg: 54, react: 'Launch', reach: 1.6, freeze: 0.12, heavy: true }, ...CLAWS, ...BLOWS,
 };
-const TOOL_COST = { kunai: 7, star: 9, bomb: 20, smoke: 14, wind: 16, food: 30 }, casts = n => n.startsWith('Sig') || n.startsWith('K_') || n === 'Art' || n === 'Blast' || /^T_(palm|breath|freeze|threads|realm|fuse|land|j\d+)$/.test(n);
+const TOOL_COST = { kunai: 7, star: 9, bomb: 20, smoke: 14, wind: 16, food: 30 }, casts = n => n.startsWith('Sig') || n.startsWith('K_') || n === 'Art' || n === 'Blast' || /^T_(palm|breath|freeze|threads|realm|fuse|land|[jm]\d+)$/.test(n);
 const DOWNED = new Set(['KnockDown', 'Launch', 'JuggleA', 'JuggleB', 'GetUp', 'KnockOut']), WALK = { WalkF: 1.07, WalkB: 0.93, StrafeL: 0.86, StrafeR: 0.86, Run: 3.25 }, V = () => new THREE.Vector3(), a = V(), b = V(), c = V();
 const turnTo = (o, yaw, k) => { let d = yaw - o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.rotation.y += d * k; };
 
@@ -78,7 +78,7 @@ export class Fighter {
   gain(e) { if (this.build && e > 0) e *= this.build.gain; this.energy = Math.min(1, this.energy + e); }
 
   press(k) {
-    if (this.game.ultra) return; if (!this.dead && !this.game.lock && this.game.sky.press(this, k)) return;
+    if (this.game.ultra || this.game.mixshow?.on) return; if (!this.dead && !this.game.lock && this.game.sky.press(this, k)) return;
     if (this.game.soulmind?.press(this, k)) return; if (!this.dead && this.game.demon?.press(this, k)) return;                // the inner demon, see demon.js
     if (!this.dead && this.game.horror?.press(this, k)) return;                // berserk, see horror.js
     if (!this.dead && this.game.finals.press(this, k)) return;                 // three bloods become one, see final-fight.js
@@ -315,6 +315,7 @@ export class Fight {
     // and while both of a team attack together (duo.js)
     if (this.duo) { this.time += dt; this.duo.step(dt, input.guard); return; }
     if (this.ultra) { this.time += dt; this.ultra.step(dt); if (this.auto?.on && this.ultra) this.auto.beat(this.ultra); return; }
+    if (this.mixshow?.frame(dt)) return;                       // the first time a fused attack is used (mix-scene.js)
     if (this.soulmind?.frame(dt)) return;                      // a soul is bitten, or fought for in the mind (soul-mind.js)
     if (!this.soulmind?.on) { if (this.demon?.frame(dt)) return; if (this.horror?.frame(dt)) return; }                           // the inner demon takes the body
     if (this.state === 'idle') return; this.time += dt; let { hero, rival } = this;

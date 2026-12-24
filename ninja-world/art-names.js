@@ -1,6 +1,7 @@
 // The 150 great powers: ten giant attacks (arts.js) in fifteen elements. Only names and numbers, so that anything may read them.
 //   ARTLIST[n]                  { id: 'j0' to 'j149', n, el, way, name, cost, cool, at, dmg, icon }
 //   artOf('j12')                the same by id
+//   artOf('m1893')              two of them fused into one: 150 * first + second, 22,350 in all. It has the same fields, and mix: [first, second]
 const WAYS = [
   ['array', 'A hundred blades hang in the air, then all fly at once', 34, 11, 'M4 1l2 10H2Zm8 0 2 14h-4Zm8 0 2 10h-4ZM1 13h6v2H1Zm16 0h6v2h-6ZM9 17h6v2H9Zm2 3h2v4h-2Z'],
   ['swarm', 'A swarm closes in from every side and bursts', 34, 11, 'M12 7c2-6 10-7 11-3s-3 8-9 9c5 1 7 5 4 8s-6-2-6-6c0 4-3 9-6 6s-1-7 4-8C4 12 0 8 1 4s9-3 11 3Z'],
@@ -34,5 +35,18 @@ export const ARTELS = Object.keys(NAMES);
 // what the element leaves on whoever is hit: read by leave() in arts.js
 export const AFTER = { Ember: 'Sets them on fire', Storm: 'Shocks them stiff', Tide: 'Washes energy to you', Frost: 'Slows them down', Gale: 'You can strike again at once', Stone: 'Breaks their guard', Venom: 'Poisons them', Blossom: 'Heals you', Lunar: 'Hits harder on the last blow', Solar: 'Burns bright', Void: 'Eats their energy', Crystal: 'Cuts a second time', Crimson: 'Drinks their health', Spirit: 'A ghost strikes again', Dragon: 'Burns and hits harder' };
 export const ARTLIST = ARTELS.flatMap((el, e) => NAMES[el].split(',').map((name, way) => { const [key, text, cost, cool, icon] = WAYS[way]; return { id: `j${e * 10 + way}`, n: e * 10 + way, el, way, key, name, text, cost, cool, icon, at: 1 + way * 2, dmg: 145 + way * 10, need: 10, now: () => text, 3: text, 5: AFTER[el] }; }));
-export const artOf = id => /^j\d+$/.test(id) ? ARTLIST[+id.slice(1)] : undefined;
+export const artOf = id => typeof id !== 'string' ? undefined : /^j\d+$/.test(id) ? ARTLIST[+id.slice(1)] : /^m\d{1,5}$/.test(id) ? mixed(id) : undefined;
+
+// ---------- two of them fused. The first one starts, the second grows out of it
+const COUNT = ARTLIST.length, mixes = {}, last = s => s.split(' ').at(-1), first = s => s.split(' ').find(w => !/^(the|of|from)$/i.test(w));
+// an icon drawn smaller and somewhere else: only what is written in capitals knows where it stands
+const small = (d, k, x, y) => d.replace(/([a-zA-Z])([^a-zA-Z]*)/g, (_, c, t) => { const n = (t.match(/-?(?:\d+\.?\d*|\.\d+)/g) || []).map(Number), abs = c !== c.toLowerCase(), C = c.toUpperCase(); return c + n.map((v, i) => { if (C === 'A') { const j = i % 7; return j > 1 && j < 5 ? v : +(v * k + (abs && j > 4 ? j === 5 ? x : y : 0)).toFixed(2); } return +(v * k + (!abs ? 0 : C === 'H' ? x : C === 'V' ? y : i % 2 ? y : x)).toFixed(2); }).join(' '); });
+export const mixId = (a, b) => { const x = artOf(a), y = artOf(b); return x && y && !x.mix && !y.mix && x !== y ? `m${x.n * COUNT + y.n}` : ''; };
+// a name for it until the player gives one; another turn gives another
+export const mixName = (a, b, turn = 0) => { const x = `${first(a.name)} ${last(b.name)}`, y = `${a.el} ${last(b.name)}`, long = / (of|that|from|at) /i.test(a.name + b.name), L = [long ? y : x, long ? x : y, `${first(b.name)} ${last(a.name)}`, `${b.el} ${last(a.name)}`, `${first(a.name)} ${first(b.name)}`].filter((s, i, A) => new Set(s.split(' ')).size === 2 && A.indexOf(s) === i); return L[turn % L.length] || `${a.el} ${b.el}`; };
+function mixed(id) {
+  if (mixes[id]) return mixes[id]; const n = +id.slice(1), a = ARTLIST[Math.floor(n / COUNT)], b = ARTLIST[n % COUNT]; if (!a || a === b || id !== `m${n}`) return undefined;
+  const text = `${a.text}. Then, out of it: ${b.text[0].toLowerCase()}${b.text.slice(1)}`;
+  return mixes[id] = { id, n, mix: [a, b], el: a.el, way: Math.max(a.way, b.way), key: a.key, name: mixName(a, b), text, cost: Math.min(75, Math.round((a.cost + b.cost) * 0.62)), cool: Math.max(a.cool, b.cool) + 5, icon: small(a.icon, 0.6, 0, 0) + small(b.icon, 0.6, 9.6, 9.6), at: Math.max(a.at, b.at), dmg: Math.round((a.dmg + b.dmg) * 0.66), need: 10, now: () => text, 3: AFTER[a.el], 5: AFTER[b.el] };
+}
 export const WAYKEYS = WAYS.map(w => w[0]);

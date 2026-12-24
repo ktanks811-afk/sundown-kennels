@@ -11,7 +11,7 @@ import { buildWeapon, WEAPONS } from './ninja-weapons.js';
 import * as X from './ninja-techfx.js';
 import * as B from './blade-lock.js';
 import { puff, tornado } from './ninja-tricks.js';
-import { ARTELS, artOf } from './art-names.js';
+import { ARTELS, artOf, mixId } from './art-names.js';
 import { artCast, leave } from './arts.js';
 export const hue = X.hue;
 const { V, UP, ease } = X, a = V(), b = V(), R = Math.random, clamp = THREE.MathUtils.clamp;
@@ -73,6 +73,8 @@ export const techStop = g => { g.lock = g.realm = g.view = null; for (const f of
 export const held = f => f.frozen > 0 || f.bound > 0;
 
 // ---------- pressing a power button
+// the two colours of a giant attack; a fused one takes one from each half
+const tones = art => art.mix ? [hue(art.mix[0].el)[0], hue(art.mix[1].el)[0]] : hue(art.el);
 const deny = f => { if (!f.side) { f.game.sound?.play('empty'); f.game.emit('empty', f, 'tech'); } return false; };
 export const techCost = (f, id) => id === 'copy' && rank(f, id) >= 3 ? 0 : (TECHS[id].cost - (id === 'fuse' && rank(f, id) >= 3 ? 8 : 0)) / 100;
 // can it be used right now? (for the button, and for a computer opponent)
@@ -80,7 +82,7 @@ export const techReady = (f, id) => !!id && !(f.cd[id] > 0) && f.energy >= techC
 export function techPress(f, key) {
   const n = f.n, g = f.game, w = key.slice(2), id = /^\d$/.test(w) ? f.techs[+w] : w; if (id === 'swap') return swap(f); if (!id || !TECHS[id]) return;
   if (id === 'cursed' && f.cursed) return calm(f); const busy = !f.free && !(f.landed && f.attackMove);
-  if (busy) { f.want = { k: key, t: 0.35 }; return; } if (!techReady(f, id)) return deny(f); f.energy -= techCost(f, id); f.cd[id] = TECHS[id].cool; cast(f, id);
+  if (busy) { f.want = { k: key, t: 0.35 }; return; } if (!techReady(f, id)) return deny(f); f.energy -= techCost(f, id); f.cd[id] = TECHS[id].cool; if (g.mixshow?.begin(f, id, () => cast(f, id))) return; cast(f, id);
 }
 function cast(f, id) { const g = f.game; f.want = null; f.latch = false; if (artOf(id)) learnArt(f.n, artOf(id)); f.face(1); f.n.rest = 'Idle'; f.n.play(`T_${id}`); begin(f, id); if (!f.side && id !== 'cursed') f.practise(`t:${id}`, 2); if (!f.copying) g.emit('tech', f, id); }
 const view = (g, who, kind, dur) => { if (!who.grunt && (!who.side || /realm|fuse/.test(kind) || kind === 'face')) g.view = { who, kind, t: 0, dur }; };
@@ -88,7 +90,7 @@ const view = (g, who, kind, dur) => { if (!who.grunt && (!who.side || /realm|fus
 // what is seen and heard from the first moment of the move, on both phones
 export function begin(f, id) {
   const g = f.game, fx = g.fx, s = g.sound, n = f.n, m = n.moves[`T_${id}`], sp = () => n.speed || 1, C = tone(f), mv = `T_${id}`, on = () => n.current === mv && g.state !== 'idle'; f.latch = false;
-  const art = artOf(id); if (art) { const c = hue(art.el); s?.play('gather', { level: 120 + art.way * 18 }); s?.special(art.el, 'cast'); fx.windup(o => hands(f, o), c, m.hit / sp()); fx.ring(f.pos.clone().setY(0.05), c[0], { size: 2.2, life: 0.6 }); looks(f).skin.set('glow', 0.7, ...c); fx.later(0.9, () => looks(f).skin.set('glow', 0)); if (art.way >= 6) view(g, f, 'realm', 0.6); return; }
+  const art = artOf(id); if (art) { const c = tones(art); s?.play('gather', { level: 120 + art.way * 18 }); s?.special(art.el, 'cast'); if (art.mix) fx.later(0.22, () => { s?.special(art.mix[1].el, 'cast'); fx.ring(f.pos.clone().setY(0.05), c[1], { size: 3.2, life: 0.6 }); }); fx.windup(o => hands(f, o), c, m.hit / sp()); fx.ring(f.pos.clone().setY(0.05), c[0], { size: 2.2, life: 0.6 }); looks(f).skin.set('glow', 0.7, ...c); fx.later(0.9, () => looks(f).skin.set('glow', 0)); if (art.way >= 6) view(g, f, 'realm', 0.6); return; }
   if (id === 'cursed') { s?.play('gather', { level: 200 }); view(g, f, 'face', 0.75); fx.later(0.3, () => on() && (s?.play('roar', { depth: 0.9, level: 160 }), s?.play('curse'))); }
   if (id === 'infuse') { s?.play('kiswing'); looks(f).sheath.set(els(f), 0.6); s?.special(els(f)[0], 'cast'); }
   if (id === 'palm') { s?.special('Gale', 'cast'); X.palmBall(fx, o => n.bone('RightFingers1', o).addScaledVector(ahead(f), 0.10), C, t => 0.05 + 0.20 * ease(t * 1.9) + (f.latch ? 0.22 : 0), () => !on() || n.time > 1.2); }
@@ -136,11 +138,13 @@ export function techStrike(f, h) {
 
 // a giant attack: it lands where the other one stood when it was called, so a good dodge or vanish still escapes it
 function artStrike(f, art) {
-  const g = f.game, foe = f.foe, fx = g.fx, s = g.sound, c = hue(art.el), to = foe.chest(V()), floor = foe.pos.clone().setY(0), sk = `t:${art.id}`, G = f.side ? null : g.gang; let caught = null; if (foe.down) to.y = Math.max(to.y, 0.4); g.shake(0.5);
-  artCast(fx, art, { from: hands(f, V()), to, floor, colors: c, hit: (k, last) => {
+  const g = f.game, foe = f.foe, fx = g.fx, s = g.sound, c = tones(art), pair = art.mix?.map(m => hue(m.el)), to = foe.chest(V()), floor = foe.pos.clone().setY(0), sk = `t:${art.id}`, G = f.side ? null : g.gang; let caught = null; if (foe.down) to.y = Math.max(to.y, 0.4); g.shake(0.5);
+  artCast(fx, art, { from: hands(f, V()), to, floor, colors: c, pair, hit: (k, last, end) => {
     if (g.state !== 'fight' && g.state !== 'over') return; if (caught === null || last && caught) caught = open(foe) && foe.pos.distanceTo(floor) < 2.1; if (last) { s?.special(art.el, 'land'); s?.play('burst', { level: 120 + art.way * 16 }); g.shake(1.6); X.burst(fx, art.el, to, 2.6); g.wreck?.crater(floor, 1.2); g.wreck?.scar?.(floor, { size: 4, kind: 'beam', element: art.el, from: f }); g.wreck?.blast?.(floor, 1.6); } else { s?.play('hit'); g.shake(0.4); }
     const S = { dmg: art.dmg * k, react: last ? 'KnockDown' : 'HurtLow', heavy: last, special: true, freeze: last ? 0.14 : 0.03, skill: sk }; G?.splash(f, floor, 2.6, { ...S, dmg: S.dmg * 0.85 }, foe); if (!caught) { if (last) missed(f, foe); return; }
     if (last) g.slowmo(0.24); strikeAt(f, foe, S); if (last) leave(foe, f, art);
+    // whoever is caught by the first half is held until the second one lands
+    else if (pair && !foe.dead && !foe.down) foe.bound = Math.max(foe.bound || 0, Math.min(1.2, end));
   } });
 }
 
@@ -288,8 +292,8 @@ export function shot(g, camAt, look, dt, still = false) {
 // ---------- the computer opponent
 const LEAN = { Ember: 'infuse', Storm: 'freeze', Tide: 'breath', Frost: 'freeze', Gale: 'palm', Stone: 'palm', Venom: 'threads', Blossom: 'breath', Lunar: 'copy', Solar: 'breath', Void: 'realm', Crystal: 'freeze', Crimson: 'cursed', Spirit: 'threads', Dragon: 'realm' };
 // what a rival of this level knows: its element's own favourite first
-// from its fourth rank on, a giant attack of its own element is one of its three
-export function rivalTechs(level) { const L = plainTechs(level), rk = ((level - 1) % 20) + 1; if (rk >= 4) L[Math.min(2, L.length)] = `j${ARTELS.indexOf(elementOf(level)) * 10 + Math.min(9, Math.floor((rk - 1) / 2) - level % 2)}`; return L; }
+// from its fourth rank on, a giant attack of its own element is one of its three; the strongest have fused two
+export function rivalTechs(level) { const L = plainTechs(level), rk = ((level - 1) % 20) + 1; if (rk >= 4) L[Math.min(2, L.length)] = `j${ARTELS.indexOf(elementOf(level)) * 10 + Math.min(9, Math.floor((rk - 1) / 2) - level % 2)}`; if (rk >= 17) { const i = Math.min(2, L.length - 1), a = artOf(L[i]); L[i] = mixId(a.id, `j${ARTELS.indexOf(a.el) * 10 + (a.way + 3 + level) % 9}`) || a.id; } return L; }
 function plainTechs(level) { const rk = ((level - 1) % 20) + 1, know = Object.keys(TECHS).filter(id => id !== 'fuse' && TECHS[id].at * 2.2 - 1 <= rk), own = LEAN[elementOf(level)], rest = know.filter(id => id !== own); return [...(know.includes(own) ? [own] : []), ...[level * 7, level * 7 + 1 + level % Math.max(1, rest.length - 1)].map(i => rest[i % rest.length])].filter((id, i, A) => id && A.indexOf(id) === i).slice(0, 3); }
 export function techThink(g, me, A, d) {
   if (me.grunt || g.practice) return false; const D = g.difficulty, foe = g.hero, go = (key, t = 0.9) => { me.press(key); A.plan = 'wait'; A.t = t; return true; };

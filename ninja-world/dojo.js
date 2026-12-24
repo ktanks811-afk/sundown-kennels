@@ -62,6 +62,8 @@ export function makeDojo(G) {
   // a round against a rival who cannot win, already in the form, whether it is earned yet or not
   // the self-made ultimate against somebody who only stands there
   G.tryUlt = done => { G.trying = true; card.classList.remove('on'); motion.wipe(() => { G.duel.versus({ name: 'Rival', trial: G.level, ult: true, difficulty: 0, worth: [0, 0, 0], purse: [0, 0, 0], onLeave: () => { reset(); arrive(); show(); done(); } }); G.trying = false; place(); }); };
+  // a fused attack the same way, with its cut scene (mix.js)
+  G.tryMix = (id, done) => { G.trying = true; card.classList.remove('on'); motion.wipe(() => { G.duel.versus({ name: 'Rival', trial: G.level, mix: id, difficulty: 0, worth: [0, 0, 0], purse: [0, 0, 0], onLeave: () => { reset(); arrive(); show(); done(); } }); G.trying = false; place(); }); };
   // any other fight from here, and what comes after it (final-page.js)
   G.toRing = (spec, done) => { G.trying = true; card.classList.remove('on'); motion.wipe(() => { G.duel.versus({ ...spec, onLeave: () => { reset(); arrive(); show(); done(); } }); G.trying = false; place(); }); };
   G.tryForm = n => { G.trying = true; card.classList.remove('on'); motion.wipe(() => { G.duel.versus({ name: 'Rival', trial: n, difficulty: 0, worth: [0, 0, 0], purse: [0, 0, 0], onLeave: () => { reset(); arrive(); show(); G.pickForm(n); } }); G.trying = false; place(); }); };

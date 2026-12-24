@@ -11,3 +11,9 @@ export const splitCode = code => { const [parts, name, by, more] = typeof code =
 export const joinCode = ({ n, name, by }) => `${n.map(v => v.toString(36)).join('')}|${name}|${String(by || 'Ninja').replace(/[^\p{L}\p{N} _.'-]/gu, '').trim().slice(0, 16) || 'Ninja'}`;
 // up to eight of them, for one player
 export const cleanCodes = L => Array.isArray(L) ? [...new Set(L.slice(0, 8).filter(c => splitCode(c)))] : [];
+
+// the name of a fused attack: one to three words of letters, 3 to 20 long. As a text it travels as '1893|Moon Reaper'
+export const tidyMix = v => String(v || '').normalize('NFKD').replace(/[^A-Za-z ]/g, '').replace(/ +/g, ' ').trimStart().slice(0, 20).toLowerCase().replace(/(^| )[a-z]/g, c => c.toUpperCase());
+// a bad word split over two words counts when one of them is only a splinter, so "Trap Eater" is fine
+export const mixNameOk = v => typeof v === 'string' && v.length >= 3 && v.length <= 20 && /^[A-Z][a-z]+( [A-Z][a-z]+){0,2}$/.test(v) && !v.split(' ').some(rude) && !(v.split(' ').some(w => w.length < 4) && rude(v));
+export const cleanMixes = L => Array.isArray(L) ? L.slice(0, 3).filter(s => { const [n, name, more] = typeof s === 'string' && s.length < 30 ? s.split('|') : []; return more === undefined && /^\d{1,5}$/.test(n) && mixNameOk(name); }) : [];

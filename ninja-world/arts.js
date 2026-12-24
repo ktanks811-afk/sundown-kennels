@@ -82,11 +82,46 @@ export const artSpecial = (way, end) => (fx, o) => {
   let left = 1; const [a, b] = o.colors, hit = (k, last) => { left -= k; o.hit(k, last); }, at = ARTWORK[way](fx, { ...o, hit });
   fx.later(at, () => { hit(left, true); fx.boom(o.to, [a, b], FLOOR.has(way) ? 3 : 2.4); endingOf(end)?.go({ fx, c: [a, b], from: o.from, to: o.to, floor: o.floor, dir: o.dir }); fx.spray(o.to, [a, b, '#ffffff'], { n: 30, speed: 8, size: 0.09, gravity: 5, life: 0.9 }); });
 };
-export const artCast = (fx, art, o) => artSpecial(art.key, ENDS[art.el])(fx, { ...o, dir: o.to.clone().sub(o.from).setY(0).normalize() });
+export const artCast = (fx, art, o) => { const O = { ...o, dir: o.to.clone().sub(o.from).setY(0).normalize() }; return art.mix ? mixCast(fx, art, O) : artSpecial(art.key, ENDS[art.el])(fx, O); };
+
+// ---------- two giant attacks in one. The first is full of small pieces of the second: a black hole swallows swords, a moon carries a ring of drums.
+// Where it strikes, all of them come together and the second one breaks out of the same place. Each is drawn in both colours
+const flatShape = pts => new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p))), { depth: 0.12, bevelEnabled: false }).translate(0, 0, -0.06);
+const PIECE = {
+  array: () => blade(1.15, 0.06).rotateX(PI / 2), sword: () => blade(1.7, 0.10).translate(0, -0.6, 0).rotateX(PI / 2), swarm: () => flatShape([[0, -0.05], [0.34, -0.30], [0.26, 0], [0.50, 0.34], [0, 0.08], [-0.50, 0.34], [-0.26, 0], [-0.34, -0.30]]),
+  fist: () => flatShape([[-0.26, -0.44], [0.20, -0.44], [0.24, -0.16], [0.36, 0], [0.34, 0.34], [0.12, 0.30], [0.10, 0.38], [-0.12, 0.33], [-0.14, 0.40], [-0.36, 0.30], [-0.36, -0.10]]), tree: () => flatShape([[0, -0.42], [0.20, -0.08], [0.16, 0.18], [0, 0.46], [-0.16, 0.18], [-0.20, -0.08]]),
+  drums: () => new THREE.CylinderGeometry(0.27, 0.27, 0.24, 16).rotateX(PI / 2), mirror: () => flatShape([[-0.12, -0.46], [0.26, -0.10], [0.10, 0.50], [-0.24, 0.16]]), clock: () => new THREE.TorusGeometry(0.28, 0.06, 6, 24), moon: () => new THREE.IcosahedronGeometry(0.27, 1), hole: () => new THREE.SphereGeometry(0.25, 14, 10),
+};
+// where piece i is while the first attack runs; T is the moment it strikes
+const rise = (t, T) => 1 - (1 - min(1, t / T)) ** 3, CARRY = {
+  array: (o, i, t, T, c) => { const w = i * 0.63 + t * 1.4, k = smooth((t - 0.45 - 0.02 * i) / 0.3); o.set(cos(w) * 2.2 * c.side.x, 1.6 + sin(w) * 1.7, cos(w) * 2.2 * c.side.z).add(c.back).lerp(c.mid, k * k); },
+  swarm: (o, i, t) => { const w = i * 2.4 + t * 5, r = 1.1 + 0.9 * H(i); o.set(cos(w) * r, 0.3 + 2.1 * H(i + 3), sin(w) * r); },
+  fist: (o, i, t, T) => { const w = i * 2.4 + t * 6, k = smooth((t - 0.22) / 0.3); o.set(cos(w) * 1.7, (0.3 + 2.6 * H(i)) * k - 0.4 * (1 - k), sin(w) * 1.7); },
+  tree: (o, i, t, T) => { const w = i * 2.4, r = 0.8 + 1.5 * H(i), k = smooth((t - T + 0.22) / 0.22); o.set(cos(w) * r * (1 - 0.7 * k), 3.3 + 1.1 * H(i + 3) - 2.4 * k * k + 0.08 * sin(t * 9 + i), sin(w) * r * (1 - 0.7 * k)); },
+  drums: (o, i, t) => { const w = i * 0.57 - t * 1.6; o.set(cos(w) * 1.7, 2.9 + 0.35 * Math.abs(sin(t * 19 + i)), sin(w) * 1.7); },
+  mirror: (o, i, t, T) => { const w = i * 2.4 + min(t, 0.52) * 4, r = 1.25; o.set(cos(w) * r, 0.4 + 2.4 * H(i + 2), sin(w) * r); },
+  clock: (o, i, t, T) => { const w = (i % 12) / 12 * TAU, r = i < 12 ? 2.4 : 1.6; o.set(sin(w) * r, 0.35 + 0.5 * smooth((t - i * T / 24) * 6), cos(w) * r); },
+  sword: (o, i, t, T) => { const k = min(1, t / T), w = i * 0.9 + t * 7; o.set(cos(w) * 1.15, 13 * (1 - k ** 3) + 0.5 + 0.27 * i, sin(w) * 1.15); },
+  moon: (o, i, t, T, c) => { const k = min(1, t / T), w = i * TAU / 11 + t * 4, r = (2.3 + 0.7 * (i % 2)) * (0.3 + 0.9 * k); o.copy(c.sky).multiplyScalar(1 - k ** 2.2); o.x += cos(w) * r; o.y += 0.9 + sin(w) * r * 0.35; o.z += sin(w) * r; },
+  hole: (o, i, t) => { const q = (t * 0.9 + H(i)) % 1, w = i * 2.4 + q * q * 9, r = 3.9 * (1 - q) + 0.25; o.set(cos(w) * r, 2.3 + h(i + 2) * (1 - q) * 1.9, sin(w) * r); },
+};
+// how long before the blow the second one is already on its way
+const EARLY = { array: 0.42, swarm: 0.34, fist: 0.26, tree: 0.16, drums: 0.30, mirror: 0.24, clock: 0.30, sword: 0.42, moon: 0.60, hole: 0.18 };
+export const mixCast = (fx, art, o) => {
+  const [A, B] = art.mix, [ca, cb] = o.pair, one = [ca[0], cb[0]], two = A.el === B.el ? [ca[1], ca[0]] : [cb[0], ca[0]], up = (x, y, z) => o.floor.clone().add(V(x, y, z)), side = o.dir.clone().cross(UP), c = { side, back: o.from.clone().sub(o.floor).setY(0).sub(o.dir), mid: V(0, 1.1, 0), sky: o.dir.clone().multiplyScalar(5).add(V(2, 11, 0)) }; let left = 1, end = 0, now = 0; fx.add(4, () => null, (_, u, t) => { now = t; });
+  const share = (n, last = false) => (k = 0) => { const d = min(left, k * n); left -= d; o.hit(d, last, end > 0 && now >= T - 0.02 ? end - now + 0.1 : 0); }, dim = Object.assign(Object.create(fx), { flash: (at, col, size = 0.6, life = 0.18) => fx.flash(at, col, min(size, 1), min(life, 0.14)) }), T = ARTWORK[A.key](dim, { ...o, colors: one, hit: share(0.42) }), start = max(0, T - EARLY[B.key]), n = 22, q = V(), core = up(0, A.key === 'hole' ? 2.3 : 1.2, 0), white_ = B.key === 'hole' ? ['#0a0614', cb[0]] : B.key === 'drums' ? ['#fff3d6', cb[0], '#8c2f2a'] : B.key === 'clock' ? ['#e8c25a', cb[0]] : [cb[0], mix(cb[0], '#ffffff', 0.55), cb[1]];
+  many(fx, T + 0.24, n, PIECE[B.key](), lit('#ffffff', 0.3), white_, (O, i, u, t) => {
+    CARRY[A.key](O.position, i, min(t, T), T, c); const k = smooth((t - T + 0.10) / 0.26); O.position.lerp(q.set(0, A.key === 'hole' ? 2.3 : 1.1, 0), k); if (/array|sword/.test(B.key)) O.lookAt(q.set(0, A.key === 'hole' ? 2.3 : 0.9, 0)); else O.rotation.set(t * 3 + i, t * 4 + i * 2, B.key === 'swarm' ? sin(t * 30 + i) * 0.5 : i); O.scale.setScalar(ease(t * 4 - i * 0.03) * (0.85 + 0.5 * H(i + 7)) * (1 - 0.7 * k) + 1e-3);
+  }, o.floor.clone());
+  // the blow of the first (its own white flash is kept small, or it would hide the second): it does not end, it turns into the second
+  fx.later(T, () => { end ||= start + 1.18; share(1)(max(0, left - 0.58)); fx.flash(core, cb[0], 1.1, 0.14); fx.ring(up(0, 0.06, 0), ca[0], { size: 4.6, life: 0.5 }); fx.ring(core.clone(), cb[0], { size: 3.6, life: 0.45, flat: false, dir: core.clone().sub(o.dir) }); ground(fx, 'whirl', o.floor, 3.2, 0.8, ca[0], cb[0], 6); fx.spray(core, [...ca, ...cb], { n: 28, speed: 9, size: 0.1, gravity: 3, life: 0.8 }); });
+  const go = () => ARTWORK[B.key](fx, { ...o, from: B.key === 'array' ? up(0, 3.7, 0).addScaledVector(o.dir, -1.2) : core.clone(), colors: two, hit: share(0.55) }), done = () => { o.hit(left, true, end); left = 0; fx.boom(o.to, [cb[0], ca[0]], 2.6); endingOf(ENDS[B.el])?.go({ fx, c: [cb[0], ca[0]], from: o.from, to: o.to, floor: o.floor, dir: o.dir }); fx.spray(o.to, [...ca, ...cb, '#ffffff'], { n: 44, speed: 10, size: 0.1, gravity: 5, life: 1 }); };
+  const from = () => { const at = go(); end = start + at; fx.later(at, done); }; if (start > 0) fx.later(start, from); else from(); return end;
+};
 
 // ---------- what stays behind. Each phone does this to its own ninja only
 export function leave(o, from, art) {
-  const g = o.game, el = art.el, mine = !from.puppet, theirs = !o.puppet && !o.dead, full = from.full || 1000, heal = n => { if (mine) from.hp = min(full, from.hp + n); }, burn = (dps, t) => { if (theirs) o.burn = { dps, t, el, next: 0 }; }, again = (dmg, t) => fxLater(t, dmg);
+  if (art.mix) { for (const m of art.mix) leave(o, from, { ...m, id: art.id }); return; } const g = o.game, el = art.el, mine = !from.puppet, theirs = !o.puppet && !o.dead, full = from.full || 1000, heal = n => { if (mine) from.hp = min(full, from.hp + n); }, burn = (dps, t) => { if (theirs) o.burn = { dps, t, el, next: 0 }; }, again = (dmg, t) => fxLater(t, dmg);
   const fxLater = (t, dmg) => g.fx.later(t, () => { if (!o.dead && g.state === 'fight') { g.fx.flash(o.chest(V()), from.colors[0], 0.8); o.take(from, { dmg, react: 'HurtLow', special: true, freeze: 0.03, skill: `t:${art.id}` }); } });
   if (art.key === 'clock' && theirs) o.slow = 4; else if (art.key === 'hole' && theirs) o.energy = max(0, o.energy - 0.12); else if (art.key === 'tree') heal(25);
   if (el === 'Ember') burn(14, 3); if (el === 'Venom') burn(9, 6); if (el === 'Solar') burn(20, 2); if (el === 'Dragon') { burn(10, 3); again(18, 0.35); } if (el === 'Frost' && theirs) o.slow = max(o.slow || 0, 3.5); if (el === 'Storm' && theirs) { o.slow = max(o.slow || 0, 1.5); again(12, 0.25); }

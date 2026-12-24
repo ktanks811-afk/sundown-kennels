@@ -4,9 +4,9 @@
 //   G.techs.grant('copy')       a power known from the start, whatever the level (a race can give one)
 // Powers open with the element's level. Saved in ninja-game-v1 as techs. Ranks are in skills.js under t:<id>.
 import { FORMS } from './ninja-forms.js';
-import { ARTLIST, artOf } from './art-names.js';
+import { artOf } from './art-names.js';
 // cost: energy out of 100. cool: seconds before it can be used again. at: the level that opens it. far: a computer opponent uses it from a distance
-export const TECHS = {
+const LEARNED = {
   infuse: { name: 'Element infusion', cost: 18, cool: 15, at: 1, need: 10, now: r => `Lasts ${12 + r - 1} seconds`, 3: 'Every third hit bursts', 5: 'The bursts hit everyone close by', icon: 'M20 2 9 13l2 2L22 4V2ZM7 13l4 4-2 1-1 3-2 1-4-4 1-2 3-1ZM5 1c1 3 4 4 4 7a4 4 0 0 1-8 0c0-2 1-3 2-4 0 1 1 1 1 2 1-2 1-3 1-5Z' },
   palm: { name: 'Cyclone palm', cost: 30, cool: 9, at: 3, need: 10, now: r => `${5 * (r - 1)}% more damage`, 3: 'Dashes twice as far', 5: 'The cyclone drags them back in', icon: 'M12 2a10 10 0 1 1-9 6c2-3 6-3 8 0 1 2 0 4-2 4 0-3-3-3-3 0 0 4 4 5 7 4 5-2 5-9-1-14Z' },
   cursed: { name: 'Cursed mode', cost: 0, cool: 4, at: 13, need: 12, now: r => `${38 + 3 * (r - 1)}% more damage`, 3: 'Drains your health slower', 5: 'Your hits give some health back', icon: 'M12 1c5 0 9 4 9 9 0 3-1 5-3 6v4h-3v-2h-2v3h-2v-3H9v2H6v-4c-2-1-3-3-3-6 0-5 4-9 9-9ZM7 9l1 4 3-1Zm10 0-4 3 3 1Z' },
@@ -17,9 +17,9 @@ export const TECHS = {
   realm: { name: 'Shadow realm', cost: 55, cool: 34, at: 16, need: 8, now: r => `Lasts ${7 + 0.5 * (r - 1)} seconds`, 3: 'Its blades strike faster', 5: 'It closes with a last great blow', icon: 'M12 1a11 11 0 1 1 0 22 11 11 0 0 1 0-22Zm0 3a8 8 0 0 0-5 14c1-5 2-8 5-10 3 2 4 5 5 10A8 8 0 0 0 12 4Zm0 8a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z' },
   fuse: { name: 'Fusion', cost: 50, cool: 14, at: 1, need: 10, now: r => `${5 * (r - 1)}% more damage`, 3: 'Costs less energy', 5: 'It explodes a second time', icon: 'M8 5a7 7 0 0 1 4 1 7 7 0 1 1 0 12A7 7 0 1 1 8 5Zm4 4a5 5 0 0 0 0 6 5 5 0 0 0 0-6Z' },
 };
+// the giant attacks, fused ones too, are found by their id, but do not show up in lists of the nine learned powers. They are shown in codex.js and mix.js
+export const TECHS = new Proxy(LEARNED, { get: (o, k) => o[k] ?? artOf(k) });
 export const IDS = Object.keys(TECHS), SLOTS = 3;
-// the 150 giant attacks are found by their id, but do not show up in lists of the nine learned powers. They are shown in codex.js
-for (const a of ARTLIST) Object.defineProperty(TECHS, a.id, { value: a });
 export const elementOf = level => (FORMS[Math.min(FORMS.length, Math.max(1, Math.round(level) || 1)) - 1]).element;
 const FIRST = ['infuse', 'palm', 'breath'];
 
@@ -27,7 +27,7 @@ export function makeTechs(G, kept) {
   const gift = new Set(); let list = [];
   // a giant attack needs its element in the blood: the own one, one won by the grind, or one that came with a soul
   const blood = el => G.training.strands().some(s => s.el === el), art = a => G.grind.all || blood(a.el) && G.training.level >= a.at;
-  const open = id => artOf(id) ? art(artOf(id)) : id === 'fuse' ? !!G.fusion?.power && G.grind.open('fuse') : gift.has(id) || G.grind.knows(id) || G.training.level >= TECHS[id].at;
+  const open = id => artOf(id)?.mix ? !!G.mixes?.has(id) && artOf(id).mix.every(art) : artOf(id) ? art(artOf(id)) : id === 'fuse' ? !!G.fusion?.power && G.grind.open('fuse') : gift.has(id) || G.grind.knows(id) || G.training.level >= TECHS[id].at;
   const read = L => (Array.isArray(L) ? L : []).filter((id, i, a) => TECHS[id] && a.indexOf(id) === i).slice(0, SLOTS);
   list = read(kept); if (!list.length) list = [...FIRST];
   const api = {
