@@ -5,7 +5,7 @@
 //   fight.update(dt, { move: Vector3, guard: bool, charge: bool });   // move is a world direction, length 0 to 1
 //   fight.start({ ..., free });     // all over the map, see roam.js
 //   fight.start({ ..., net: { stats, send(kind, state) } });      // against another player: `rival` follows what their phone reports
-//   fight.hear(state);  fight.told('stagger');  fight.finish(won)   // what arrives from it, and who won
+//   fight.hear(state);  fight.thrown('stagger');  fight.finish(won)   // what arrives from it, and who won
 // Online, each phone decides what happens to its own ninja: the other one's hits are played here and land here. So both see their own guard
 // and dodge at once, and a blow that seemed to land over there only counts when that phone agrees.
 // start({ ranks, rivalRanks }) says how practised each one is: { attack: 1 to 5, ... }, see skills.js. Practice is reported as onEvent('skill', hero, { k, n }).
@@ -298,7 +298,7 @@ export class Fight {
   hear(s) { if (this.net && this.state !== 'idle') this.rival.hear(s); }
   // the two beams have met on the other phone (1), or it lost (2), or neither won (3)
   clash(what) { if (this.net) T.lockTold(this, what); }
-  told(what) { const f = this.hero; if (what === 'stagger' && this.net && this.state === 'fight' && !f.dead && !f.down) { f.want = null; f.face(1); f.n.play('Stagger'); } }
+  thrown(what) { const f = this.hero; if (what === 'stagger' && this.net && this.state === 'fight' && !f.dead && !f.down) { f.want = null; f.face(1); f.n.play('Stagger'); } }
   // the server says who won: the last blow, the clock, or somebody left
   finish(won) { if (!this.net || this.state === 'idle') return; const lost = won ? this.rival : this.hero; if (this.state === 'over') { this.winner = lost.foe; return; } if (this.state === 'ready') this.state = 'fight'; lost.away = 0; lost.n.show(true); lost.dead = true; if (won) lost.hp = 0; lost.n.speed = 1; lost.n.play('KnockOut'); this.knockout(lost); }
   // tells the other phone about every new move at once, and about everything else twenty times a second

@@ -1,0 +1,10 @@
+// TOUCH=1 node tests/run.cjs tests/omen.cjs 844 390   the world feels power: a low form and a high one, on land and by the water, the burst, and quiet again
+module.exports=async({p,run,shot})=>{let bad=0;const ok=(n,v,m='')=>{if(!v)bad++;console.log(v?'ok  ':'FAIL',n,m)},ev=(f,a)=>p.evaluate(f,a);
+await ev(()=>{__g.setMode(__g.explore);const e=__g.explore;e.sky.hold(.3);e.crowd.calm(1e9);window.O=e.omen;window.H=__g.G.hero;const s=e.crowd.spots.find(s=>!s.horde&&s.n<7&&e.world.biomeAt(s.x,s.z)===1);e.flying=false;e.pos.set(s.x,0,s.z);e.pos.y=e.world.floorAt(s.x,s.z);e.vel.set(0,0,0);e.setLook(.6,.12)});await run(20);
+const rise=async(level,name)=>{await ev(l=>{H.powerDown();H.transform(l)},level);let top=0,rocks=0;for(let i=0;i<60&&await ev(()=>H.transforming);i++){const had=await ev(()=>!!H.form);await run(4);const [k,r]=await ev(()=>[O.k,O.rocks]);top=Math.max(top,k);rocks=Math.max(rocks,r);if(i===9)await shot('om-'+name);if(!had&&await ev(()=>!!H.form)){await run(3);await shot('om-'+name+'-burst')}}return[top,rocks]};
+const a=await rise(1,'low');await run(120);const quiet=await ev(()=>O.k);const b=await rise(300,'high');ok('the sky darkens more for a higher form',b[0]>a[0]*2&&a[0]>.1,JSON.stringify([a,b]));ok('and more rocks rise',b[1]>a[1]*2&&a[1]>2);ok('quiet again after a low one',quiet<.03,quiet);
+await run(240);ok('a high form keeps only a shadow',await ev(()=>O.k<.2&&!O.rocks),await ev(()=>[O.k,O.rocks].join()));
+// by the water
+await ev(()=>{const e=__g.explore,w=e.world;H.powerDown();let q=null;for(let i=0;i<20000&&!q;i++){const x=Math.random()*8000-4000,z=Math.random()*8000-4000;if(w.heightAt(x,z)<-6&&w.heightAt(x+90,z)<-4&&w.heightAt(x,z+90)<-4&&w.heightAt(x,z-90)<-4)q=[x,z]}e.flying=true;e.pos.set(q[0],3,q[1]);e.vel.set(0,0,0);e.setLook(0,-.35)});await run(10);await rise(200,'water');await shot('om-water-after');
+await ev(()=>{__g.setMode(__g.dojo)});await run(3);ok('nothing of it at home',await ev(()=>O.k===0));
+console.log(bad?`${bad} failed`:'all ok')};

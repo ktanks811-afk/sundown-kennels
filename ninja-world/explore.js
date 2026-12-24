@@ -22,6 +22,7 @@ import { Pieces, Craters, lookOf } from './wreck.js';
 import { makeScars } from './scars.js';
 import { makeCrowd } from './fighters.js';
 import { makeGrounds } from './grounds.js';
+import { makeOmen } from './omen.js';
 const $ = id => document.getElementById(id), FISTS = { id: 'fists' }, KEY = 'ninja-world-v1', clamp = THREE.MathUtils.clamp, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
 export async function makeExplore(G, saved) {
@@ -281,8 +282,10 @@ export async function makeExplore(G, saved) {
   // craters, trenches, felled woods and broken towers. Everything above was built on untouched land; only now what was saved is broken again
   scars = makeScars(G, { world, scene, camera, pos, fx: events.fx, pieces, puff, smash, dust: (x, z) => DUST[world.biomeAt(x, z)], shakeBy(v) { if (!calm) shake = Math.max(shake, v); }, changed: () => save(), busyAt: (x, z, r) => !!events.now && Math.hypot(events.now.x - x, events.now.z - z) < r * 1.6 + 45 || !!grounds?.near(x, z, r + 14),
     keepers: [...rings.map(r => [r.x, r.z, 16]), ...camps.list.map(c => [c.x, c.z, 34]), ...hall.all.map(d => [d.x, d.z, 60]), [shop.x, shop.z, 34], ...titans.list.map(t => [t.x, t.z, 62]), ...places.scrolls.map(s => [s.o.position.x, s.o.position.z, 8])] }); scars.read(store.scars);
+  // the sky, the rocks and the water answer to whoever powers up (omen.js)
+  const omen = makeOmen(G, { world, scene, sky, pos, base, puff, hoop, dust: (x, z) => DUST[world.biomeAt(x, z)], shakeBy(v) { if (!calm) shake = Math.max(shake, v); } }); omen.eye = camera.position;
   // everybody else who lives here and wants a fight (fighters.js)
-  const crowd = makeCrowd(G, { world, scene, pos, vel, base, camps, taken: [...rings, ...camps.list, ...hall.all, shop, ...titans.list, ...P.filter(p => p.id === 'arena')], puff, hoop, banner, smash, pieces, versus, roam, view: () => camera, usable: () => usable() && !titans.on && !beast.on, yaw: () => yaw, facing: () => facing, flying: () => flying, shakeBy(v) { if (!calm) shake = Math.max(shake, v); } });
+  const crowd = makeCrowd(G, { world, scene, sky, omen, pos, vel, base, camps, taken: [...rings, ...camps.list, ...hall.all, shop, ...titans.list, ...P.filter(p => p.id === 'arena')], puff, hoop, banner, smash, pieces, versus, roam, view: () => camera, usable: () => usable() && !titans.on && !beast.on, yaw: () => yaw, facing: () => facing, flying: () => flying, shakeBy(v) { if (!calm) shake = Math.max(shake, v); } });
   // where players duel each other: a ring anywhere on open ground, or a dojo (grounds.js)
   grounds = makeGrounds(G, { world, scene, pos, rings, hall, taken: () => [...rings, ...camps.list, ...hall.all, shop, ...titans.list, ...(events.now ? [events.now] : [])], puff, smash });
   const marks = $('marks').getContext('2d'), healB = $('heal'), mapScars = () => { const w = marks.canvas.width; marks.setTransform(1, 0, 0, 1, 0, 0); marks.clearRect(0, 0, w, w); marks.setTransform(w / S, 0, 0, w / S, w / 2, w / 2); scars.paint(marks, 34); crowd.map(marks); healB.hidden = !scars.count || !!G.online?.joined; healB.textContent = 'Heal the land'; };
@@ -317,11 +320,11 @@ export async function makeExplore(G, saved) {
   let saveT = 5;
   const size = () => { camera.aspect = view.w / view.h; camera.updateProjectionMatrix(); }; size(); count();
   return {
-    land: world.group, crowd, grounds,
+    land: world.group, crowd, grounds, omen,
     calm: () => !beast.on && usable() && !flying && !dueling && speed < 1 && casting <= 0,
     get seen() { return [found.size, P.length, got.size, places.scrolls.length]; }, beast, world, scars, places, rings, airOf, camps, titans, raid, sparks, sky, versus, hoop, cast, emote, get playing() { return play; }, join, banner, hall, shop, market, gps, trade, puff, scene, camera, pos, vel, stick, hold, pad: joy, atlas, visit, state, save, size, ACT, events, challenge, halt(p) { letGo(); vel.set(0, 0, 0); speed = 0; if (p) { facing = yaw = Math.atan2(p.x - pos.x, p.z - pos.z); pitch = -0.02; } }, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
     enter() { active = true; document.body.classList.add('world'); hero.show(true); hero.aura.dim = 0.7; if (hero.form) hero.powerDown(); acting = leaping = false; casting = 0; seat.set(0, 0, 0); hero.rest = 'Idle'; hero.play('Idle'); hook(); count(); A.refresh(); worn = null; left = away() < 5; world.resetMood(); },
-    exit() { beast.end(true); sky.quiet(); crowd.leave(); camps.hide(); market.close(); A.solo.end(); if (A.foe?.chain) A.foe.chain.root.position.set(0, 0, 0); G.online?.quit(); if (dueling) G.duel.leave(); events.leave(); titans.leave(); scars.finish(); save(); letGo(); shutMap(); active = false; fx.clear(); document.body.classList.remove('world'); hero.aura.dim = 1; if (hero.form) hero.powerDown(); },
+    exit() { beast.end(true); sky.quiet(); omen.clear(); crowd.leave(); camps.hide(); market.close(); A.solo.end(); if (A.foe?.chain) A.foe.chain.root.position.set(0, 0, 0); G.online?.quit(); if (dueling) G.duel.leave(); events.leave(); titans.leave(); scars.finish(); save(); letGo(); shutMap(); active = false; fx.clear(); document.body.classList.remove('world'); hero.aura.dim = 1; if (hero.form) hero.powerDown(); },
     refresh() { count(); paintBeams(); },
     // add discoveries brought over from the old map page; nothing already found here is lost
     adopt(s) { if (!s || !Array.isArray(s.found) || !Array.isArray(s.scrolls)) throw new Error('Not map progress'); for (const f of s.found) if (P.some(p => p.id === f)) found.add(f); for (const i of s.scrolls) if (places.scrolls[i]) got.add(i); goBack(s); scars.read(s.scars); hideGot(); count(); save(); },
@@ -334,7 +337,7 @@ export async function makeExplore(G, saved) {
       else { if (busyScreen()) { vel.set(0, 0, 0); speed = 0; } else move(dt); body(dt); chase(dt); effects(dt); titans.step(dt, busyScreen()); titans.frame(dt, camera); if (!titans.on && !G.story?.racing) meet(dt); if (!document.querySelector('dialog[open]')) { if (!titans.on && !G.story?.racing) browse(); gps.step(dt, { pos, yaw, flying, speed }); drawMini(dt); } }
       crowd.step(dt, camera, play || market.on || G.story?.racing ? 'away' : dueling ? crowd.fight ? 'duel' : 'away' : beast.on || titans.on || busyScreen() ? 'busy' : 'free');
       G.online?.step(dt, base, camera, !!dueling || busyScreen());
-      G.dojo.flash(dt, camera); notice(dt); collect(dt); events.step(dt, camera, !!dueling || busyScreen() || titans.on || !!G.story?.racing); scars.step(dt); grounds.step(dt); hall.update(dt); shop.update(dt, camera.position); sky.step(dt, camera, market.on || hall.inside(pos) || shop.inside(pos)); if (market.on) Object.assign(world.light, { sun: Math.max(0.85, world.light.sun), amb: Math.max(0.95, world.light.amb) }); world.update(dt, camera); places.update(dt, camera); stage.outdoors(world, dueling ? G.duel.fight.hero.pos : market.on || play ? hero.object.position : seat, (!!dueling || !!play) && !G.duel.fight.sky.on);
+      G.dojo.flash(dt, camera); notice(dt); collect(dt); events.step(dt, camera, !!dueling || busyScreen() || titans.on || !!G.story?.racing); scars.step(dt); grounds.step(dt); hall.update(dt); shop.update(dt, camera.position); sky.step(dt, camera, market.on || hall.inside(pos) || shop.inside(pos)); if (market.on) Object.assign(world.light, { sun: Math.max(0.85, world.light.sun), amb: Math.max(0.95, world.light.amb) }); omen.step(dt, !!dueling, !market.on && !play && !hall.inside(pos)); world.update(dt, camera); places.update(dt, camera); stage.outdoors(world, dueling ? G.duel.fight.hero.pos : market.on || play ? hero.object.position : seat, (!!dueling || !!play) && !G.duel.fight.sky.on);
       if (!beast.on) beast.idle(dt);
       if ((saveT -= dt) < 0 && !dueling) { saveT = 5; save(); }
     },

@@ -48,7 +48,7 @@ export async function loadWorld(onProgress = () => {}) {
 
   // ---------- shared shading
   const sunDir = new THREE.Vector3(...info.sun), group = new THREE.Group();
-  const U = { time: { value: 0 }, sunDir: { value: sunDir }, hor: { value: MOOD[1][0].clone() }, mid: { value: MOOD[1][1].clone() }, top: { value: MOOD[1][2].clone() }, sunCol: { value: MOOD[1][3].clone() }, haze: { value: 0.000165 }, hMap: { value: hTex }, nMap: { value: nTex }, gMap: { value: gTex }, eye: { value: 100 }, shade: { value: new THREE.Vector4(0, 0, 1, 0) }, amb: { value: 1 }, night: { value: 0 }, stars: { value: 1 },
+  const U = { time: { value: 0 }, sunDir: { value: sunDir }, hor: { value: MOOD[1][0].clone() }, mid: { value: MOOD[1][1].clone() }, top: { value: MOOD[1][2].clone() }, sunCol: { value: MOOD[1][3].clone() }, haze: { value: 0.000165 }, hMap: { value: hTex }, nMap: { value: nTex }, gMap: { value: gTex }, eye: { value: 100 }, shade: { value: new THREE.Vector4(0, 0, 1, 0) }, amb: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, omen: { value: new THREE.Vector4(1, 1, 1, 0) }, waves: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
     // the newest scars still glow: from (x, z) to (x, z), then width and strength, then colour. part: a strip of sea pushed aside, from, to, and its half width
     hot: { value: [0, 1, 2].map(() => new THREE.Vector4(1e6, 1e6, 1e6, 1e6)) }, hotK: { value: [0, 1, 2].map(() => new THREE.Vector2(1, 0)) }, hotC: { value: [0, 1, 2].map(() => new THREE.Color('#ff7a2c')) }, part: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) }, partW: { value: 0 } };
   const common = `precision highp float;precision highp sampler2D;uniform float time,haze,eye,amb,night,stars;uniform vec3 sunDir,hor,mid,top,sunCol;uniform sampler2D nMap,gMap;uniform vec4 shade;const float S=${S.toFixed(1)};
@@ -101,13 +101,15 @@ export async function loadWorld(onProgress = () => {}) {
   // ---------- sea, rivers and lakes share one sheet at height 0
   const sea = new THREE.Mesh(new THREE.CircleGeometry(26000, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: U, transparent: true,
     vertexShader: 'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
-    fragmentShader: common + `uniform vec4 part;uniform float partW;varying vec3 w;void main(){float gap=partW>.1?toSeg(w.xz,part)-partW*(.86+.28*ns(w.xz*.08+time*.5)):1e3;if(gap<0.)discard;vec2 uv=w.xz/S+.5;float out_=max(abs(uv.x-.5),abs(uv.y-.5)),dep=out_>.499?40.:40.-texture2D(nMap,uv).a*50.;float d=distance(w,cameraPosition);
+    fragmentShader: common + `uniform vec4 part,omen,waves[4];uniform float partW;varying vec3 w;void main(){float gap=partW>.1?toSeg(w.xz,part)-partW*(.86+.28*ns(w.xz*.08+time*.5)):1e3;if(gap<0.)discard;vec2 uv=w.xz/S+.5;float out_=max(abs(uv.x-.5),abs(uv.y-.5)),dep=out_>.499?40.:40.-texture2D(nMap,uv).a*50.;float d=distance(w,cameraPosition);
       vec2 p=w.xz;float t=time,n1=ns(p*.045+t*.12),n2=ns(p*.11-t*.17+n1*2.),n3=ns(p*.45+vec2(t*.5,-t*.4)+n2);
       float k=smoothstep(0.,30.,dep);vec3 c=mix(vec3(.10,.62,.62),vec3(.012,.17,.40),k)*mix(1.,amb,.8);c=mix(c,c*1.35+.02,smoothstep(.50,.56,n1*.6+n2*.4)*.55);
       vec3 v=normalize(cameraPosition-w);float fr=pow(1.-max(v.y,0.),4.);c=mix(c,mix(mid,hor,.4),fr*.6);
       float fade=1.-smoothstep(200.,1600.,d);c=mix(c,vec3(1.),fade*.75*smoothstep(.80,.84,n3)*smoothstep(.52,.6,n2));
       vec3 hv=normalize(v+sunDir);c+=sunCol*.8*smoothstep(.75,.9,hv.y)*smoothstep(.70,.80,n3)*fade*.5;
       float edge=dep+1.2*sin(t*1.1+n1*8.)+(n2-.5)*3.;float foam=max(1.-smoothstep(1.2,1.8,edge),smoothstep(5.0,5.4,edge)*(1.-smoothstep(6.3,6.8,edge))*.6*smoothstep(.35,.5,n2))*(1.-smoothstep(1500.,4000.,d));foam=max(foam,1.-smoothstep(1.5,4.+5.*n2,gap));c=mix(c,vec3(.93,.98,1.)*mix(1.,amb,.75),foam);
+      // rings that run away from somebody who powers up (omen.js)
+      for(int i=0;i<4;i++){vec4 q=waves[i];if(q.w<=0.)continue;float r=distance(p,q.xy)+(n2-.5)*2.4,f=r-q.z*(24.+22.*q.w),a=q.w*exp(-q.z*.8)*smoothstep(0.,.12,q.z)*exp(-max(-f,0.)*.09)*step(f,2.);if(a<.01)continue;float s=sin(f*.85);c*=1.-.45*a*smoothstep(-.2,-.9,s);float w=a*smoothstep(.45,.75,s);c=mix(c,mix(vec3(.93,.98,1.),omen.rgb,.35),min(.95,w*1.5));foam=max(foam,w);}
       c*=mix(vec3(1.),sunCol,.4*(1.-night));gl_FragColor=vec4(fogged(c,d),max(foam*.9,mix(.70,1.,max(smoothstep(0.,9.,dep),fr))));
       #include <colorspace_fragment>
       }` })); sea.frustumCulled = false; sea.renderOrder = 1; group.add(sea);
@@ -115,7 +117,7 @@ export async function loadWorld(onProgress = () => {}) {
   // ---------- sky with a pale ringed world hanging in it
   const sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 24), new THREE.ShaderMaterial({ uniforms: U, side: THREE.BackSide, depthWrite: false,
     vertexShader: 'varying vec3 v;void main(){v=position;vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position=p.xyww;}',
-    fragmentShader: common + `varying vec3 v;void main(){vec3 d=normalize(v);float h=max(d.y,0.);vec3 c=mix(hor,mid,smoothstep(.0,.26,h));c=mix(c,top,smoothstep(.2,.85,h));
+    fragmentShader: common + `uniform vec4 omen;varying vec3 v;void main(){vec3 d=normalize(v);float h=max(d.y,0.);vec3 c=mix(hor,mid,smoothstep(.0,.26,h));c=mix(c,top,smoothstep(.2,.85,h));
       vec3 P=normalize(vec3(-.60,.42,-.68)),R=normalize(cross(P,vec3(0,1,0))),Y=cross(R,P);vec2 q=vec2(dot(d,R),dot(d,Y))/max(dot(d,P),.001)/.17;float on=step(0.,dot(d,P)),r=length(q);
       float lit=smoothstep(-.25,.75,dot(q,normalize(vec2(-.6,.5)))+.35),band=.5+.5*sin(q.y*9.+sin(q.x*2.)*.8);vec3 pc=mix(c,mix(vec3(1.,.95,.90),vec3(.93,.80,.86),step(.5,band)),.52*lit+.05);
       vec2 e=vec2(q.x*.95+q.y*.32,(q.y*.95-q.x*.32)*4.2);float er=length(e),ring=smoothstep(1.35,1.38,er)*smoothstep(2.05,2.0,er)*(1.-.75*smoothstep(.02,.0,abs(er-1.72)-.02));
@@ -123,7 +125,10 @@ export async function loadWorld(onProgress = () => {}) {
       vec2 g=d.xz/(d.y+.16);float s1=ns(g*vec2(1.2,3.4)+vec2(time*.004,0.)),s2=ns(g*vec2(3.,8.)+s1*2.);float cl=smoothstep(.62,.66,s1*.7+s2*.35)*smoothstep(.10,.30,d.y);c=mix(c,mix(vec3(1.),hor,.3),cl*.42);
       // stars come out at night, behind the planet and the clouds
       if(night>.01){vec3 a=abs(d);vec2 t=(a.y>max(a.x,a.z)?d.xz/a.y:a.x>a.z?d.zy/a.x+4.:d.xy/a.z+9.)*46.;vec2 id=floor(t),f=fract(t)-.5-(vec2(hs(id+.7),hs(id+5.3))-.5)*.6;float h=hs(id);float tw=.65+.35*sin(time*(1.+3.*hs(id+2.))+h*40.);c+=vec3(.85,.92,1.)*night*(1.-smoothstep(.98,.9,r)*on)*smoothstep(.0,.25,d.y)*step(1.-.28*stars,h)*tw*smoothstep(.05+.09*(h-.72),.02,length(f))*(1.-cl);}
-      float s=dot(d,sunDir);c=mix(c,sunCol,.35*pow(max(s,0.),18.)*(1.-.5*night));float disc=mix(.9984,.9976,night)+.01*step(stars,.001)*night;c=mix(c,mix(vec3(1.,.99,.93),vec3(.93,.96,1.)-.16*smoothstep(.45,.62,ns(d.xz*90.)),night),smoothstep(disc,disc+.0003,s)*smoothstep(.0,.03,d.y));gl_FragColor=vec4(c,1.);
+      float s=dot(d,sunDir);c=mix(c,sunCol,.35*pow(max(s,0.),18.)*(1.-.5*night));float disc=mix(.9984,.9976,night)+.01*step(stars,.001)*night;c=mix(c,mix(vec3(1.,.99,.93),vec3(.93,.96,1.)-.16*smoothstep(.45,.62,ns(d.xz*90.)),night),smoothstep(disc,disc+.0003,s)*smoothstep(.0,.03,d.y));
+      // the sky turns over whoever powers up: dark arms of cloud round an eye of light in the colour of the form
+      if(omen.w>.02){vec2 q2=d.xz/(d.y+.22);float r2=length(q2),a2=atan(q2.y,q2.x)+2.6*log(r2+.12)+time*.55,n4=ns(vec2(cos(a2),sin(a2))*2.2+r2*1.3),arm=smoothstep(.38,.62,.5+.32*sin(a2*3.)+(n4-.5)*.9),up=smoothstep(.0,.22,d.y)*omen.w;c*=1.-.72*up*arm;c+=omen.rgb*up*((1.-arm)*.20*smoothstep(3.2,.3,r2)+.75*smoothstep(.34+.1*n4,.05,r2)*omen.w);}
+      gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
       }` })); sky.frustumCulled = false; sky.renderOrder = -10; group.add(sky);
 
@@ -231,7 +236,7 @@ export async function loadWorld(onProgress = () => {}) {
   const hemi = new THREE.HemisphereLight('#f4f1ff', '#7d7a86', 1.7), sun = new THREE.DirectionalLight('#fff1dc', 2.6); sun.position.copy(sunDir); group.add(hemi, sun);
   const fog = new THREE.FogExp2('#fff', U.haze.value); let mood = null;
   // what weather.js says about the light: how much of night, storm and low sun to mix into the region's own colours
-  const light = { night: 0, storm: 0, gold: 0, flash: 0, sun: 1, amb: 1, warm: new THREE.Color('#ffb07a') }, own = MOOD[1].map(c => c.clone()), NIGHT = ['#2c3f7c', '#13205a', '#070b2a', '#7f9cf0'].map(c => new THREE.Color(c)), GREY = ['#7d8796', '#525c70', '#343c50', '#c9d2e2'].map(c => new THREE.Color(c)), BLUE = new THREE.Color('#9db4ff'), HAZE = U.haze.value;
+  const light = { night: 0, storm: 0, gold: 0, flash: 0, sun: 1, amb: 1, omen: 0, tint: new THREE.Color('#ffffff'), warm: new THREE.Color('#ffb07a') }, own = MOOD[1].map(c => c.clone()), NIGHT = ['#2c3f7c', '#13205a', '#070b2a', '#7f9cf0'].map(c => new THREE.Color(c)), GREY = ['#7d8796', '#525c70', '#343c50', '#c9d2e2'].map(c => new THREE.Color(c)), BLUE = new THREE.Color('#9db4ff'), HAZE = U.haze.value;
   const update = (dt, camera, { calm = false } = {}) => {
     U.time.value += dt; const p = camera.position; cx = p.x; cz = p.z; ey = Math.max(0, p.y - Math.max(0, heightAt(p.x, p.z))) * 0.9; U.eye.value = ey;
     camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); count = 0; pick(0, 0, LEVELS - 1); patch.instanceCount = count; pa.clearUpdateRanges(); pa.addUpdateRange(0, count * 4); pa.needsUpdate = true;
@@ -239,8 +244,10 @@ export async function loadWorld(onProgress = () => {}) {
     if (plants.gone.length && plants.gone[0][3] < U.time.value) { const [m, i, was] = plants.gone.shift(); m.set(was, i); plants.dirty = true; } if ((plants.wait -= dt) < 0 && plants.dirty) { plants.dirty = false; plants.wait = 0.08; if (plants.at !== 'off') plants.at = null; } const agl = p.y - heightAt(p.x, p.z); plants.update(p.x, p.z, agl > 900); far.update(p.x, p.z); grass.update(p.x, p.z, agl > 45);
     const m = MOOD[biomeAt(p.x, p.z)], k = mood ? 1 - Math.exp(-dt * 0.9) : 1; mood = m; const { night, storm, gold, flash } = light;
     ['hor', 'mid', 'top', 'sunCol'].forEach((n, i) => { const c = U[n].value.copy(own[i].lerp(m[i], k)); if (gold > 0) c.lerp(light.warm, gold * [0.88, 0.62, 0.22, 0.6][i]); if (night > 0) c.lerp(NIGHT[i], night * [0.90, 0.92, 0.95, 1][i]); if (storm > 0) { const d = storm * [0.78, 0.84, 0.88, 0.6][i], l = 1 - 0.72 * night; c.r += (GREY[i].r * l - c.r) * d; c.g += (GREY[i].g * l - c.g) * d; c.b += (GREY[i].b * l - c.b) * d; } });
-    sun.color.copy(U.sunCol.value); U.sunCol.value.multiplyScalar(light.sun); if (flash > 0.01) for (const n of ['hor', 'mid', 'top']) U[n].value.addScalar(flash * 0.22);
-    U.amb.value = light.amb; U.night.value = night; U.haze.value = HAZE * (1 + 1.5 * storm); fog.density = U.haze.value; fog.color.copy(U.hor.value); hemi.color.set('#f4f1ff').lerp(U.hor.value, 0.35 * (1 - night)).lerp(BLUE, night * 0.6); hemi.intensity = 1.7 * light.amb; sun.intensity = 2.6 * light.sun;
+    // somebody's power darkens the day and gives it a breath of its colour (omen.js)
+    const om = light.omen; if (om > 0) ['hor', 'mid', 'top', 'sunCol'].forEach((n, i) => { const d = om * [0.86, 0.92, 0.94, 0.5][i], g = [0.17, 0.07, 0.03, 0.9][i], c = U[n].value; c.r += (light.tint.r * g + 0.02 - c.r) * d; c.g += (light.tint.g * g + 0.015 - c.g) * d; c.b += (light.tint.b * g + 0.04 - c.b) * d; });
+    sun.color.copy(U.sunCol.value); U.sunCol.value.multiplyScalar(light.sun * (1 - 0.6 * om)); if (flash > 0.01) for (const n of ['hor', 'mid', 'top']) U[n].value.addScalar(flash * 0.22);
+    U.amb.value = light.amb * (1 - 0.45 * om); U.night.value = night; U.haze.value = HAZE * (1 + 1.5 * storm); fog.density = U.haze.value; fog.color.copy(U.hor.value); hemi.color.set('#f4f1ff').lerp(U.hor.value, 0.35 * (1 - night)).lerp(BLUE, night * 0.6); hemi.intensity = 1.7 * light.amb * (1 - 0.4 * om); sun.intensity = 2.6 * light.sun * (1 - 0.5 * om);
   };
   return { group, info, light, clearings, near, heightAt, floorAt, pushOut, biomeAt, slopeAt, solid, unsolid, regrow, setBump(f) { bump = f; }, smash, update, land: { N, CELL, HALF, LEVELS, LEAF, H, nd, SL, hTex, nTex, bounds, texel, solids, small, big, giants, giantMat: bigMat, plantMat: plants.mesh.round.material, plants, grass, far, clamp, set fallen(f) { fallen = f; } }, uniforms: U, fog, sunDir, hemi, sun, size: S, common, resetMood: () => { mood = null; }, debug: () => ({ patches: count, plants: Object.fromEntries(plants.names.map(n => [n, plants.mesh[n].count])), far: far.mesh.clump.count, grass: grass.mesh.tuft.count, giants: Object.fromEntries(Object.entries(put).map(([k, v]) => [k, v.length])) }) };
 }

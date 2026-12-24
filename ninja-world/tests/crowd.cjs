@@ -2,7 +2,7 @@
 module.exports=async({p,run,shot})=>{let bad=0;const ok=(n,v,m='')=>{if(!v)bad++;console.log(v?'ok  ':'FAIL',n,m)},ev=(f,a)=>p.evaluate(f,a);
 ok('many of them',await ev(()=>__g.explore.crowd.count>700),await ev(()=>`${__g.explore.crowd.count} at ${__g.explore.crowd.spots.length} places, figures of ${__g.explore.crowd.figs?.tris} triangles`));
 ok('every race and element',await ev(()=>{const S=__g.explore.crowd.spots,n=k=>{const m={};for(const s of S)m[s[k]]=(m[s[k]]||0)+1;return Object.values(m)};return n('race').length===10&&n('el').length===15&&Math.min(...n('el'))>7}));
-await ev(()=>{__g.setMode(__g.explore);const e=__g.explore;e.sky.hold(.3);e.crowd.calm(1e9);window.goTo=(s,d=20,h=2)=>{e.flying=h>4;e.pos.set(s.x,0,s.z-d);e.pos.y=Math.max(0,e.world.floorAt(s.x,s.z-d))+h;e.vel.set(0,0,0);e.setLook(0,-.12)};goTo(e.crowd.spots.find(s=>!s.horde&&!s.crew&&s.n>6),24,5)});
+await ev(()=>{__g.setMode(__g.explore);const e=__g.explore;e.sky.hold(.3);e.crowd.calm(1e9);e.crowd.peace=true;window.goTo=(s,d=20,h=2)=>{e.flying=h>4;e.pos.set(s.x,0,s.z-d);e.pos.y=Math.max(0,e.world.floorAt(s.x,s.z-d))+h;e.vel.set(0,0,0);e.setLook(0,-.12)};goTo(e.crowd.spots.find(s=>!s.horde&&!s.crew&&s.n>6),24,5)});
 for(let i=0;i<14;i++){await run(12);await p.waitForTimeout(40)}await shot('cr-place');
 ok('they are there, the closest in full',await ev(()=>__g.explore.crowd.folk.filter(f=>f.home).length>5&&__g.explore.crowd.pool.some(b=>b.f)),await ev(()=>__g.explore.crowd.folk.map(f=>f.role).join()));
 // walk up to one and press the button
