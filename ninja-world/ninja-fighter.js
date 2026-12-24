@@ -268,7 +268,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   let swinging = null; let current = null, starts = 0, time = 0, power = 0, target = 0, travelled = 0, slid = 0, queued = 0, hitDone = 0;
   const rootAt = (r, t) => { if (!r) return 0; const x = Math.min(t * 60, r.length - 1), i = Math.floor(x); return r[i] + ((r[i + 1] ?? r[i]) - r[i]) * (x - i); };
   const nextInChain = () => { const go = api.route?.(); if (go && actions[go]) return go; const i = CHAIN.indexOf(current); return i < 0 || i === CHAIN.length - 1 ? CHAIN[0] : CHAIN[i + 1]; };
-  const api = {
+  const api = { headBind: fx.bones.Head,
     object, model, rig, drape, mixer, actions, animations, moves: info, clips: Object.keys(actions).filter(k => !info[k].phase), giant: 1, size(k) { grown = (form?.grow || 1) * k; object.scale.setScalar(size * tall * grown * build.tall); }, reach: 14, color: glow, aura: fx, rest: 'Idle', travel: true, onHit: null, onStage: null, speed: 1, route: null, flex,   // onStage(stage, form): gather, strain, burst, finish, done, down
    
     // counts every start of a move, so that the same move twice in a row can be told apart
