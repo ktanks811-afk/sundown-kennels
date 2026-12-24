@@ -119,6 +119,8 @@ float rim=1.-abs(dot(normalize(vN),normalize(vV)));float a=vUv.x*6.28318+twist*v
       f*=smoothstep(1.,.5,y+n*.25)*smoothstep(0.,.06,y);gl_FragColor=vec4(mix(c1,c2,clamp(f*1.1-.25,0.,1.)),clamp(f*power*strength,0.,1.));}`,
   });
 }
+// a blend of many bloods (soul.js) shows three colours at a time, and other ones on every layer of the aura
+const tint = (f, k) => { const n = f.many?.length || 0; return n < 3 || f.trio ? f : { ...f, trio: [0, 1, 2].map(i => f.many[(i + 2 * k) % n]), glow: [f.many[2 * k % n], f.glow[1]] }; };
 function bitsMaterial(f) {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: f.element === 'Void' ? THREE.NormalBlending : THREE.AdditiveBlending, defines: { SHAPE: f.bits.shape, MOVE: f.bits.move, DUO: f.trio ? 3 : f.duo ? 1 : 0 },
@@ -249,9 +251,9 @@ export class FormFX {
     this.clear(); this.form = f; Object.assign(this.level, { aura: 0, sigil: 0, pull: 0, bits: 0, gear: 0 }); const [c1, c2] = f.glow;
     for (let k = 0; k < f.aura.layers; k++) {
       const pts = [], s = [0.86, 1.10, 1.32][k]; for (let i = 0; i <= 28; i++) { const t = i / 28; pts.push(new THREE.Vector2((0.34 + 0.46 * Math.sin(Math.PI * Math.min(1, t * 0.9 + 0.2))) * (1 - t ** 2.6) * s * f.aura.width + 0.002, t * 2.72 * f.aura.height * (0.92 + 0.08 * s))); }
-      const m = new THREE.Mesh(new THREE.LatheGeometry(pts, 36), auraMaterial(f, k)); m.position.y = -0.04; m.userData.strength = m.material.uniforms.strength.value; m.frustumCulled = false; m.renderOrder = 3 + k; this.auras.push(m); this.root.add(m);
+      const m = new THREE.Mesh(new THREE.LatheGeometry(pts, 36), auraMaterial(tint(f, k), k)); m.position.y = -0.04; m.userData.strength = m.material.uniforms.strength.value; m.frustumCulled = false; m.renderOrder = 3 + k; this.auras.push(m); this.root.add(m);
     }
-    this.bits = new THREE.Points(this.bitsGeo, bitsMaterial(f)); this.bits.frustumCulled = false; this.bits.renderOrder = 7; this.root.add(this.bits);
+    this.bits = new THREE.Points(this.bitsGeo, bitsMaterial(tint(f, 1))); this.bits.frustumCulled = false; this.bits.renderOrder = 7; this.root.add(this.bits);
     this.bits.onBeforeRender = r => { this.bits.material.uniforms.scale.value = r.domElement.height * 1.6; };
     this.sigil = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), sigilMaterial(f)); this.sigil.position.y = 0.012; this.sigil.scale.setScalar(f.sigil.size); this.sigil.renderOrder = 1; this.root.add(this.sigil);
     if (f.bolts) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(f.bolts * 8 * 18), 3)); this.bolts = new THREE.Mesh(g, glowMat(c2, 0.95)); this.bolts.frustumCulled = false; this.bolts.renderOrder = 8; this.bolts.userData = { next: 0 }; this.root.add(this.bolts); }
@@ -269,11 +271,11 @@ export class FormFX {
       at('Chest', s * 0.07, 0.17 - 0.12 * p, -0.17 - 0.03 * p, hold, (t, dt, go) => { const beat = Math.sin(t * 2.1 - p * 0.5) * 0.16 + 0.5 * go; side.rotation.set(0, s * (0.42 + beat), s * (-0.10 - 0.55 * p + 0.06 * Math.sin(t * 2.1 - 0.6))); });
     }
     if (f.orbit) {
-      const O = f.orbit, m = new THREE.InstancedMesh(ORBS[O.kind](), glowMat(c2), O.count), h = new THREE.Group(), M = new THREE.Object3D(); m.frustumCulled = false; h.add(m); h.rotation.set(O.tilt, 0, O.tilt * 0.6); h.position.y = 1.15; this.root.add(h);
+      const O = f.orbit, m = new THREE.InstancedMesh(ORBS[O.kind](), glowMat(f.many ? '#ffffff' : c2), O.count), h = new THREE.Group(), M = new THREE.Object3D(); m.frustumCulled = false; if (f.many) for (let i = 0; i < O.count; i++) m.setColorAt(i, new THREE.Color(f.many[i % f.many.length])); h.add(m); h.rotation.set(O.tilt, 0, O.tilt * 0.6); h.position.y = 1.15; this.root.add(h);
       this.gear.push({ obj: h, inner: h, tick: t => { for (let i = 0; i < O.count; i++) { const a = i / O.count * 6.2832 + t * O.speed; M.position.set(Math.cos(a) * O.radius, 0.12 * Math.sin(t * 1.7 + i * 1.9), Math.sin(a) * O.radius); M.rotation.set(O.kind === 'star' ? 1.57 : t * 1.3 + i, -a, t * 3 * Math.sign(O.speed)); M.scale.setScalar(O.size); M.updateMatrix(); m.setMatrixAt(i, M.matrix); } m.instanceMatrix.needsUpdate = true; } });
     }
     if (f.serpent) {                                               // a spirit dragon coiling around the fighter
-      const n = f.serpent.length, m = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.06, 1), glowMat('#ffffff', 0.9), n), h = new THREE.Group(), M = new THREE.Object3D(), A = new THREE.Color(c1), B = new THREE.Color(c2), v = new THREE.Vector3(); m.frustumCulled = false; for (let i = 0; i < n; i++) m.setColorAt(i, i % 3 ? A : B);
+      const n = f.serpent.length, m = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.06, 1), glowMat('#ffffff', 0.9), n), h = new THREE.Group(), M = new THREE.Object3D(), A = new THREE.Color(c1), B = new THREE.Color(c2), v = new THREE.Vector3(); m.frustumCulled = false; for (let i = 0; i < n; i++) m.setColorAt(i, f.many ? new THREE.Color(f.many[Math.floor(i / 3) % f.many.length]) : i % 3 ? A : B);
       const head = new THREE.Group(); head.add(new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.24, 6).rotateX(Math.PI / 2), glowMat(c1))); for (const s of [1, -1]) { const k = new THREE.Mesh(taper([[0, 0, 0], [0.03, 0.05, -0.05], [0.04, 0.07, -0.16]], 0.013, 8), glowMat(c2)); k.scale.x = s; k.position.set(s * 0.03, 0.04, -0.04); head.add(k); const e = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 5), glowMat('#ffffff')); e.position.set(s * 0.04, 0.03, 0.03); head.add(e); }
       h.add(m, head); this.root.add(h); const pos = (u, t, o) => { const a = u * f.serpent.loops * 6.2832 + t * 1.1, r = 0.72 - 0.16 * Math.sin(u * 3.1); return o.set(Math.cos(a) * r, 0.25 + 1.85 * u + 0.07 * Math.sin(t * 2 + u * 9), Math.sin(a) * r); };
       this.gear.push({ obj: h, inner: h, tick: t => { for (let i = 0; i < n; i++) { const u = i / n; pos(u, t, M.position); pos(u + 1 / n, t, v); const gap = v.distanceTo(M.position), w = 0.3 + 0.95 * Math.sin(Math.PI * Math.min(1, u * 0.75 + 0.12)); M.up.set(0, 1, 0); M.lookAt(v); M.scale.set(w, w, gap / 0.06 * 0.85); M.updateMatrix(); m.setMatrixAt(i, M.matrix); } m.instanceMatrix.needsUpdate = true; pos(1.02, t, head.position); h.updateWorldMatrix(true, false); head.lookAt(h.localToWorld(pos(1.06, t, v))); } });

@@ -11,7 +11,7 @@ import { FORMS, formOf } from './ninja-forms.js';
 import { teachRace } from './race-moves.js';
 import { SPECIALS, SIGNATURES } from './ninja-specials.js';
 import { FINAL, finalForm } from './final.js';
-import { cleanStrain, plainSoul, strainKey, strainName } from './strain.js';
+import { cleanStrain, plainSoul, powerName, strainKey, strainName } from './strain.js';
 import { blendGear } from './blend-gear.js';
 import { ensureArt, fusedId } from './blend-art.js';
 
@@ -35,20 +35,24 @@ const pal = (fur, tip, bone, own, soul, list = hues(own, soul)) => ({ fur: mix(f
 export const blendTraits = (race, soul, stage, look) => blendGear(race, soul, 1.4 + 0.75 * stage, 0, pal(mix(look.hair[1], look.hair[0], 0.12), look.tip, null, look.glow, soul));
 
 // ---------- forms
-const made = new Map(), first = s => s.split(' ')[0], last = s => s.split(' ').pop();
+const made = new Map();
 // dna: which final form is meant when the number is FINAL, see final.js
 export function formWith(id, soul, dna = null) {
   if (id === FINAL && dna) return finalForm(dna);
   if (!soul) return formOf(id); const key = `${id}|${strainKey(soul)}`; if (!made.has(key) && made.size > 600) made.clear(); if (!made.has(key)) made.set(key, melt(formOf(id), soul)); return made.get(key);
 }
+// one orb for every colour in the blood
+const orbs = (o, n) => ({ kind: 'sphere', radius: 0.78, tilt: 0.35, speed: 1.1, size: 0.9, ...o, count: Math.max(o?.count || 0, n) });
+// A form is the ninja's own power with every soul in it: each one lends a colour and an orb, the biggest leads, and the name and the pairing turn with every soul eaten
 function melt(a, plain) {
-  const soul = cleanStrain(plain), many = hues(a.glow[0], soul);
+  const soul = cleanStrain(plain), many = hues(a.glow[0], soul), pick = n => many[(soul.seed >>> n) % many.length];
   // what the eaten ninja would look like at the same height
   const b = a.race ? formOf(raceId({ race: RACES.findIndex(r => r.id === soul.race), rank: a.rank, el: soul.el })) : FORMS[soul.el * 20 + a.rank - 1], T = tones(a.glow[0], soul, !!a.race), [, two] = T, more = (p, q) => { const o = { ...p }; for (const k in q) o[k] = Math.max(o[k] || 0, 0.75 * q[k]); return o; }, most = (p, q) => Math.max(p || 0, q || 0);
-  const f = { ...a, soul, duo: true, glow: T, name: a.race ? `${strainName(a.race, soul)} ${a.name}` : a.element === b.element ? a.name : `${first(a.name)} ${last(b.name)}`, sig: ensureArt(fusedId(a.sig || a.element, soul)),
-    hair: [mix(a.hair[0], many.at(-1), 0.12), mix(two, '#ffffff', 0.18)], cloth: [a.cloth[0], mix(b.cloth[1], two, 0.35), mix(mix(a.cloth[2], a.glow[0], 0.3), many[1] || a.glow[0], 0.4)], hairShape: more(a.hairShape, b.hairShape),
-    aura: { ...a.aura, layers: Math.max(2, a.aura.layers), kinds: [a.aura.kind, b.aura.kind === 6 ? 0 : b.aura.kind], strength: Math.max(a.aura.strength, b.aura.strength) }, bits: { ...a.bits, count: Math.round(a.bits.count * 1.15) }, bolts: most(a.bolts, b.bolts), burst: [a.burst[0], b.burst[1]],
-    halo: a.halo || b.halo, wings: a.wings || (b.wings && !a.gear?.wings ? b.wings : null), horns: a.race ? null : a.horns || b.horns, orbit: a.orbit || b.orbit, serpent: a.serpent || b.serpent };
+  const all = soul.list.map(q => a.race ? formOf(raceId({ race: RACES.findIndex(r => r.id === q.race), rank: a.rank, el: q.el })) : FORMS[q.el * 20 + a.rank - 1]), part = k => a[k] || all.find(q => q[k])?.[k] || null;
+  const f = { ...a, soul, duo: true, many: [a.glow[0], ...many], glow: T, name: a.race ? `${strainName(a.race, soul)} ${a.name}` : powerName(a.element, soul, a.name), sig: ensureArt(fusedId(a.sig || a.element, soul)),
+    hair: [mix(a.hair[0], many.at(-1), 0.12), mix(two, '#ffffff', 0.18)], cloth: [a.cloth[0], mix(b.cloth[1], two, 0.35), mix(mix(a.cloth[2], a.glow[0], 0.3), many.length > 1 ? pick(7) : a.glow[0], 0.45)], hairShape: all.slice(0, 3).reduce((h, q) => more(h, q.hairShape), a.hairShape),
+    aura: { ...a.aura, layers: Math.min(3, Math.max(2, a.aura.layers, many.length)), kinds: [a.aura.kind, b.aura.kind === 6 ? 0 : b.aura.kind], strength: Math.max(a.aura.strength, b.aura.strength) }, bits: { ...a.bits, count: Math.round(a.bits.count * 1.15) }, bolts: Math.max(a.bolts || 0, ...all.map(q => q.bolts || 0)), burst: [a.burst[0], b.burst[1]],
+    halo: part('halo'), wings: a.gear?.wings ? a.wings : part('wings'), horns: a.race ? null : part('horns'), serpent: part('serpent'), orbit: orbs(part('orbit'), many.length + 1) };
   if (a.race) {
     f.phases = [a.phases[0], `Strain_${a.race}`, b.phases[2], `Finish_${soul.race}`]; f.gear = blendGear(a.race, soul, a.step, a.mood, pal(mix(a.hair[1], a.hair[0], 0.12), a.glow[1], null, a.glow[0], soul, many)); f.gear.cloak = Math.min(1, most(a.gear.cloak, b.gear.cloak) * 0.8 + 0.3); f.gear.giant = most(a.gear.giant, b.gear.giant); f.bolts = most(f.bolts, f.gear.bolts);
     f.boost = { power: Math.max(a.boost.power, b.boost.power) * 1.03, speed: Math.max(a.boost.speed, b.boost.speed), tough: Math.max(a.boost.tough, b.boost.tough), drain: +(a.boost.drain * 0.94).toFixed(2) };
