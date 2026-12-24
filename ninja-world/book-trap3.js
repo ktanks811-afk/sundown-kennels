@@ -12,7 +12,7 @@ export const LINES = [
   [14.6, 15.2, 'rin', 'You\u2019re...'], [15.35, 16.5, 'rin', 'the brothers?'], [16.52, 18.95, 'rin', 'OG DOM P and KT5?'], [19.0, 20.0, 'rin', 'For real?'],
   [20.05, 23.2, 'mira', 'I\u2019ve studied your snare designs for years.'],
   [23.35, 24.8, 'domp', 'Then you know the first rule.'], [24.92, 26.8, 'domp', 'A trap is a promise,'], [27.0, 29.45, 'domp', 'and a demon always keeps it.'],
-  [31.15, 31.88, 'kt5', 'Translation,'], [31.9, 33.35, 'kt5', 'we\u2019re about to wreck your training.'], [33.5, 35.1, 'kt5', 'Rin, grab your silver.'], [35.15, 37.05, 'kt5', 'Round one starts now!'],
+  [31.15, 31.9, 'kt5', 'Translation,'], [31.9, 33.35, 'kt5', 'we\u2019re about to wreck your training.'], [33.5, 35.1, 'kt5', 'Rin, grab your silver.'], [35.15, 37.05, 'kt5', 'Round one starts now!'],
   [37.12, 38.6, 'rin', 'Let\u2019s do this!'],
 ];
 const EVENING = [0.632, 0], SILVER = ['#bcd8ff', '#ffffff'];
@@ -67,6 +67,6 @@ const AFTER = { cast: { rin: 'hero', mira: 'rival', kaito: 0, domp: 1 }, sky: [0
 
 export const ROUND = { title: 'Round one', mark: '\u58f1', songs: { scene: 'perfect', fight: 'cuh' }, ring: 0, stars: 0.5, steps: [
   { voice: 'voice/third.m4a', scene: () => THIRD },
-  { fight: () => ({ who: 'kt5', sky: EVENING, air2: { ember: 0.7 }, might: 0.4, line: 'Keep up, kid!', task: { kind: 'round', who: 'domp', n: 5, slam: 'Grab the silver!' } }) },
+  { fight: () => ({ who: 'kt5', sky: EVENING, air2: { ember: 0.7 }, might: 0.5, line: 'Keep up, kid!', task: { kind: 'round', who: 'domp', n: 5, slam: 'Grab the silver!' } }) },
   { scene: () => AFTER },
 ] };
