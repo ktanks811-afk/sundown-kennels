@@ -49,7 +49,7 @@ export function makeShows(G, { others, send, look, bodyOf, paletteOf, stepsOf, t
   const mates = new Set(), crew = [];      // in the demon waves: friends in the same ring, and the bodies for them and their demons
   let told = '', since = 0, check = 0, starts = '', on = false, last = null; const events = [];
   const colours = p => p ? [...p.cloth, ...p.hair, p.glow].map(c => '#' + new THREE.Color(c).getHexString()) : 0;
-  const who = f => { const n = f.n, own = n === hero, W = n.worn, foe = f.side && G.duel.foe; return [own ? '' : String(f.name || foe?.name || 'Rival').slice(0, 24), f.level || 1, Math.round(f.full || 1000), f.side, packKin(f.kin), own ? '' : W.look, own ? 0 : W.src, own ? 0 : colours(W.paint), f.weapon?.id || 'fists', n.arms?.step || 0, n.arms?.shape || 1, f.tool?.id || '', packFusion(f.fuse)]; };
+  const who = f => { const n = f.n, own = n === hero && !G.duel.foe?.sent, W = n.worn, foe = f.side ? G.duel.foe : G.duel.foe?.me; return [own ? '' : String(f.name || foe?.name || 'Rival').slice(0, 24), f.level || 1, Math.round(f.full || 1000), f.side, packKin(f.kin), own ? '' : W.look, own ? 0 : W.src, own ? 0 : colours(W.paint), f.weapon?.id || 'fists', n.arms?.step || 0, n.arms?.shape || 1, f.tool?.id || '', packFusion(f.fuse)]; };
   const cast = F => {
     const r = X().dueling, C = X().crowd.fight, up = C?.free || r.free ? 0 : C ? [r2(C.s.lo), r2(C.s.hi)] : r.up ? r.up.map(r2) : r.event ? [r2(r.y - 8), r2(r.y)] : 0;
     return { r: [r2(r.x), r2(r.y), r2(r.z)], up, out: C ? C.L.map(f => f.id).filter(Number.isFinite) : [], f: F.all.slice(0, MOST).map(who) };

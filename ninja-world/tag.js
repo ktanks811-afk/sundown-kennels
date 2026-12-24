@@ -28,7 +28,7 @@ export function makeTag(G, kept, press) {
   const el = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids); return e; }, state = { on: kept?.on === true, id: typeof kept?.id === 'string' ? kept.id : 'mako' };
   document.head.append(el('style', { textContent: CSS }));
   const rings = () => G.explore?.rings || [], ofRing = r => ({ id: `r${r.i}`, name: r.name, el: Math.floor((r.level - 1) / 20), weapon: r.weapon, tool: r.tool, palette: r.palette });
-  const list = () => [MAKO, ...rings().filter(r => G.beaten.has(r.i)).map(ofRing)], chosen = () => list().find(m => m.id === state.id) || MAKO, able = foe => !!foe && !foe.net && !foe.gang && !foe.trial && !foe.camp && !foe.tale;
+  const list = () => [MAKO, ...rings().filter(r => G.beaten.has(r.i)).map(ofRing), ...(G.pupils?.mates() || [])], chosen = () => list().find(m => m.id === state.id) || MAKO, able = foe => !!foe && !foe.net && !foe.gang && !foe.trial && !foe.camp && !foe.tale && !foe.solo && !foe.free;
 
   // ---------- the choice in the menu
   const alone = el('button', { id: 'tagoff', textContent: 'Fight alone' }), both = el('button', { id: 'tagon' }), row = el('div', { className: 'row', id: 'tagrow' }, alone, both), rack = el('div', { className: 'rack', id: 'mates' }); $('diff').after(row, rack); let now = null;
@@ -41,8 +41,8 @@ export function makeTag(G, kept, press) {
   // ---------- the bodies: two more copies of the rival, made the first time they are needed
   const bodies = []; let making = null;
   const prepare = foe => { if (!state.on || !able(foe)) return Promise.resolve(); return making ||= (async () => { for (let i = 0; i < 2; i++) { const n = await loadNinja(null, { ...RIVAL, cape: !!i, size: i ? 1.06 : 1, from: G.rival, moves: G.hero }); n.show(false); n.travel = false; const A = new Arms(n, G.stage.scene); A.tricks = new Tricks(n, G.stage.scene, G.fx); teach(n); teachTechs(n); G.stage.scene.add(n.object); bodies.push(n); await G.breathe(); } })().catch(e => { console.error(e); making = null; bodies.length = 0; }); };
-  const wear = (n, m, level) => { n.repaint(m.palette); if (n.form) n.powerDown(); n.evolve(rivalLook(m.name, level)); n.arms.equip(m.weapon || 'fists', { quiet: true }); n.arms.chain?.root.position.set(0, 0, 0); n.arms.tricks.clear(); n.arms.tricks.ready(); };
-  const member = (n, m, rank, more) => { const level = m.el * 20 + rank; wear(n, m, level); return { n, name: m.name, level, techs: rivalTechs(level), tint: FORMS[m.el * 20].glow, tool: TOOLS.find(t => t.id === m.tool) || null, pose: G.poses.random(), ultimate: rivalUlt(m.name, FORMS[m.el * 20].element), ...more, kin: more.kin ? rivalKin(m.name, level) : null }; };
+  const wear = (n, m, level) => { n.dress(null); n.repaint(m.palette); if (n.form) n.powerDown(); n.evolve(rivalLook(m.name, level)); if (m.pupil) G.pupils.wear(n, m.pupil); n.arms.equip(m.weapon || 'fists', { quiet: true }); n.arms.chain?.root.position.set(0, 0, 0); n.arms.tricks.clear(); n.arms.tricks.ready(); };
+  const member = (n, m, rank, more) => { const level = m.el * 20 + rank; wear(n, m, level); return { n, name: m.name, level, techs: rivalTechs(level), tint: FORMS[m.el * 20].glow, tool: TOOLS.find(t => t.id === m.tool) || null, pose: G.poses.random(), ultimate: rivalUlt(m.name, FORMS[m.el * 20].element), ...more, kin: m.pupil ? m.kin : more.kin ? rivalKin(m.name, level) : null }; };
 
   // ---------- buttons and bars
   const tagB = el('button', { id: 'tagb', textContent: 'Swap' }), duoB = el('button', { id: 'duob', textContent: 'Team' }), box = el('div', { id: 'team' }, tagB, duoB); $('pad').before(box);
@@ -57,7 +57,7 @@ export function makeTag(G, kept, press) {
       if (!state.on || !able(foe) || bodies.length < 2) return null; const mine = chosen(), rank = G.training.level, el = FORMS[mine.el * 20].element, kin = !!rival.kin, skill = G.skills.average;
       // the challenged one brings somebody just as strong
       const others = rings().map(ofRing).filter(m => m.name !== foe.name && m.id !== mine.id), theirs = others[Math.floor(Math.random() * others.length)] || { ...MAKO, id: 'x', name: 'Shade', el: 10, palette: RIVAL.palette };
-      return { names: [G.maker.name, foe.name || 'Rival'], mate: member(bodies[0], mine, rank, { stats: statsFor(el, G.training.might(rank, el)), ranks: flat(skill), kin }), second: member(bodies[1], theirs, (rival.level - 1) % 20 + 1, { ranks: rival.ranks, kin }) };
+      return { names: [G.maker.name, foe.name || 'Rival'], mate: member(bodies[0], mine, mine.rank || rank, { stats: mine.stats || statsFor(el, G.training.might(rank, el)), ranks: flat(skill), kin }), second: member(bodies[1], theirs, (rival.level - 1) % 20 + 1, { ranks: rival.ranks, kin }) };
     },
     hud(fight) {
       const T = fight.team; cls('tagteam', !!T); cls('mated', !!T && fight.hero !== fight.player); const D = fight.duo; cls('duo', !!D); cls('aimed', !!D && D.target.side === 0 && D.open); if (!T) return; const S = T.sides[0], me = fight.hero, m = T.mate(0);

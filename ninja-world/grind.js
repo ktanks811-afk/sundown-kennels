@@ -60,7 +60,7 @@ export function makeGrind(G, kept) {
     },
     // pieces from a bounty or a chest
     give({ race: id, el: i, n }) { if (raceOf(id)) race[id] = tidy((race[id] || 0) + n); if (ELS[i]) { el[i] = tidy(el[i] + n); check(i); } G.save(); },
-    counts: (foe, fight) => !(foe.trial || foe.tale || fight.practice || (fight.byHand ?? 1) < 0.5),
+    counts: (foe, fight) => !(foe.trial || foe.tale || foe.spar || foe.sent || fight.practice || (fight.byHand ?? 1) < 0.5),
     // who counts how much. A watched fight, a tryout or a story fight gives no pieces
     after(foe, fight, who) {
       if (!api.counts(foe, fight)) return null; const r = foe.roam, i = Math.floor((Math.min(300, Math.max(1, who.level || 1)) - 1) / 20), id = who.kin?.race || r?.race;

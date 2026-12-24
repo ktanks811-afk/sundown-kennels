@@ -34,12 +34,13 @@ export function makeAuto({ G, fight: g, calm, onChange }) {
 
   const api = {
     on: false, get flurry() { return flurry; },
-    get allowed() { return !g.net && !g.practice && !g.spar && !g.byHandOnly && g.state !== 'idle'; },
+    get allowed() { return (!g.net || g.sentIn) && !g.practice && !g.spar && !g.byHandOnly && g.state !== 'idle'; },
     get byHand() { return live > 0 ? clamp(1 - watched / live, 0, 1) : 1; },
     // a new fight begins with the player in charge
-    reset() { off.hidden = false; flurry?.drop(); flurry = null; live = watched = 0; api.set(false, true); on.hidden = !api.allowed; },
+    reset() { off.hidden = false; flurry?.drop(); flurry = null; live = watched = 0; api.set(false, true); on.hidden = !api.allowed || !!g.net; },
+    // a pupil sent against another player's (sentIn) stays on their own to the end
     set(want, quiet = false) {
-      want = !!want && api.allowed && g.state !== 'over'; if (want === api.on) return; api.on = want; document.body.classList.toggle('cinema', want); minds = new Map(); next = { flurry: 4 + R() * 3, fly: 9 + R() * 6, land: 0 }; flurry?.end(); if (g.mind) g.mind.plan = null;
+      want = !!want && api.allowed && g.state !== 'over'; if (want === api.on || !want && !quiet && g.net && g.sentIn) return; api.on = want; document.body.classList.toggle('cinema', want); minds = new Map(); next = { flurry: 4 + R() * 3, fly: 9 + R() * 6, land: 0 }; flurry?.end(); if (g.mind) g.mind.plan = null;
       for (const f of [g.hero, g.rival]) if (f) { f.want = null; f.charging = false; } Object.assign(g.ai || {}, { plan: 'wait', t: 0.2, guard: false, charge: false }); g.sky.input.rise = 0; cinema.cut(); if (!quiet) { g.sound?.play(want ? 'read' : 'appear'); onChange?.(want); }
     },
     toggle() { api.set(!api.on); },
@@ -47,12 +48,12 @@ export function makeAuto({ G, fight: g, calm, onChange }) {
     beat(U) { off.hidden = true; if (U.asked === undefined && U.time > U.times.BLOW - 0.17) { U.asked = R() < 0.5; if (U.asked) U.press(); } },
     // every frame of the fight, before anybody moves
     step(dt) {
-      if (g.state !== 'fight') return; off.hidden = false; live += dt; if (!api.on) return; watched += dt; g.view = g.view && g.view.kind === 'face' ? null : g.view; if (g.scene) return; const h = g.hero, r = g.rival, S = g.sky, F = S.flight;
+      if (g.state !== 'fight') return; off.hidden = !!g.net; live += dt; if (!api.on) return; watched += dt; g.view = g.view && g.view.kind === 'face' ? null : g.view; if (g.scene) return; const h = g.hero, r = g.rival, S = g.sky, F = S.flight;
       for (const k in next) next[k] -= dt;
       // a throw across the land: nearly always chased, now and then caught in time
       if (F && F !== api.seen) { api.seen = F; F.aiChase = R() < 0.85 ? 0.3 + R() * 0.25 : 99; F.aiSave = R() < 0.12 ? 0.3 + R() * 0.2 : 99; }
       if (g.lock) { next.tap = (next.tap || 0) + dt; const L = g.lock; L.auto = (L.auto || 0) + dt * [3.6, 5.4, 7.2][g.difficulty] * (0.7 + 0.6 * Math.sin(L.t * 2.4) ** 2); while (L.auto > 1) { L.auto--; lockTap(h); } return; }
-      if (F || S.glide || S.up || g.gang) return;
+      if (F || S.glide || S.up || g.gang || g.net) return;
       // into the sky once both have shown something, and down again after a while
       if (S.allowed && !g.demon?.out && next.fly < 0 && !S.on && (h.form || r.form || next.fly < -8) && !h.wild && !r.wild) { const f = R() < 0.5 ? h : r; if (f.free && f.foe.free) { S.press(f, 'fly'); next.fly = 1; } }
       else if (S.on && next.land < 0 && h.free && r.free) { S.press(h, 'fly'); next.land = 1; }
@@ -100,13 +101,13 @@ export function makeAuto({ G, fight: g, calm, onChange }) {
     const saving = !!W && !!me.form?.race && !me.tamed && !me.tame && !g.net;       // almost enough for the beast
     if (!me.form && me.energy >= me.cost('power') && watched > 2.5) { if (d > 1.7) return go('power')(); if (R() < 0.5) return plan('back', 0.35)(); }
     if (me.form && next1 && me.energy >= me.cost('power') && watched > 8) { if (d > 1.7) return go('power')(); if (R() < 0.5) return plan('back', 0.35)(); }
-    const rich = me.energy >= me.cost('special'), wait = me.form ? saving ? 0.3 : 1 : 0.25;
+    const wild = me.style === 'wild', sly = me.style === 'sly', rich = me.energy >= me.cost('special'), wait = me.form ? saving ? 0.3 : 1 : 0.25;
     if (P.cast < 0 && d > 1.3 && !foe.down) add(rich ? wait * (open ? 5 : 2.6) : 0, () => { P.cast = 3; go('special', 1.1)(); });
     if (P.cast < 0 && !me.grunt) for (const id of me.techs || []) if (techReady(me, id) && !(id === 'cursed' && (me.cursed || me.hp < 380)) && !(id === 'infuse' && me.infused > 0) && !(id === 'palm' && (d > 4 || foe.down)) && !(/threads|freeze|breath/.test(id) && (foe.down || foe.safe > 0)) && !(id === 'realm' && g.realm) && id !== 'shuriken') add(0.9 * wait, () => { P.cast = 2; go(`t:${id}`, 0.9)(); if (id === 'freeze') Object.assign(P, { plan: 'combo', hits: 5, start: true, t: 1.2 }); });
     if (foe.down && !(foe.float > 0)) { add(1.2, plan('charge', 0.5 + R() * 0.4)); add(0.8, plan('circle', 0.4)); }
     else if (d > 3.4) { add(3, plan('close', 0.6)); add(1.5, () => { me.move = P.out.move.copy(to); me.press('dodge'); P.plan = 'close'; P.t = 0.4; }); add(me.energy > 0.3 ? 1.4 : 0, go('shot', 0.35)); add(me.energy < 0.35 ? 2 : 0, plan('charge', 0.6 + R() * 0.5)); }
-    else if (d > 1.9) { add(3, plan('close', 0.5)); add(me.energy > 0.35 ? 1.2 : 0, () => { me.press('vanish'); Object.assign(P, { plan: 'combo', hits: 4, start: true, t: 0.9 }); }); add(0.6, plan('circle', 0.3 + R() * 0.4)); add(0.6, go('shot', 0.3)); add(0.8, go('heavy', 0.5)); }
-    else { add(5, () => { P.plan = 'combo'; P.hits = 4 + Math.floor(R() * 9); me.press('attack'); P.t = 0.6; }); add(1.3, go('heavy', 0.55)); add(0.4, plan('guard', 0.3)); add(0.4, plan('back', 0.3)); }
+    else if (d > 1.9) { add(wild ? 5 : 3, plan('close', 0.5)); add(me.energy > 0.35 ? sly ? 3 : 1.2 : 0, () => { me.press('vanish'); Object.assign(P, { plan: 'combo', hits: 4, start: true, t: 0.9 }); }); add(0.6, plan('circle', 0.3 + R() * 0.4)); add(sly ? 1.6 : 0.6, go('shot', 0.3)); add(wild ? 1.6 : 0.8, go('heavy', 0.5)); }
+    else { add(sly ? 3.6 : wild ? 6.5 : 5, () => { P.plan = 'combo'; P.hits = 4 + Math.floor(R() * 9); me.press('attack'); P.t = 0.6; }); add(1.3, go('heavy', 0.55)); add(me.style === 'steady' ? 0.9 : wild ? 0.1 : 0.4, plan('guard', 0.3)); add(sly ? 1.2 : 0.4, plan('back', 0.3)); }
     let s = R() * C.reduce((q, c) => q + c[0], 0); for (const [w, f] of C) if ((s -= w) <= 0) return f(); P.t = 0.2;
   }
   return api;
