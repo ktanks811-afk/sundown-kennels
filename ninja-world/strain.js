@@ -12,6 +12,7 @@
 //   frameOf(strain)           what it does to the build: { tall, broad, thick, arm, hunch, heavy }, all 0 for somebody who ate nobody
 // Order matters: the same souls eaten the other way round give another name, other mutations and another power.
 import { RACES, raceOf } from './races.js';
+import { rareOf } from './rare.js';
 
 export const MOST = 10;
 const idx = id => RACES.findIndex(r => r.id === id), hash = (h, n) => { h = Math.imul(h ^ (n + 0x9E3779B9 + (h << 6) + (h >>> 2)), 0x5bd1e995); return (h ^ (h >>> 15)) >>> 0; };
@@ -45,7 +46,7 @@ const MID = ['a', 'e', 'o', 'u', 'ai', 'ar', 'ez', 'or', 'ul', 'iv', 'en', 'ax']
 export function strainName(race, s) { const R = raceOf(race); if (!R) return ''; const q = cleanStrain(s); if (!q) return R.name; const F = FRONT[race]; return F[q.root % F.length] + MID[(q.root >>> 8) % MID.length] + END[(q.seed >>> 4) % END.length]; }
 
 // the ninja's own power with that blood in it: the word grows another end with every soul
-export const powerName = (element, s, name = element) => { const q = cleanStrain(s); return q ? name.replace(element, element + END[(q.seed >>> 11) % END.length]) : name; };
+export const powerName = (element, s, name = element) => { const q = cleanStrain(s); return q ? name.replace(element, rareOf(q)?.name || element + END[(q.seed >>> 11) % END.length]) : name; };
 
 export function shares(race, s) {
   const q = cleanStrain(s), L = q ? q.list : [], own = 1.6 + 0.25 * L.length, by = new Map(raceOf(race) ? [[race, own]] : []); for (const o of L) by.set(o.race, (by.get(o.race) || 0) + o.n ** 0.65); const sum = [...by.values()].reduce((a, b) => a + b, 0) || 1; return [...by].map(([id, k]) => ({ race: id, k: k / sum }));

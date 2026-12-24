@@ -1,6 +1,7 @@
 // The loading song. It starts as soon as the game is opened and plays on through the home screen, until the player goes into the world.
 //   A plain audio element, because a phone's silent switch mutes the game's other sounds but not this one.
 //   Phones refuse sound until the first touch, so every touch tries again until it plays.
+//   song.m4a itself is made quiet (about -23 LUFS, Kimari 2026-12-24: "it shouldn't be loud"): an iPhone does not let a page change the volume, so the file has to be.
 const TOUCH = ['touchend', 'pointerup', 'click', 'keydown'], $ = id => document.getElementById(id), audio = new Audio();
 const FILE = 'song.m4a', LOUD = 0.8; let fading = 0, blocked = false, gone = false, over = false, waiting = false, tell = () => {}, now = null;
 const say = () => { if (!waiting && !$('load').classList.contains('said')) $('lmsg').textContent = blocked ? 'Tap for sound' : ''; };

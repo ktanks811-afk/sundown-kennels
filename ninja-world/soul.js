@@ -14,6 +14,7 @@ import { FINAL, finalForm } from './final.js';
 import { cleanStrain, plainSoul, powerName, strainKey, strainName } from './strain.js';
 import { blendGear } from './blend-gear.js';
 import { ensureArt, fusedId } from './blend-art.js';
+import { rareOf } from './rare.js';
 
 export const cleanSoul = cleanStrain; export { plainSoul };
 // pieces of one race that fill its sign: from there on more pieces do not help any further
@@ -57,7 +58,13 @@ function melt(a, plain) {
     f.phases = [a.phases[0], `Strain_${a.race}`, b.phases[2], `Finish_${soul.race}`]; f.gear = blendGear(a.race, soul, a.step, a.mood, pal(mix(a.hair[1], a.hair[0], 0.12), a.glow[1], null, a.glow[0], soul, many)); f.gear.cloak = Math.min(1, most(a.gear.cloak, b.gear.cloak) * 0.8 + 0.3); f.gear.giant = most(a.gear.giant, b.gear.giant); f.bolts = most(f.bolts, f.gear.bolts);
     f.boost = { power: Math.max(a.boost.power, b.boost.power) * 1.03, speed: Math.max(a.boost.speed, b.boost.speed), tough: Math.max(a.boost.tough, b.boost.tough), drain: +(a.boost.drain * 0.94).toFixed(2) };
   }
+  const rare = rareOf(soul); if (rare) wake(f, a, rare);
   return f;
+}
+// three bloods that belong together (rare.js) take the form over: its colours, its name, its special and something nobody else wears. The body stays the blend
+function wake(f, a, r) {
+  const [c, d] = r.glow; f.rare = r.id; f.glow = [...r.glow]; f.many = [c, d, ...f.many.slice(1)]; f.name = a.race ? `${r.name} ${a.name}` : a.name.replace(a.element, r.name); f.hair = [...r.hair]; f.cloth = [mix(a.cloth[0], r.hair[0], 0.5), mix(f.cloth[1], c, 0.55), mix(d, '#ffffff', 0.2)];
+  f.aura = { ...f.aura, kinds: [r.aura, f.aura.kinds[0] === 6 ? 0 : f.aura.kinds[0]], layers: 3, strength: Math.max(f.aura.strength, 0.8) }; f.halo = f.wings = null; f.regalia = r.id; if (f.boost) f.boost = { ...f.boost, power: f.boost.power * 1.04, tough: f.boost.tough * 1.04 };
 }
 
 // ---------- the special of a final form

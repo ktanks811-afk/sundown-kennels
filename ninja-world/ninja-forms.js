@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { raceForm, isRaceId, readId } from './races.js';
 import { buildGear, Shell, idol } from './race-gear.js';
+import { regalia } from './rare-gear.js';
 
 const pick = (r, a) => a[Math.floor(r() * a.length) % a.length];
 const random = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -265,6 +266,7 @@ export class FormFX {
       else g.add(new THREE.Mesh(taper(HORNS[f.horns.kind], 0.021), mats[p % 2]));
       const hold = new THREE.Group(); g.scale.set(s * z, z, z); hold.add(g); hold.userData.snap = 'horn'; at('Head', s * (0.075 + 0.022 * p), 0.185 - 0.045 * p, 0.045 - 0.05 * p, hold);
     }
+    if (f.regalia) regalia(f.regalia, at, f.glow);
     if (f.halo) { const h = haloMesh(f.halo, c1, c2), w = new THREE.Group(); w.add(h); if (!f.halo.behind) w.rotation.x = -1.35; at('Head', 0, f.halo.behind ? 0.20 : 0.50, f.halo.behind ? -0.24 : -0.02, w, t => { h.rotation.z = t * 0.5; h.position.z = 0.012 * Math.sin(t * 2); }); }
     if (f.wings) for (let p = 0; p < f.wings.pairs; p++) for (const s of [1, -1]) {
       const w = wingSide(f.wings.kind, f.wings.span * (1 - 0.22 * p), f.wings.blades, c1, c2), side = new THREE.Group(), hold = new THREE.Group(); side.add(w); side.scale.x = s; hold.add(side); hold.userData.snap = 'wing';

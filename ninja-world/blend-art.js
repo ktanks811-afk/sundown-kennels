@@ -9,6 +9,8 @@ import { RACES, raceOf } from './races.js';
 import { ground, whip } from './race-arts.js';
 import { cleanStrain } from './strain.js';
 import { FORMS } from './ninja-forms.js';
+import { rareBy, rareOf } from './rare.js';
+import { RARE_ART } from './rare-art.js';
 const { V, UP, TAU, ease, smooth, rnd, solid, light, toon, spike, crescent, petal } = TOOLS, mixed = (a, b, k) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
 const lively = (c, k = 0.35) => new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: k, side: THREE.DoubleSide, fog: false }), ELS = [...new Set(FORMS.map(f => f.element))];
 
@@ -68,10 +70,13 @@ const E = {
 };
 const WORD = { kitsora: 'Fox', onikai: 'Thorn', ryuuka: 'Drake', tengari: 'Crow', volfen: 'Storm', gorum: 'Stone', abyssan: 'Tide', kumora: 'Silk', novan: 'Star', yureth: 'Ghost' };
 
-export const fusedId = (own, strain) => { const s = cleanStrain(strain); return `${own}+x${s.v}+${s.race}+${s.last}`; };
+// 'kitsora+rare+zero' for a rare mix (rare.js), which has a special of its own
+export const fusedId = (own, strain) => { const s = cleanStrain(strain), r = rareOf(s); return r ? `${own}+rare+${r.id}` : `${own}+x${s.v}+${s.race}+${s.last}`; };
 const wayOf = own => { const i = RACES.findIndex(r => r.id === own); return T[i >= 0 ? i : Math.max(0, ELS.indexOf(own)) % T.length]; };
+// how a blow of that race ends, for the souls that strike along (surge.js); the shape of its sparks
+export const endingOf = race => E[race], sparkOf = race => M[race].shape;
 export function ensureArt(id) {
-  if (SPECIALS[id]) return id; const [own, x, strong, last] = id.split('+'), v = +x.slice(1), way = wayOf(own), m = M[strong], end = E[last]; if (!m || !end) return id;
+  if (SPECIALS[id]) return id; const [own, x, strong, last] = id.split('+'); if (x === 'rare') { const r = rareBy(strong); if (r) { SIGNATURES[id] = r.move; SPECIALS[id] = RARE_ART[r.id]; } return id; } const v = +x.slice(1), way = wayOf(own), m = M[strong], end = E[last]; if (!m || !end) return id;
   SIGNATURES[id] = `${WORD[strong]}${way.word} ${end.words[v % 2]}`;
   SPECIALS[id] = (fx, o) => {
     const { from, to, floor, dir, hit, colors } = o, [a, b] = colors, third = raceOf(last).glow[0], c = [a, b], n = 5 + v % 5, turn = v % 4 < 2 ? 1 : -1, side = dir.clone().cross(UP), tap = (i, k) => { hit(0.46 / k, false); fx.flash(to, c[i % 2], 0.6); fx.spray(to, [a, b], { n: 8, speed: 5, shape: m.shape, size: 0.06 }); };
