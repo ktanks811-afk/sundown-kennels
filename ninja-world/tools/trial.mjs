@@ -44,5 +44,6 @@ swap('tunes.js', ['.m4a`', '.mp3`']);
 mkdirSync(join(out, 'voice'), { recursive: true });
 for (const f of readdirSync(join(root, 'voice')).filter(f => f.endsWith('.m4a'))) execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(root, 'voice', f), '-map', '0:a', '-map_metadata', '-1', '-b:a', '128k', join(out, 'voice', f.replace('.m4a', '.mp3'))]);
 swap('book-trap.js', ["'voice/first.m4a'", "'voice/first.mp3'"]);
+swap('book-trap3.js', ["'voice/third.m4a'", "'voice/third.mp3'"]);
 swap('book-trap2.js', ["'voice/second.m4a'", "'voice/second.mp3'"]);
 console.log('written to', out);

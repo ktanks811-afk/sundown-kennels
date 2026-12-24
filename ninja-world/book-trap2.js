@@ -18,6 +18,8 @@ export const LINES = [
   [47.08, 48.7, 'mira', 'Now that\u2019s the spirit.'], [48.86, 49.95, 'mira', 'Grab your silver.'], [50.0, 51.0, 'mira', 'We begin now.'],
 ];
 const only = (S, ...ids) => { for (const id in S.a) S.a[id].show(ids.includes(id)); };
+// the next episodes are made of the same things
+export { only, snare, chest, spark, boom, wake, full, horde, sky, HELL, GREEN, GOLD, BLUE, BLACK };
 export const LATE = [0.985, 0], MORNING = [0.045, 0]; const DUSK = [0.645, 0], BLACK = [0.75, 0.35];
 const sky = (S, t) => S.G.explore.sky.hold(...t);
 const camp = S => { sky(S, LATE); only(S, 'rin', 'mira', 'kaito'); S.a.rin.put(-0.05, -1.0, 172).play('S_stand'); S.a.mira.put(0.85, -2.6, -28).play('S_stand'); S.a.kaito.put(-1.0, -2.75, 28).play('S_cross'); };
