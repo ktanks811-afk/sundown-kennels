@@ -76,9 +76,11 @@ export class Coat {
 // ---------- what the player owns
 export function makeBrands(G, kept) {
   const own = new Set(), on = {}, A = () => G.armory; const read = s => { for (const n of Array.isArray(s?.own) ? s.own : []) if (BRANDS[n]) own.add(n); for (const id of BASES) { const k = Math.round(+s?.on?.[id]) || 0; if (k && own.has(brandOf(id, k)?.n)) on[id] ??= k; } }; read(kept);
-  A().arms.brandOf = id => on[id] || 0; const pics = {};
+  let seen = null; const wears = id => seen?.id === id ? seen.k : on[id] || 0; A().arms.brandOf = wears; const pics = {};
   const api = {
-    own, has: n => own.has(n), on: id => on[id] || 0, get line() { return BASES.map(id => (on[id] || 0).toString(11)).join(''); },
+    own, has: n => own.has(n), on: wears, get line() { return BASES.map(id => (on[id] || 0).toString(11)).join(''); },
+    // the shop shows a kind that is not carried: try('katana', 3), try('katana', 0) for the plain one, try() ends it
+    try(id, k = 0) { seen = id ? { id, k } : null; },
     carried: n => { const b = BRANDS[n]; return A().weapon.id === b.base && on[b.base] === b.kind + 1; },
     // the brand goes on, and the weapon it belongs to into the hand; without a brand, the plain weapon is back
     use(n) { const b = BRANDS[n]; if (!own.has(n)) return false; if (!A().owned.has(b.base)) A().grant(b.base); on[b.base] = b.kind + 1; A().use(b.base); return true; }, plain(id) { delete on[id]; G.save(); A().refresh(); },
