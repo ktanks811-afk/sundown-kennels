@@ -82,10 +82,11 @@ const MOODS = ['', 'Raging ', 'True '], HAIRS = ['PowerUp', 'Wild', 'Swept', 'Ma
 export const formName = (race, rank, path = 0) => { const R = typeof race === 'string' ? raceOf(race) : race, t = Math.floor((rank - 1) / 3); return (rank === RANKS && path ? ['', 'Radiant ', 'Eclipse '][path] : MOODS[(rank - 1) % 3]) + R.steps[t]; };
 
 // el: element number 0 to 14, path: 0 none, 1 light, 2 dark
-export const raceId = ({ race, rank, el, path = 0 }) => FIRST + ((el * 3 + path) * RACES_MAX + race) * RANKS + rank - 1;
-const RACES_MAX = 10;
-export const readId = id => { const n = id - FIRST, rank = n % RANKS + 1, a = Math.floor(n / RANKS), race = a % RACES_MAX, b = Math.floor(a / RACES_MAX); return { rank, race, path: b % 3, el: Math.floor(b / 3) }; };
-export const isRaceId = id => Number.isInteger(id) && id >= FIRST && id < FIRST + 45 * RACES_MAX * RANKS && !!RACES[readId(id).race];
+// line: 0 the old race, 1 to 12 one of the new ones that descend from it (clans.js)
+export const raceId = ({ race, rank, el, path = 0, line = 0 }) => FIRST + line * SPAN + ((el * 3 + path) * RACES_MAX + race) * RANKS + rank - 1;
+const RACES_MAX = 10, SPAN = 45 * RACES_MAX * RANKS;
+export const readId = id => { const all = id - FIRST, line = Math.floor(all / SPAN), n = all % SPAN, rank = n % RANKS + 1, a = Math.floor(n / RANKS), race = a % RACES_MAX, b = Math.floor(a / RACES_MAX); return { rank, race, path: b % 3, el: Math.floor(b / 3), line }; };
+export const isRaceId = id => Number.isInteger(id) && id >= FIRST && id < FIRST + 13 * SPAN && !!RACES[readId(id).race];
 
 const PATHS = [null, { hair: ['#e0a83a', '#fffdf2'], glow: ['#ffc640', '#fff3c4'], cloth: ['#cfc6b4', '#d99a1e', '#fff0b8'] }, { hair: ['#050308', '#7a0f2a'], glow: ['#c8102e', '#5a1a8a'], cloth: ['#0b0810', '#3a0a18', '#8a6a7a'] }];
 // base: the first form of the element, for its colours
@@ -114,4 +115,4 @@ export function raceForm(id, base) {
 const KNOWN = { Kaji: 'kitsora', Raika: 'volfen', 'Minato Reef': 'abyssan', Yukio: 'yureth', Hayate: 'tengari', Ganto: 'gorum', Dokumi: 'kumora', Hanae: 'kitsora', Tsukiyo: 'volfen', Asahi: 'novan', Kuro: 'tengari', Shardis: 'gorum', Akane: 'onikai', Reiko: 'yureth', Ryugan: 'ryuuka' };
 export const rivalRace = name => KNOWN[name] || RACES[[...String(name || 'Rival')].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % RACES.length].id;
 // The race form a fighter awakens into, or 0. level: their element form 1 to 300
-export const awakened = ({ race, rank, level, path = 0 }) => { const i = RACES.findIndex(r => r.id === race); return i < 0 || !(rank >= 1) ? 0 : raceId({ race: i, rank: Math.min(RANKS, Math.round(rank)), el: Math.floor((Math.min(300, Math.max(1, level)) - 1) / 20), path: rank >= RANKS ? path : 0 }); };
+export const awakened = ({ race, rank, level, path = 0, line = 0 }) => { const i = RACES.findIndex(r => r.id === race); return i < 0 || !(rank >= 1) ? 0 : raceId({ race: i, rank: Math.min(RANKS, Math.round(rank)), el: Math.floor((Math.min(300, Math.max(1, level)) - 1) / 20), path: rank >= RANKS ? path : 0, line: line || 0 }); };

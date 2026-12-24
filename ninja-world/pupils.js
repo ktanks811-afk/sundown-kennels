@@ -70,9 +70,9 @@ export function makePupils(G, kept) {
   // on their own against somebody about as strong, while the player watches or takes over
   const send = p => {
     const w = whoIs(p), R = G.rival, o = named(person(1 + Math.floor(Math.random() * 9e8), { mine: rankOf(p) })), rank = Math.max(1, Math.min(TOP, rankOf(p) + Math.floor(Math.random() * 3) - 1)), foe = { id: o.id || o.seed, xp: 0, souls: [], weapon: o.weapon };
-    start(p.hall, { sent: true, me: actor(p), name: o.name, palette: o.palette, level: o.el * 20 + rank, stats: statsFor(o.element, G.training.might(rank, o.element)), kin: { race: o.race, rank: Math.max(1, Math.round(rank * 1.25)), path: 0, tier: 0, born: 0 }, weapon: o.weapon, line: o.line, worth: [40, 40, 40], purse: [15, 15, 15], headline: `${w.name} lost`,
+    start(p.hall, { sent: true, me: actor(p), name: o.name, palette: o.palette, level: o.el * 20 + rank, stats: statsFor(o.element, G.training.might(rank, o.element)), kin: { race: o.race, line: o.breed, rank: Math.max(1, Math.round(rank * 1.25)), path: 0, tier: 0, born: 0 }, weapon: o.weapon, line: o.line, worth: [40, 40, 40], purse: [15, 15, 15], headline: `${w.name} lost`,
       onEnd(won) { won ? p.won++ : p.lost++; return pay(p, won ? 220 : 90, won ? 18 : 9); } }, () => { shed(G.hero); shed(R); });
-    dressed(() => { wear(G.hero, p); wear(R, foe); R.evolve(bodyLook({ race: o.race, stage: Math.min(4, 1 + Math.floor(rank / 5)) })); });
+    dressed(() => { wear(G.hero, p); wear(R, foe); R.evolve(bodyLook({ race: o.race, line: o.breed, stage: Math.min(4, 1 + Math.floor(rank / 5)) })); });
   };
   // the clothes change behind the wipe, just before the fight begins
   let change = null; const dressed = f => { change = f; };

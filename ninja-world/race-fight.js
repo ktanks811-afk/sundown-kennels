@@ -6,18 +6,23 @@ import { erupt } from './race-arts.js';
 import { cleanSoul } from './soul.js';
 import { bulk, packStrain, readStrain } from './strain.js';
 import { cleanDna, packDna, readDna } from './final.js';
+import { clanLanded, clanLive, clanMeet, clanSpeed, cleanLine } from './clans.js';
 export const AWAKEN = 30, TIERS = [3, 6, 10], BORN = 5;
 export const tierOf = n => TIERS.filter(t => n >= t).length;
-export const cleanKin = k => { const n = (v, hi) => Math.min(hi, Math.max(0, Math.round(+v) || 0)); return raceOf(k?.race) ? { race: k.race, rank: n(k.rank, 30) || 1, path: n(k.path, 2), tier: n(k.tier, 3), born: n(k.born, BORN), soul: cleanSoul(k.soul), dna: k.dna?.race === k.race ? cleanDna(k.dna) : null } : null; };
+export const cleanKin = k => { const n = (v, hi) => Math.min(hi, Math.max(0, Math.round(+v) || 0)); return raceOf(k?.race) ? { race: k.race, line: cleanLine(k.line), rank: n(k.rank, 30) || 1, path: n(k.path, 2), tier: n(k.tier, 3), born: n(k.born, BORN), soul: cleanSoul(k.soul), dna: k.dna?.race === k.race ? cleanDna(k.dna) : null } : null; };
 // kin written as a short text for the line, and back
-export const packKin = (k, stage = 0) => k ? [k.race, k.rank, k.path, k.tier, k.born, stage, ...(k.soul ? [RACES.findIndex(r => r.id === k.soul.race), k.soul.el] : [])].join('.') + (k.dna || k.soul ? `~${k.dna ? packDna(k.dna) : ''}` : '') + (k.soul ? `~${packStrain(cleanSoul(k.soul))}` : '') : '', readKin = s => { const [plain, code, blood] = String(s || '').split('~'), [race, rank, path, tier, born, stage, eaten, el] = plain.split('.'), k = cleanKin({ race, rank, path, tier, born, soul: readStrain(blood) || (el !== undefined ? { race: RACES[+eaten]?.id, el } : null), dna: readDna(code) }); return k && { ...k, stage: Math.min(5, Math.max(0, Math.round(+stage) || 0)) }; };
+// which of the new races it is, and each soul in it: one digit each at the very end, left out when all of them are old ones
+const packLines = k => { const L = [k.line || 0, ...(cleanSoul(k.soul)?.list || []).map(q => q.line || 0)]; return L.some(Boolean) ? L.map(n => n.toString(13)).join('') : ''; };
+export const packKin = (k, stage = 0) => { const s = packOld(k, stage), l = k ? packLines(k) : ''; return l ? s + '~'.repeat(3 - (s.match(/~/g) || []).length) + l : s; };
+function packOld(k, stage = 0) { return k ? [k.race, k.rank, k.path, k.tier, k.born, stage, ...(k.soul ? [RACES.findIndex(r => r.id === k.soul.race), k.soul.el] : [])].join('.') + (k.dna || k.soul ? `~${k.dna ? packDna(k.dna) : ''}` : '') + (k.soul ? `~${packStrain(cleanSoul(k.soul))}` : '') : ''; }
+export const readKin = s => { const [plain, code, blood, lines = ''] = String(s || '').split('~'), [race, rank, path, tier, born, stage, eaten, el] = plain.split('.'), k = cleanKin({ race, rank, path, tier, born, soul: readStrain(blood) || (el !== undefined ? { race: RACES[+eaten]?.id, el } : null), dna: readDna(code), line: parseInt(lines[0], 13) || 0 }); if (k?.soul) k.soul.list.forEach((q, i) => { const l = cleanLine(parseInt(lines[i + 1], 13)); if (l) q.line = l; }); return k && { ...k, stage: Math.min(5, Math.max(0, Math.round(+stage) || 0)) }; };
 
 // what the two biggest bloods in it can do, a blended ninja can do as well; a final form has that of three races
 const is = (f, race) => f.kin?.race === race || f.surging?.race === race || (f.n.form?.final ? f.n.form.final.a.race === race || f.n.form.final.b.race === race : !!f.kin?.soul && (f.kin.soul.race === race || f.kin.soul.list?.[1]?.race === race)), low = f => 1 - Math.max(0, f.hp) / (f.full || 1000);
 const heal = (f, n) => { if (f.dead || f.puppet || !(n > 0)) return; f.hp = Math.min(f.full || 1000, f.hp + n); f.shown = Math.max(f.shown, f.hp); };
 // strength after race, race form and rebirth
 export function blood(f, s) {
-  const k = f.kin; if (!k) return s; const b = f.n.form?.boost, up = 1 + 0.04 * k.born, novan = is(f, 'novan') ? 1 + 0.22 * low(f) : 1, quick = is(f, 'volfen') ? 1.06 : 1, w = k.soul ? bulk(k.soul) : { power: 1, speed: 1, tough: 1 };
+  const quick2 = clanSpeed(f); if (quick2 !== 1) s = { ...s, speed: s.speed * quick2 }; const k = f.kin; if (!k) return s; const b = f.n.form?.boost, up = 1 + 0.04 * k.born, novan = is(f, 'novan') ? 1 + 0.22 * low(f) : 1, quick = is(f, 'volfen') ? 1.06 : 1, w = k.soul ? bulk(k.soul) : { power: 1, speed: 1, tough: 1 };
   return { power: s.power * (b?.power || 1) * up * novan * w.power, speed: s.speed * (b?.speed || 1) * quick * w.speed, tough: s.tough * (b?.tough || 1) * up * w.tough, drain: s.drain * (b?.drain || 1) };
 }
 // the race form this one awakens into from the form it is in, or 0
@@ -26,11 +31,13 @@ export const nextForm = f => f.kin && !f.asleep && f.n.form && !f.n.form.race &&
 export const cheaper = (f, k) => is(f, 'tengari') && k === 'vanish' ? 4 : 0, rested = f => is(f, 'tengari') ? 0.6 : 1;
 // a blow about to land: how much of it is left
 export function meet(from, to, dmg, S) {
+  dmg = clanMeet(from, to, dmg, S);
   const far = S.skill === 'special' || S.skill === 'shot' || !S.skill; if (is(from, 'ryuuka') && far) dmg *= 1.12; if (from.kin?.path === 2 && S.skill === 'special') dmg *= 1 + 0.05 * from.kin.tier;
   if (is(to, 'gorum') && !S.heavy && !S.special) dmg *= 0.84; if (to.stone > 0) dmg *= 0.5; return dmg;
 }
 // after it has landed
-export function landed(from, to, dmg, guard) {
+export function landed(from, to, dmg, guard, S) {
+  clanLanded(from, to, dmg, guard, S);
   if (guard) return; const g = from.game, k = from.kin; if (!k || g.state !== 'fight') return; const part = (is(from, 'onikai') ? 0.07 : 0) + (k.path === 2 ? 0.015 * k.tier : 0);
   if (part && !(g.practice && from.side)) heal(from, dmg * part); if (is(from, 'kumora') && !to.puppet) to.energy = Math.max(0, to.energy - 0.014);
 }
@@ -41,6 +48,7 @@ export function survives(f) {
 }
 // every moment of the fight
 export function live(f, dt) {
+  if (!f.dead && f.game.state === 'fight') clanLive(f, dt);
   f.dashed = Math.max(0, (f.dashed || 0) - dt); f.stone = Math.max(0, (f.stone || 0) - dt); const k = f.kin; if (!k || f.dead || f.game.state !== 'fight') return; if (is(f, 'kitsora')) f.gain(dt * 0.011); if (k.path === 1) f.gain(dt * 0.003 * k.tier);
   if (is(f, 'abyssan') && (f.charging || f.n.current === 'Guard') && f.hp < (f.full || 1000) && f.fed < 240) { const n = dt * 13; f.fed += n; heal(f, n); }
 }

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { raceForm, isRaceId, readId } from './races.js';
 import { buildGear, Shell, idol } from './race-gear.js';
 import { regalia } from './rare-gear.js';
+import { dressClan } from './clans.js';
 
 const pick = (r, a) => a[Math.floor(r() * a.length) % a.length];
 const random = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -67,7 +68,7 @@ export const FORMS = Array.from({ length: 300 }, (_, i) => makeForm(i + 1));
 const raceForms = new Map();
 export function formOf(id) {
   if (!isRaceId(id)) return FORMS[Math.min(FORMS.length, Math.max(1, Math.round(id) || 1)) - 1];
-  if (!raceForms.has(id)) raceForms.set(id, raceForm(id, FORMS[readId(id).el * 20 + 7])); return raceForms.get(id);
+  if (!raceForms.has(id)) { const { el, line } = readId(id), f = raceForm(id, FORMS[el * 20 + 7]); if (raceForms.size > 900) raceForms.clear(); raceForms.set(id, line ? dressClan(f, line) : f); } return raceForms.get(id);
 }
 
 const NOISE = `

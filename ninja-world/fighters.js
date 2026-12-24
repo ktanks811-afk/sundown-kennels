@@ -16,6 +16,7 @@
 // they are, and the other one comes next; or wait for the winner, who is hurt but worth more.
 //   crowd.bouts                       the places where that goes on right now, near the player
 // A fight carries foe.roam = { tier, rank, race, el, size }.
+import { brandOf } from './brands.js';
 import * as THREE from 'three';
 import { rng } from './kit.js';
 import { loadNinja, FORMS } from './ninja-fighter.js';
@@ -148,9 +149,9 @@ export function makeCrowd(G, W) {
   let near2 = [];
   // ---------- full ninjas for the closest ones
   const pool = []; let making = false; const Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ');
-  const looksOf = p => bodyLook({ race: p.race, stage: Math.max(1, p.stage) }), noShade = n => n.model.traverse(o => { if (o.isSkinnedMesh) o.castShadow = false; });
+  const looksOf = p => bodyLook({ race: p.race, line: p.breed, stage: Math.max(1, p.stage) }), noShade = n => n.model.traverse(o => { if (o.isSkinnedMesh) o.castShadow = false; });
   const body = async () => { making = true; try { const n = await loadNinja(null, { from: hero, moves: hero }); n.show(false); n.travel = false; new Arms(n, G.stage.scene); teach(n); G.stage.scene.add(n.object); pool.push({ n, f: null }); } catch (e) { console.error(e); } making = false; };
-  const embody = f => { const b = pool.find(b => !b.f); if (!b) return; b.f = f; f.body = b; const n = b.n; if (n.form) n.powerDown(); n.object.position.copy(f.at).sub(base); n.dress(tinted(n, looks, f)); n.repaint(f.palette); n.evolve(looksOf(f)); noShade(n); n.arms.equip(f.weapon, { quiet: true }); n.aura.dim = 0.5; n.show(true); b.seen = -1; if (f.tier > 1) n.transform(f.level, { instant: true }); };
+  const embody = f => { const b = pool.find(b => !b.f); if (!b) return; b.f = f; f.body = b; const n = b.n; if (n.form) n.powerDown(); n.object.position.copy(f.at).sub(base); n.dress(tinted(n, looks, f)); n.repaint(f.palette); n.evolve(looksOf(f)); noShade(n); n.arms.brandOf = () => f.brand; n.arms.equip(f.weapon, { quiet: true }); n.aura.dim = 0.5; n.show(true); b.seen = -1; if (f.tier > 1) n.transform(f.level, { instant: true }); };
   const bodies = (L, dt) => {
     if (pool.length < MAX && !making) body(); const near = L.slice(0, MAX + 1).filter((f, i) => f.far < (f.body ? 52 : 44) && (i < MAX || f.body)); for (const b of pool) if (b.f && !near.includes(b.f)) free(b.f); let fresh = 1;
     for (const f of near) { if (!f.body && fresh && pool.some(b => !b.f)) { fresh--; embody(f); } const b = f.body; if (!b) continue; const n = b.n; if (f.starts !== b.seen) { b.seen = f.starts; if (n.moves[f.clip]) { n.rest = n.moves[f.clip].loop ? f.clip : 'Idle'; n.play(f.clip); } } n.speed = f.rate; n.object.rotation.set(f.lean, f.yaw, 0, 'YXZ'); n.object.position.copy(f.at).sub(base); n.travel = false; n.update(dt); n.object.position.copy(f.at).sub(base); if (n.arms.chain) n.arms.chain.root.position.copy(n.object.position); }
@@ -163,7 +164,7 @@ export function makeCrowd(G, W) {
   const label = (L, cam, on) => {
     // names that would lie over a closer one shrink to the sign of their race, or stay away
     let n = 0; const put = [], W2 = G.view.w / 2, H2 = G.view.h / 2; cam.updateMatrixWorld(); for (const f of L) { f.want = on && G.hunt?.wants(f); const want = on && n < 12 && (f.role !== 'gang' || f === f.home.folk.find(o => o.role === 'gang')) && f.far < (f.bout ? 420 : f.tier === 3 ? 900 : f.tier === 2 || f.want ? 320 : 130); if (want) { v.copy(f.at).y += 2.6 + Math.min(4, f.far * 0.012); v.project(cam); } if (!want || v.z > 1 || Math.abs(v.x) > 1.02 || Math.abs(v.y) > 1.02) { if (f.tag) f.tag.hidden = true; continue; } const x = v.x * W2, y = -v.y * H2, clash = w => put.some(([a, b, q]) => Math.abs(a - x) < (q + w) / 2 && Math.abs(b - y) < 34), long = 60 + 7 * Math.max(f.name.length, 14), far = f.far > 60 || clash(long); if (far && clash(32)) { if (f.tag) f.tag.hidden = true; continue; } put.push([x, y, far ? 32 : long]); n++;
-      if (!f.tag) { f.tag = el('div', { className: `foetag soft t${f.tier}` }, el('i', { textContent: f.blood.mark }), el('div', {}, el('b', { textContent: f.name }), el('span', { textContent: `${f.champ ? 'Winner,' : TIERS[f.tier]} ${f.element} ${f.rank}${f.size > 1 ? `, ${f.size} fighters` : ''}`.trim() }), el('u', {}, el('s')))); f.tag.style.setProperty('--race', f.glow[1]); f.tag.style.setProperty('--el', f.glow[0]); tags.append(f.tag); }
+      if (!f.tag) { f.tag = el('div', { className: `foetag soft t${f.tier}` }, el('i', { textContent: f.blood.mark }), el('div', {}, el('b', { textContent: f.name }), el('span', { textContent: `${f.champ ? 'Winner,' : TIERS[f.tier]} ${f.breed ? f.blood.name : f.element} ${f.rank}${f.size > 1 ? `, ${f.size} fighters` : ''}`.trim() }), el('u', {}, el('s')))); f.tag.style.setProperty('--race', f.glow[1]); f.tag.style.setProperty('--el', f.glow[0]); tags.append(f.tag); }
       f.tag.hidden = false; f.tag.classList.toggle('far', far); if (f.bout) { f.tag.classList.add('bout'); f.tag.querySelector('s').style.transform = `scaleX(${lifeOf(f).toFixed(3)})`; } f.tag.classList.toggle('wanted', !!f.want); f.tag.style.transform = `translate(${((v.x + 1) / 2 * G.view.w - G.view.left).toFixed(1)}px,${((1 - v.y) / 2 * G.view.h).toFixed(1)}px) translate(-50%,-100%)`; }
   };
 
@@ -181,11 +182,11 @@ export function makeCrowd(G, W) {
   };
   const scatter = key => { const r = rounds.get(key); if (!r) return; rounds.delete(key); for (const [o, role] of r.was) { o.role = o.job = role; o.wait = R() * 2; o.goal = null; if (net) home(o); play(o, 'Idle'); } r.extra.forEach(leaveOut); if (net) for (const s of new Set([...r.was.keys()].map(o => o.home))) if (s?.folk && ![...rounds.values()].some(q => [...q.was.keys()].some(o => o.home === s))) pair(s); };
   const team = f => f.size > 1 && f.home?.folk ? f.home.folk.filter(o => o.role === 'gang') : [f];
-  const dressUp = (n, p) => { n.dress(tinted(n, looks, p)); n.repaint(p.palette); n.evolve(looksOf(p)); if (n !== G.rival) { n.show(true); n.arms.equip(p.weapon, { quiet: true }); } };
+  const dressUp = (n, p) => { n.dress(tinted(n, looks, p)); n.repaint(p.palette); n.evolve(looksOf(p)); if (n !== G.rival) { n.show(true); n.arms.brandOf = () => p.brand; n.arms.equip(p.weapon, { quiet: true }); } };
   // who they are and what beating them is worth
   const terms = (boss, many) => {
-    const m = mine(), gap = boss.rank - m, roam = { tier: boss.tier, rank: boss.rank, race: boss.race, el: boss.el, size: many }, own = statsFor(boss.element, G.training.might(boss.rank, boss.element)); if (boss.tier) { own.tough *= [1, 1.12, 1.3, 1.6][boss.tier]; own.power *= [1, 1.04, 1.1, 1.18][boss.tier]; }
-    return { title: boss.name, name: boss.name, line: boss.line, palette: boss.palette, level: boss.level, kin: G.kin.race ? { race: boss.race, rank: Math.min(30, Math.round(boss.rank * 1.25)), path: 0, tier: 0, born: 0 } : null, stats: own, difficulty: clamp((gap > 2 ? 2 : gap > -3 ? 1 : 0) + (boss.tier > 1) - (m < 4), 0, 2), ...payOf(roam, m), weapon: boss.weapon, tool: boss.tier ? pick(['star', 'kunai', 'smoke', 'bomb']) : null, roam, once: true };
+    const m = mine(), gap = boss.rank - m, roam = { tier: boss.tier, rank: boss.rank, race: boss.race, breed: boss.breed, brand: brandOf(boss.weapon, boss.brand)?.n ?? -1, el: boss.el, size: many }, own = statsFor(boss.element, G.training.might(boss.rank, boss.element)); if (boss.tier) { own.tough *= [1, 1.12, 1.3, 1.6][boss.tier]; own.power *= [1, 1.04, 1.1, 1.18][boss.tier]; }
+    return { title: boss.name, name: boss.name, line: boss.line, palette: boss.palette, level: boss.level, kin: G.kin.race ? { race: boss.race, line: boss.breed, rank: Math.min(30, Math.round(boss.rank * 1.25)), path: 0, tier: 0, born: 0 } : null, stats: own, difficulty: clamp((gap > 2 ? 2 : gap > -3 ? 1 : 0) + (boss.tier > 1) - (m < 4), 0, 2), ...payOf(roam, m), weapon: boss.weapon, tool: boss.tier ? pick(['star', 'kunai', 'smoke', 'bomb']) : null, roam, once: true };
   };
   // locked on: the fight begins where both are, and goes wherever they fly (roam.js). Of a gang it is only this one, the next comes when they are down
   const duel1 = f => {
@@ -247,7 +248,7 @@ export function makeCrowd(G, W) {
     struck() { if (!nearest || nearest.far > (nearest.sky ? 12 : 4.6)) return false; call(nearest); return true; },
     blast(reach) {
       if (!figs || fight) return; const y = W.facing(), m = mine(), hit = [...all()].filter(f => { const dx = f.at.x - pos.x, dz = f.at.z - pos.z, d = Math.hypot(dx, dz); return !f.dead && f.role !== 'blown' && d < reach && Math.abs(f.at.y - pos.y) < 14 && (d < 5 || (dx * Math.sin(y) + dz * Math.cos(y)) / d > 0.8); }), weak = hit.filter(f => f.rank <= m - 4 && f.tier < 2), strong = hit.filter(f => !weak.includes(f)).sort((a, b) => b.rank - a.rank)[0];
-      for (const f of weak) { if (f.mate) { f.mate.mate = null; f.mate.role = 'train'; f.mate.sky = false; f.mate.lean = 0; f.mate = null; } blow(f, pos); kos++; const roam = { tier: f.tier, rank: f.rank, race: f.race, el: f.el, size: 1 }, pay = payOf(roam, m), worth = Math.round(pay.worth[1] / 2); A().earn(Math.round(pay.purse[1] / 2)); const up = G.grind ? G.grind.ko({ race: f.race, el: f.el, level: f.level, worth }) : G.training.add(worth); if (up) banner(`Level ${up}!`, G.training.form.name); for (const n of G.kin.news()) banner(...n); }
+      for (const f of weak) { if (f.mate) { f.mate.mate = null; f.mate.role = 'train'; f.mate.sky = false; f.mate.lean = 0; f.mate = null; } blow(f, pos); kos++; const roam = { tier: f.tier, rank: f.rank, race: f.race, breed: f.breed, el: f.el, size: 1 }, pay = payOf(roam, m), worth = Math.round(pay.worth[1] / 2); A().earn(Math.round(pay.purse[1] / 2)); const up = G.grind ? G.grind.ko({ race: f.race, breed: f.breed, el: f.el, level: f.level, worth }) : G.training.add(worth); if (up) banner(`Level ${up}!`, G.training.form.name); for (const n of G.kin.news()) banner(...n); }
       if (net && weak.length) { net.send({ k: 'blow', ids: weak.map(f => f.id).slice(0, 20) }); out(weak.map(f => f.id).slice(0, 20)); } if (weak.length) { sound.play('ko'); banner(weak.length > 1 ? `${weak.length} blown away!` : `${weak[0].name} blown away!`, ''); } if (strong) setTimeout(() => { if (!strong.dead && !fight && strong.far < 60) call(strong); }, 700);
     },
     lock, get target() { return target; }, duel1,

@@ -6,6 +6,7 @@
 //   shows.at(x, z)              the fight on that ring, if any; shows.of(id) whether that player is on show, so their usual body stays away
 // A watched fight is a Fight (ninja-fight.js) in which everybody is a puppet: the moves are played here again, so blows, beams, weapons and forms
 // throw their own light, while health and places are only ever what the fighter's own phone says. It has a scene of its own that stands on the ring.
+import { readBrands } from './brands.js';
 import * as THREE from 'three';
 import { loadNinja, setClothFloor, RIVAL } from './ninja-fighter.js';
 import { Fight, Fighter } from './ninja-fight.js';
@@ -112,7 +113,7 @@ export function makeShows(G, { others, send, look, bodyOf, paletteOf, stepsOf, t
         const old = F.cast, L = []; for (const [i, q] of c.f.entries()) {
           const n = bodies[i], f = i === 0 ? F.player : i === 1 ? F.first : old[i] || new Fighter(F, n, q.side), key = JSON.stringify([KINDS[q.name] ? q.name : '', q.own ? [o.key, o.me.kin, o.me.level, o.me.scars] : [q.src, q.paint, q.look], q.own]);
           if (n.dressKey !== key) { let L2 = null; const own = q.own ? o : q.src?.[0] === '@' ? others.get(q.src[1]) || (q.src[1] === mine() ? { me: { outfit: G.maker.outfit, level: G.level, scars: G.horror?.line } } : null) : null; if (own) L2 = await look(own.me.outfit); else if (q.src && STYLES[q.src[0]]) { const [st, c0, c1, c2, h0, h1, skin] = q.src; L2 = tinted(n, X().crowd.looks, { style: st, cloth: [hex(c0), hex(c1), hex(c2)], hair: [hex(h0), hex(h1)], skin: hex(skin) }); } if (show !== s) return; n.dress(L2); n.repaint(q.own ? paletteOf(o.me.outfit, o.me.level) : q.paint || { ...RIVAL.palette }); n.evolve(q.own ? bodyOf(o.me) || null : q.look && bodyLook({ ...q.look, bare: q.look.stage > 4 })); scarred(n, own?.me.scars); fiend(n, q.side ? q.name : '', scene); n.dressKey = key; }
-          n.arms.steps = q.own ? stepsOf(o.me) : () => q.step; n.arms.bond = q.own ? () => tieOf(o.me) : null; n.arms.stages = () => q.life; n.arms.equip(q.weapon, { quiet: true });
+          n.arms.steps = q.own ? stepsOf(o.me) : () => q.step; n.arms.brandOf = q.own ? readBrands(o.me.brand) : null; n.arms.bond = q.own ? () => tieOf(o.me) : null; n.arms.stages = () => q.life; n.arms.equip(q.weapon, { quiet: true });
           const fresh = first || !old.includes(f); f.side = q.side; f.full = q.full; if (fresh) { f.kin = null; f.reset(i ? 1.7 : -1.7, q.level); f.goal = null; } Object.assign(f, { level: q.level, name: q.name || o.me.name, kin: q.kin, tool: q.tool, fuse: q.fuse, techs: f.techs || [], own: statsFor('Ember', 1), ranks: null }); n.arms.tricks.act = { f, foe: f.foe, g: F }; L.push(f);
         }
         F.cast = L; for (let i = L.length; i < bodies.length; i++) bodies[i].show(false); for (const f of L) f.foe ||= L.find(o => o.side !== f.side) || L[1]; L[0].foe ||= L[1]; worn = v; first = false; if (s.pic) picture(s.pic);
