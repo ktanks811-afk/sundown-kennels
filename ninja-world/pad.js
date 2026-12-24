@@ -20,7 +20,7 @@ const SCREENS = {
   map: ['.pin', null], maker: ['#maker .body button, #maker .body input:not([type=color]), #maker .foot button, #makebar button', '#maker .body [aria-pressed=true]'], first: ['#first button, #first input', '#first .go'],
   shop: ['#shop button', '#wares [aria-pressed=true], #goods [aria-pressed=true]'], top: ['#wtop button, #says:not([hidden]) button, #wboard, #event, #meet, #gpsoff, #radiogo', '#meet, #home'], home: ['#home0 button, #side button, #dock button', '#gift, #enter'],
 };
-const CSS = `body.pad :focus-visible:not(.picked){outline:none}body.pad .picked{outline:4px solid #fff!important;outline-offset:2px;box-shadow:0 0 0 9px #1a1238!important;position:relative;z-index:1}body.pad .pin.picked{position:absolute;z-index:3;border-radius:8px;background:#1a1238}body.pad #maker .picked,body.pad #list .picked{outline-offset:-4px;box-shadow:inset 0 0 0 7px #1a1238!important}
+const CSS = `body.pad :focus-visible:not(.picked){outline:none}body.pad .picked{outline:4px solid #fff!important;outline-offset:2px;box-shadow:0 0 0 9px #0d0b14!important;position:relative;z-index:1}body.pad .pin.picked{position:absolute;z-index:3;border-radius:8px;background:#0d0b14}body.pad #maker .picked,body.pad #list .picked{outline-offset:-4px;box-shadow:inset 0 0 0 7px #0d0b14!important}
 body.pad :is(#pad,#wpad,#keys,#moves,#swap,#swapt),body.pad :is(#pad,#wpad,#keys,#moves,#swap,#swapt) *{visibility:hidden}`;
 
 export function makePad(G, { dojo, first, world }) {

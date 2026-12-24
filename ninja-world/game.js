@@ -4,6 +4,7 @@ import { prepare, ready, installButton, stayFresh } from './app.js';
 import { song } from './song.js';
 import { makeVolume } from './volume.js';
 import { listen, arrived, idle } from './press.js';
+import { makeUi } from './ui.js';
 import { arrive, makeAccount } from './account.js';
 const $ = id => document.getElementById(id), KEY = 'ninja-game-v1';
 const start = async saved => { try {
@@ -81,8 +82,10 @@ const start = async saved => { try {
   };
   const account = G.account = makeAccount(G, { bundle: everything, absorb, calm: () => !!explore && atHome() });
 
+  const ui = G.ui = makeUi(G);
+
   // ---------- every frame
-  let last = performance.now(); const pad = makePad(G, { dojo, first, world: () => explore }), step = dt => { pad.step(dt); mode.step(dt); if (mode === explore) G.pupils.step(dt); G.story?.step(dt); G.radio.step(dt); G.origins?.step(dt); G.kin.step(dt, mode === dojo ? dojo.alone() : !G.duel?.on && explore.calm()); }, draw = () => { mode.draw(); G.cutin.draw(renderer); };
+  let last = performance.now(); const pad = makePad(G, { dojo, first, world: () => explore }), step = dt => { pad.step(dt); mode.step(dt); if (mode === explore) G.pupils.step(dt); G.story?.step(dt); G.radio.step(dt); G.origins?.step(dt); G.kin.step(dt, mode === dojo ? dojo.alone() : !G.duel?.on && explore.calm()); }, draw = () => { ui.draw(renderer); mode.draw(); G.cutin.draw(renderer); };
   let shown = false; const loop = t => { if (!shown) return; if (explore && !document.hidden) pacer.frame(t - last); step(Math.min(0.05, Math.max(0, (t - last) / 1000))); last = t; if (!$('atlas').classList.contains('on')) draw(); }; if (!window.__manual) renderer.setAnimationLoop(loop); else { window.__g = { G, step, draw, dojo, setMode, get mode() { return mode; }, get explore() { return explore; } }; }
 
   // ---------- the loading picture stays up until the rival, the clothes and the world are in, and everything has been drawn once: the first drawing of a thing is what makes a phone stutter

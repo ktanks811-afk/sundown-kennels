@@ -162,7 +162,7 @@ export function makeShows(G, { others, send, look, bodyOf, paletteOf, stepsOf, t
       }); for (let i = F.cast.length; i < tags.length; i++) tags[i].hidden = true;
     }
   };
-  document.head.append(Object.assign(document.createElement('style'), { textContent: '.foughttag[hidden]{display:none}.foughttag i{display:block;width:84px;height:9px;margin:3px auto 0;background:#1a1238;border:2px solid #1a1238;transform:skewX(-14deg);overflow:hidden}.foughttag u{display:block;height:100%;transform-origin:0 0;background:linear-gradient(90deg,#35e0e6,#d8ffff);transition:transform .15s}.foughttag.foe u{background:linear-gradient(90deg,#ff3355,#ffb3c0)}' }));
+  document.head.append(Object.assign(document.createElement('style'), { textContent: '.foughttag[hidden]{display:none}.foughttag i{display:block;width:84px;height:9px;margin:3px auto 0;background:#0d0b14;border:2px solid #0d0b14;transform:skewX(-14deg);overflow:hidden}.foughttag u{display:block;height:100%;transform-origin:0 0;background:linear-gradient(90deg,#35e0e6,#d8ffff);transition:transform .15s}.foughttag.foe u{background:linear-gradient(90deg,#ff3355,#ffb3c0)}' }));
 
   let near = [];
   return {

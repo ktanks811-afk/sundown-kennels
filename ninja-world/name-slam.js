@@ -6,8 +6,8 @@ let styled = false; const el = (t, o = {}) => Object.assign(document.createEleme
 const CSS = `#newname{position:fixed;inset:0;z-index:4;pointer-events:none;display:grid;justify-items:center;align-content:end;padding-bottom:7%;overflow:hidden;contain:layout paint}
 #newname em{position:absolute;left:50%;top:44%;font:900 min(74cqh,330px)/1 "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif;color:var(--a);opacity:0;translate:-50% -50%;mix-blend-mode:screen}
 #newname p{margin:0;display:flex;transform:rotate(-4deg);transform-origin:50% 100%;font:400 var(--z)/1 Bangers,Impact,sans-serif;white-space:nowrap}
-#newname p b{font-weight:400;color:#fff;-webkit-text-stroke:.13em #1a1238;paint-order:stroke fill;opacity:0;text-shadow:0 .07em 0 var(--a)}#newname.rare p b{color:var(--b);text-shadow:0 .07em 0 var(--a),0 0 .5em var(--a)}
-#newname span{font:400 30px/1.1 Bangers,Impact,sans-serif;color:var(--b);-webkit-text-stroke:5px #1a1238;paint-order:stroke fill;transform:rotate(-4deg);opacity:0;margin-top:6px}`;
+#newname p b{font-weight:400;color:#fff;-webkit-text-stroke:.13em #0d0b14;paint-order:stroke fill;opacity:0;text-shadow:0 .07em 0 var(--a)}#newname.rare p b{color:var(--b);text-shadow:0 .07em 0 var(--a),0 0 .5em var(--a)}
+#newname span{font:400 30px/1.1 Bangers,Impact,sans-serif;color:var(--b);-webkit-text-stroke:5px #0d0b14;paint-order:stroke fill;transform:rotate(-4deg);opacity:0;margin-top:6px}`;
 export function slamName({ mark, name, under = '', colors, rare = false, calm = false, wait = 0, onHit }) {
   if (!styled) { styled = true; document.head.append(el('style', { textContent: CSS })); } document.getElementById('newname')?.remove();
   const root = el('div', { id: 'newname', className: rare ? 'rare' : '' }), sign = el('em', { textContent: mark, ariaHidden: 'true' }), line = el('p', { ariaLabel: name }), small = el('span', { textContent: under }), L = [...name].map(c => el('b', { textContent: c === ' ' ? '\u00a0' : c })); line.append(...L); root.append(sign, line, small); root.setAttribute('aria-live', 'polite');

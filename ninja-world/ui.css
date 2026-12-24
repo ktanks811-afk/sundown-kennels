@@ -1,0 +1,76 @@
+/* The manga look, laid over the styles in index.html: black ink, white paper, printed dots, and one loud colour per thing. */
+#game{--paper:#fff8ec;--red:#ff2b3d;--dots:radial-gradient(circle,#ffffff17 1.1px,#0000 1.500px) 0 0/7px 7px;--cut:cubic-bezier(.2,1.25,.35,1)}
+
+/* ---------- pictures on buttons */
+.ic::before{content:"";display:block;width:24px;height:24px;margin:0 auto 1px;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat;pointer-events:none}
+
+/* ---------- the home screen is a page of a manga: every way to play is a panel */
+@container (orientation:landscape){
+#home0{left:18px;top:12px}#home0 h1 img{width:clamp(200px,33cqw,420px)}#home0 .train{margin-top:8px}#home0 .line{max-width:31cqw}
+body:not(.nopower) #home0 .coins{position:static;margin-top:5px}
+#game :is(#enter,#hstory,#online,#hwaves,#orgo,#make,#drills,#toshop,#fight,#hfriends){--edge:var(--paper);--d:calc(var(--h)*.2cqh);--at:calc(var(--x)*1cqw - (var(--y) + var(--h))*.2cqh);position:fixed;z-index:0;isolation:isolate;box-sizing:border-box;left:var(--at);top:calc(var(--y)*1cqh);width:calc(var(--w)*1cqw + var(--d));height:calc(var(--h)*1cqh);min-width:0;min-height:0!important;margin:0;padding:0 0 9px 16px;border:0;border-radius:0;transform:none;overflow:hidden;display:flex;align-items:flex-end;text-align:left;pointer-events:auto;background:var(--edge);color:#fff;font:400 clamp(20px,7.2cqh,40px)/.95 Bangers,Impact,sans-serif;letter-spacing:.03em;-webkit-text-stroke:6px #0d0b14;paint-order:stroke fill;clip-path:polygon(var(--d) 0,100% 0,calc(100% - var(--d)) 100%,0 100%);box-shadow:none;animation:panelin .42s calc(var(--n)*.05s) var(--cut) backwards}
+#game :is(#hstory,#orgo,#hfriends){width:calc(100cqw + var(--r) - var(--at))!important;clip-path:polygon(var(--d) 0,100% 0,100% 100%,0 100%)!important}
+#game #enter{--x:47;--y:-1;--w:31.500;--h:49;--n:0;font-size:clamp(34px,13cqh,72px);padding:0 0 12px 20px}#game #hstory{--x:79.200;--y:-1;--w:20;--h:49;--n:1}
+#game #online{--x:47;--y:49.500;--w:20;--h:26;--n:2}#game #hwaves{--x:67.700;--y:49.500;--w:20;--h:26;--n:3}#game #orgo{--x:88.400;--y:49.500;--w:20;--h:26;--n:4}
+#game #make{--x:47;--w:12;--n:5}#game #drills{--x:59.700;--w:12;--n:6}#game #toshop{--x:72.400;--w:12;--n:7}#game #fight{--x:85.100;--w:12;--n:8}#game #hfriends{--x:97.800;--w:12;--n:9}
+#game :is(#make,#drills,#toshop,#fight,#hfriends){--y:77;--h:24;padding:0 var(--d) 8px 0;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:700 clamp(14px,4.200cqh,20px)/1 "Barlow Condensed",sans-serif;letter-spacing:0;-webkit-text-stroke:0;text-align:center}
+#game #hfriends{padding-right:var(--r)}
+#home0 h1{animation-delay:.05s}
+/* the picture inside the paper edge, and the sign printed over it */
+#game :is(#enter,#hstory,#online,#hwaves,#orgo)::before{content:"";position:absolute;z-index:-1;inset:3px 4px;background:var(--pic) center/cover;clip-path:polygon(var(--d) 0,100% 0,calc(100% - var(--d)) 100%,0 100%);animation:none;transform:none;width:auto}
+#game :is(#hstory,#orgo)::before{right:0;clip-path:polygon(var(--d) 0,100% 0,100% 100%,0 100%)}
+#game :is(#enter,#hstory,#online,#hwaves,#orgo)::after{content:var(--sign);position:absolute;z-index:-1;left:auto;bottom:auto;right:calc(var(--d)*.4 + 12px);top:8px;width:auto;height:auto;padding:0;border:0;background:none;color:#fff;font:900 clamp(26px,10cqh,54px)/1 "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif;-webkit-text-stroke:5px #0d0b14;paint-order:stroke fill;transform:rotate(6deg);animation:none}
+#game #orgo::after,#game #hstory::after{right:calc(var(--r) + 14px)}
+#enter{--pic:linear-gradient(#0000 55%,#0d0b14c0),url(art/world.jpg);--sign:"\754c"}#hstory{--pic:linear-gradient(#0000 60%,#0d0b14a0),url(art/story.jpg);--sign:"\7269"}#online{--pic:url(art/online.jpg);--sign:"\6226"}#hwaves{--pic:url(art/waves.jpg);--sign:"\9b54"}
+#orgo{--pic:var(--dots),linear-gradient(120deg,var(--glow),color-mix(in srgb,var(--glow) 35%,#0d0b14) 75%);--sign:"\6e90"}
+#game :is(#make,#drills,#toshop,#fight,#hfriends){background:var(--dots),linear-gradient(115deg,#2b2735,#0d0b14 70%);border-top:4px solid var(--glow)}#game :is(#make,#drills,#toshop,#fight,#hfriends)::before{width:clamp(26px,9cqh,44px);height:clamp(26px,9cqh,44px);margin:0;color:var(--paper)}
+#game #hfriends[data-n]:not([data-n="0"])::after{right:calc(var(--r) + 10px);top:6px}
+#game :is(#enter,#hstory,#online,#hwaves).later{opacity:1}#game :is(#enter,#hstory,#online,#hwaves).later::before{filter:grayscale(1) brightness(.6)}#game :is(#make,#drills,#toshop,#fight).later{opacity:1;color:#ffffff80}
+#game :is(#enter,#hstory,#online,#hwaves,#orgo,#make,#drills,#toshop,#fight,#hfriends):is(:active,.down,.picked){--edge:#ffd23f;scale:.97;filter:brightness(1.2)}
+#game :is(#enter,#hstory,#online,#hwaves).wanted{--edge:#ffd23f}
+/* what stays beside the ninja */
+#dock{right:auto;width:auto;left:0;padding:0;display:block}#forms{position:fixed;left:14px;bottom:14px;width:calc(37cqw - 14px);padding:0}
+#game #side .mute{position:fixed;left:16px;bottom:72px;width:48px;min-width:0;height:44px;padding:0;margin:0;font-size:0;border:2px solid var(--paper);background:#0d0b14}#side .mute::before{margin:auto}
+#game #side #music{position:fixed;left:72px;bottom:72px;width:150px;height:44px;margin:0;border:2px solid var(--paper);background:#0d0b14}
+}
+@keyframes panelin{from{translate:60cqw 0;opacity:0}}
+#pick,#power{border:2px solid var(--paper)!important}#power{background:linear-gradient(#ff5262,#c3102a)!important}
+
+/* ---------- boxes, tabs and buttons everywhere else */
+dialog:not(#account){background:var(--dots),linear-gradient(160deg,#221f2c,#0d0b14 55%)!important;border:3px solid var(--paper)!important;border-radius:0!important;box-shadow:9px 9px 0 #000000a0}
+#shade{background:#0009 radial-gradient(circle,#0000 1.500px,#0008 1.600px) 0 0/6px 6px}
+dialog h2{color:var(--paper)}dialog h2:not(#achead)::after{content:"";display:block;height:4px;width:min(100%,3.200em);margin-top:4px;background:var(--red);transform:skewX(-40deg);transform-origin:0 0}
+button.go,#game .go:not(#enter,#hstory,#online,#hwaves){background:linear-gradient(#ffe777,#ffb01f);color:#0d0b14;border-color:#0d0b14;box-shadow:inset 0 2px 0 #fff9,inset 0 -4px 0 #b55f0090;font-weight:700}
+dialog button:not(.go):not([style]){box-shadow:inset 0 1px 0 #ffffff2e}
+#ortabs button,#racetabs button,#nettabs button,#ulttabs button{border:2px solid #0d0b14;background:#1e1b27}#game :is(#ortabs,#racetabs,#nettabs,#ulttabs) :is([aria-selected=true],[aria-pressed=true]){background:var(--paper);color:#0d0b14;box-shadow:0 4px 0 var(--red)}
+#wtop button,#quit,#flee{border:2px solid #fff8ec90}#quit,#flee{background:linear-gradient(#ff5262,#c3102a)}
+#mini{border-color:var(--paper);box-shadow:0 0 0 4px #0d0b14}
+
+/* ---------- round buttons of a fight and of the world */
+#acts button,#air button,#keys button,#moves button,#beast,#lockon{border:2px solid #ffffffd0;box-shadow:0 0 0 3px #0d0b14b0,inset 0 5px 9px #ffffff2b,inset 0 -7px 12px #0009}
+#game :is(#acts,#air,#keys,#moves) .ic{font-size:11.500px;letter-spacing:.01em}#game #boost.ic{font-size:19px!important}
+#game #acts .hit{font-size:19px;font-family:Bangers,Impact,sans-serif;font-weight:400;letter-spacing:.04em;background:radial-gradient(circle at 38% 28%,#fff3b0,#ffd23f 42%,#f08a00);border-color:#fff}#acts .hit::before{width:42px;height:42px}#boost::before{width:34px;height:34px}
+#acts .sig,#cast{background:radial-gradient(circle at 38% 28%,#ff8a94,#e3192f 50%,#8d0819)!important;border-color:#fff}
+#acts button:is(.held,:active),#air button:is(.held,:active),#moves button:active,#keys button.on{background:#fff!important;color:#0d0b14!important;box-shadow:0 0 0 4px var(--glow),0 0 22px var(--glow)!important}
+#stick,#wpad{background:radial-gradient(circle,#0d0b1430 45%,#0d0b14a0);border:2px solid #ffffffc0;box-shadow:0 0 0 3px #0d0b1490}#stick i,#wpad i{background:radial-gradient(circle at 40% 30%,#fff,#d8d0c4);box-shadow:0 3px 0 #0009}
+
+/* ---------- the bars of a fight: faces, and blades instead of boxes */
+.mug{display:none}.mug.on{display:block;position:absolute;top:0;left:0;width:56px;height:56px;background:#0d0b14;border:3px solid var(--paper);box-shadow:0 0 0 2px #0d0b14;transform:skewX(-9deg)}.who:last-child .mug.on{left:auto;right:0;transform:skewX(9deg)}
+#hud .who{position:relative;align-content:start}#hud .who:has(.mug.on){padding-left:68px}#hud .who:last-child:has(.mug.on){padding-left:0;padding-right:68px}
+#hud .who b{font:400 19px/1 Bangers,Impact,sans-serif;letter-spacing:.04em;-webkit-text-stroke:4px #0d0b14;paint-order:stroke fill}
+#hud .hp{height:22px;border:0;border-radius:0;transform:none;padding:0;background:var(--paper);clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,6px 100%)}#hud .who:last-child .hp{clip-path:polygon(0 0,100% 0,calc(100% - 6px) 100%,26px 100%)}
+#hud .hp::before{content:"";position:absolute;inset:2px 3px;background:#0d0b14;clip-path:inherit}#hud .hp i{inset:3px 4px;border-radius:0}#hud .hp .lag{background:var(--red)}#hud .hp .now{background:linear-gradient(#ffffffb0 0 18%,#fff0 19%),linear-gradient(90deg,#ff9d1c,#ffe24a)}#hud .who:last-child .hp .now{background:linear-gradient(#ffffffb0 0 18%,#fff0 19%),linear-gradient(270deg,#ff9d1c,#ffe24a)}#hud .hp.low .now{background:linear-gradient(#ffffffa0 0 18%,#fff0 19%),#ff2b3d!important}
+#hud .en{height:11px;border:0;border-radius:0;background:#0d0b14d0;padding:2px;-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(20% - 4px),#0000 calc(20% - 4px) 20%);mask:repeating-linear-gradient(90deg,#000 0 calc(20% - 4px),#0000 calc(20% - 4px) 20%)}#hud .en .now{inset:2px;background:linear-gradient(#fff9 0 30%,#fff0 31%),var(--c,#35c8ff)}#hud .en.ready .now{background:#ffe24a}
+body.cinema .mug.on{display:none}body.cinema #hud .who{padding:0!important}
+#banner b{color:var(--red);-webkit-text-stroke:0;paint-order:normal;text-shadow:0 0 1px #fff,3px 0 #fff,-3px 0 #fff,0 3px #fff,0 -3px #fff,2px 2px #fff,-2px -2px #fff,2px -2px #fff,-2px 2px #fff,8px 8px 0 #0d0b14}
+#combo{color:#ffe24a}
+#view.inked{animation:inked .26s steps(1)}@keyframes inked{0%{filter:grayscale(1) contrast(9) invert(1)}40%{filter:grayscale(1) contrast(9)}75%{filter:grayscale(1) contrast(3)}}
+
+/* ---------- the versus page */
+#versus{position:fixed;inset:0;left:calc(-1*var(--l));right:calc(-1*var(--r));z-index:1;pointer-events:none;overflow:hidden;animation:vsout 1.480s linear both}#versus[hidden]{display:none}@keyframes vsout{0%,84%{opacity:1;scale:1}100%{opacity:0;scale:1.25}}
+#versus .side{position:absolute;inset:0;background:var(--paper);clip-path:polygon(0 0,57% 0,43% 100%,0 100%);animation:vsleft .3s cubic-bezier(.1,.9,.3,1) both}#versus .s1{clip-path:polygon(calc(57% + 7px) 0,100% 0,100% 100%,calc(43% + 7px) 100%);animation-name:vsright}@keyframes vsleft{from{translate:-60% 0}}@keyframes vsright{from{translate:60% 0}}
+#versus canvas{position:absolute;top:0;left:-3%;width:58%;height:100%;object-fit:cover;filter:contrast(1.18) saturate(1.25);animation:vsnear 1.500s linear both}#versus .s1 canvas{left:auto;right:-3%}@keyframes vsnear{from{scale:1.02}to{scale:1.12}}
+#versus .side::after{content:"";position:absolute;inset:0;background:radial-gradient(circle,#0d0b1470 1.300px,#0000 1.700px) 0 0/6px 6px,linear-gradient(#0000 55%,#0d0b14e0);-webkit-mask:linear-gradient(#0002,#000);mask:linear-gradient(#0002,#000)}
+#versus b{position:absolute;z-index:1;left:calc(var(--l) + 22px);bottom:20px;max-width:40%;font:400 clamp(34px,14cqh,74px)/.9 Bangers,Impact,sans-serif;letter-spacing:.02em;color:#fff;-webkit-text-stroke:8px #0d0b14;paint-order:stroke fill;transform:rotate(-4deg)}#versus .s1 b{left:auto;right:calc(var(--r) + 22px);text-align:right}
+#versus em{position:absolute;left:50%;top:50%;translate:-50% -50%;font:400 clamp(80px,38cqh,190px)/1 Bangers,Impact,sans-serif;color:var(--red);text-shadow:4px 0 #fff,-4px 0 #fff,0 4px #fff,0 -4px #fff,3px 3px #fff,-3px -3px #fff,3px -3px #fff,-3px 3px #fff,10px 10px 0 #0d0b14;animation:slamin .28s .22s cubic-bezier(.3,.8,.4,1) backwards}
+@media(prefers-reduced-motion:reduce){#game *,#game *::before,#game *::after{animation:none!important}}

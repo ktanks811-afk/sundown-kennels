@@ -25,7 +25,8 @@ export function makeDojo(G) {
     const { w, h } = view; camera.near = 0.1; camera.far = 200; camera.aspect = w / h;
     if (making()) { const side = w > h; camera.setViewOffset(w, h, side ? w * .29 : 0, side ? h * .06 : h * .27, w, h); return 5; }
     if (G.framing) { camera.setViewOffset(w, h, w > h ? w * G.framing : 0, w > h ? 0 : -h * .2, w, h); return 5; }
-    const f = fighting(), below = f ? (w > h ? 0 : Math.min(h * 0.3, 230)) : $('dock').offsetHeight, above = f && w > h ? 64 : Math.min(90, h * 0.1); camera.setViewOffset(w, h, 0, (below - above) / 2, w, h);
+    const f = fighting(), page = !f && w > h, below = f ? (w > h ? 0 : Math.min(h * 0.3, 230)) : page ? 34 : $('dock').offsetHeight, above = f && w > h ? 64 : Math.min(90, h * 0.1); // the manga page fills the right half of the home screen, so the ninja stands in the left one
+    camera.setViewOffset(w, h, page ? w * .255 : 0, (below - above) / 2, w, h);
     return Math.max(2.45 * h / Math.max(200, h - below - above), 1.75 * h / w) / (2 * Math.tan(Math.PI / 12));
   };
   const home = () => { camera.fov = 30; const d = Math.min(8.8, place() * 0.93), p = hero.object.position; camera.position.copy(p).add(controls.v.set(0.42 * d, 0.68, 0.90 * d)); controls.target.copy(p).setY(1.02); controls.spin.set(0, 0); controls.update(); };

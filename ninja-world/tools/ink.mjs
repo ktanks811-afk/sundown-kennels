@@ -1,0 +1,6 @@
+// node tools/ink.mjs   turns the old violet of the menus into the black, white and grey of the manga look. Safe to run again after merging older work.
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+const root = new URL('../', import.meta.url), MAP = { '1a1238': '0d0b14', '33246b': '2b2735', '2a1c5c': '1e1b27', '2a2150': '1e1b27', '211648': '17141f', '120c2c': '07060b', '0f0a24': '07060b', '44308c': '3b3548', '7d6cc0': '8f889f', b9aee6: 'bdb6c9', b9add9: 'bdb6c9', '5b4f86': '5a5466', c9c0ea: 'cfc9da', d9d0ff: 'efe9e0', e6dcff: 'efe9e0' };
+// models and scenery keep their colours
+const SCENE = /^(ninja-|race-(?!arts)|rare-|titan|world|places|beast|blend-|book-|story-(cast|scene|fx|horde|rune|snare)|cloth|crowd|figures|physique|horror-body|demon-body|final-gear|final-scene|stage|sw\.js|weather|scars|camps|grounds|hall|wreck)/;
+let n = 0; for (const f of readdirSync(root).filter(f => /\.(js|html)$/.test(f) && !SCENE.test(f))) { const was = readFileSync(new URL(f, root), 'utf8'), now = was.replace(new RegExp(`#(${Object.keys(MAP).join('|')})`, 'g'), (_, c) => `#${MAP[c]}`); if (now !== was) { writeFileSync(new URL(f, root), now); n++; } } console.log(`${n} files changed`);
