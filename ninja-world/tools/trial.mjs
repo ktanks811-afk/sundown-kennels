@@ -37,7 +37,7 @@ swap('game.js', ['  // ---------- sound, sleep and touch', `  // ---------- only
 // Claude pages take mp3, not m4a
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(root, 'song.m4a'), '-map', '0:a', '-map_metadata', '-1', '-b:a', '160k', join(out, 'song.mp3')]);
 swap('account.js', ['self.__accounts ?? true', 'false']); // no servers there, so accounts stay on the device
-swap('song.js', ["'song.m4a'", "'song.mp3'"]);
+swap('song.js', ["'song.m4a'", "'song.mp3'"], ['.m4a`', '.mp3`']);
 mkdirSync(join(out, 'songs'), { recursive: true });
 for (const f of readdirSync(join(root, 'songs')).filter(f => f.endsWith('.m4a'))) execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(root, 'songs', f), '-map', '0:a', '-map_metadata', '-1', '-b:a', '128k', join(out, 'songs', f.replace('.m4a', '.mp3'))]);
 swap('tunes.js', ['.m4a`', '.mp3`']);
