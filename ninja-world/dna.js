@@ -39,7 +39,7 @@ export function makeDna(G, { el, tile, row, paint, press, turn }) {
   document.head.append(el('style', { textContent: CSS })); const { build: B, sound, motion, kin: K, training: T, calm } = G, big = el('b'), kind = el('span'), left = el('em'), corner = el('div', { id: 'orovr' }, big, el('div', {}, kind, left));
   let sheet = 'build', pick = '', cells = {}, strip = null, clock = 0, flare = 0, hold = 0, held = false, wood = null, chosen = -1, nav = null, helix = null;
   const color = a => GROUPS[a.g][1], attr = id => ATTRS.find(a => a.id === id), frac = v => (v - BASE) / SPAN;
-  const strands = () => { const L = B.bloods().map(r => raceOf(r).glow[0]); if (!L.length) L.push(G.glow[0]); if (L.length < 2) L.push(raceOf(K.race)?.glow[1] || hue(T.element)[0]); return L; };
+  const strands = () => { const L = B.bloods().map(r => raceOf(r).glow[0]); if (!L.length) L.push(G.glow[0]); if (L.length < 2) L.push(K.blood?.glow[1] || hue(T.element)[0]); return L; };
   const refresh = () => {
     const n = B.left(); big.textContent = B.overall; kind.textContent = B.name.replace(' ', '\n'); left.textContent = n ? `${n} DNA ${n === 1 ? 'point' : 'points'}` : ''; const born = Object.fromEntries(B.gifts().map(g => [g[0], 1]));
     for (const id in cells) { const c = cells[id], v = B.at(id); c.b.style.setProperty('--k', frac(v)); c.b.style.setProperty('--cap', Math.min(1, frac(B.cap(id)))); c.n.textContent = v; c.b.className = `${v >= GENE ? 'gene ' : ''}${born[id] ? 'born' : ''}`; c.b.setAttribute('aria-pressed', id === pick); c.b.setAttribute('aria-label', `${attr(id).name} ${v} of ${B.cap(id)}`); }
@@ -63,7 +63,7 @@ export function makeDna(G, { el, tile, row, paint, press, turn }) {
   // ---------- the family tree: the own blood runs through it, and every eaten soul comes in as a strand, in the order they were eaten. A strand is as thick and as bright as its share of the body
   const STEP = 47, HEAD = 62;
   const tree = () => {
-    const own = raceOf(K.race), L = own ? K.tree() : [], c0 = own?.glow[0] || G.glow[0], inner = el('div', { className: 'dbranches' }), cv = el('canvas'), box = el('div', { className: 'dtree' }, cv, inner), info = el('div', { className: 'dsoul' }), last = L.at(-1), top = Math.max(0.01, ...L.map(q => q.share)); wood = { cv, box, L, c0, top, wide: 0 }; wood.wide = HEAD + L.length * STEP + 60; inner.style.width = `${wood.wide}px`;
+    const own = K.blood, L = own ? K.tree() : [], c0 = own?.glow[0] || G.glow[0], inner = el('div', { className: 'dbranches' }), cv = el('canvas'), box = el('div', { className: 'dtree' }, cv, inner), info = el('div', { className: 'dsoul' }), last = L.at(-1), top = Math.max(0.01, ...L.map(q => q.share)); wood = { cv, box, L, c0, top, wide: 0 }; wood.wide = HEAD + L.length * STEP + 60; inner.style.width = `${wood.wide}px`;
     const tell = (i, moved) => {
       chosen = i; const q = L[i], first = i < 0; info.style.setProperty('--c', q ? q.c[0] : c0);
       if (first) info.replaceChildren(el('div', {}, el('b', { textContent: own ? K.name : 'Human' }), el('span', { textContent: !own ? 'No race yet' : last ? `${L.length === 1 ? 'One soul' : `${K.souls.length} souls`} in ${own.name} blood` : `Pure ${own.name} blood` })), ...last ? [el('div', {}, el('b', { textContent: last.move }), el('span', { textContent: 'Special' }))] : []);
@@ -97,7 +97,7 @@ export function makeDna(G, { el, tile, row, paint, press, turn }) {
   };
   S.genes = () => {
     const f = T.form, p = K.race && K.progress(), F = K.final?.dna, U = G.ultimate.recipe, R = G.grind, cards = ATTRS.map(a => { const v = B.at(a.id), on = v >= GENE; return card(a.gene[0], on ? a.gene[1] : `${a.name} ${v}/${GENE}`, { c: color(a), part: Math.min(1, (v - BASE) / (GENE - BASE)), off: !on }); });
-    return [row(3, ...cards), row(2, tile('form', '', `Form ${f.rank}`, f.name, () => press('pick'), { part: T.part, color: f.glow[0] }), tile('raceform', '', p ? `Race form ${p.level}` : 'Race form', p ? formName(K.race, p.level, K.path) : 'Choose', () => K.page(p ? 'forms' : 'race'), { part: p ? p.part : 0, at: R.open('awaken') ? 0 : R.at('awaken'), color: raceOf(K.race)?.glow[0] }), tile('final', '', 'Final form', F ? finalName(F) : 'None', () => K.page('final'), { color: F ? trioOf(F)[0] : '' }), tile('ult', '', 'Ultimate', U.name, () => press('hult'), { at: R.open('ult') ? 0 : R.at('ult'), color: hue(U.el)[0] }))];
+    return [row(3, ...cards), row(2, tile('form', '', `Form ${f.rank}`, f.name, () => press('pick'), { part: T.part, color: f.glow[0] }), tile('raceform', '', p ? `Race form ${p.level}` : 'Race form', p ? formName(K.race, p.level, K.path) : 'Choose', () => K.page(p ? 'forms' : 'race'), { part: p ? p.part : 0, at: R.open('awaken') ? 0 : R.at('awaken'), color: K.blood?.glow[0] }), tile('final', '', 'Final form', F ? finalName(F) : 'None', () => K.page('final'), { color: F ? trioOf(F)[0] : '' }), tile('ult', '', 'Ultimate', U.name, () => press('hult'), { at: R.open('ult') ? 0 : R.at('ult'), color: hue(U.el)[0] }))];
   };
   S.body = () => {
     const H = G.horror, h = H.keep().horror, arm = ARMS[K.race || 'onikai'], b = readBuild(B.line), s = blood({ kin: K.fight(), n: { form: null }, hp: 1000 }, T.stats()), top = statsFor('Dragon', 1), RED = '#ff3a50', grows = k => H.ready(k) ? 'Ready' : `In ${h[k]} ${h[k] === 1 ? 'win' : 'wins'}`;
