@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { PRICE } from './armory.js';
 import { GAIN, MATS } from './forge.js';
+import { GIFTS } from './bond.js';
 import { WEAPONS, TOOLS } from './ninja-weapons.js';
 const $ = id => document.getElementById(id), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const NOTE = { kunai: 'Straight and fast', star: 'Three at once', bomb: 'Blows up', smoke: 'Blinds the rival', wind: 'Comes back and hits twice', food: 'Gives health back' };
@@ -12,7 +13,7 @@ export function makeMarket(G) {
   const { hero, sound, fx, view, motion, calm } = G, A = G.armory; let on = false, item = null, done = null, queue = [], idle = 0, spin = 0, spinV = 0, grab = null, wide = 0, shake = 0, clock = 0, last = '', built = false; const at = V(), f1 = V(), f2 = V();
   const isTool = x => TOOLS.includes(x), full = v => Math.min(100, Math.max(4, v * 100)) + '%';
   const label = () => {
-    const w = item, tool = isTool(w), has = A.owned.has(w.id), now = has && (tool ? A.tool : A.weapon) === w, b = $('buy'); const step = A.step(w.id), cost = A.needs(w.id); $('shopname').textContent = A.nameOf(w); $('shopart').textContent = tool ? NOTE[w.id] : w.id === 'living' && has ? `${w.art}, level ${A.life.level}` : w.art; $('shopstats').classList.toggle('alive', w.id === 'living' && has); $('shopstats').style.setProperty('--fed', A.life.part); $('shop').style.setProperty('--glow', A.colorOf(w) || '#ffd23f'); $('pips').hidden = tool || w.id === 'fists'; [...$('pips').children].forEach((p, i) => p.classList.toggle('on', i < step));
+    const w = item, tool = isTool(w), has = A.owned.has(w.id), now = has && (tool ? A.tool : A.weapon) === w, b = $('buy'); const step = A.step(w.id), cost = A.needs(w.id); $('shopname').textContent = A.nameOf(w); $('shopart').textContent = tool ? NOTE[w.id] : w.id === 'living' && has ? `${w.art}, level ${A.life.level}` : w.art; $('shopgift').textContent = GIFTS[w.id]?.text || ''; $('shopstats').classList.toggle('alive', w.id === 'living' && has); $('shopstats').style.setProperty('--fed', A.life.part); $('shop').style.setProperty('--glow', A.colorOf(w) || '#ffd23f'); $('pips').hidden = tool || w.id === 'fists'; [...$('pips').children].forEach((p, i) => p.classList.toggle('on', i < step));
     const f = $('forge'); f.hidden = !cost; if (cost) { const m = A.mats; f.disabled = !A.canForge(w.id); f.replaceChildren(step === 2 ? 'Make legendary' : 'Upgrade', Object.assign(document.createElement('span'), { className: 'cost' })); const c = f.lastChild; for (const k of ['coins', ...MATS]) if (cost[k]) { const e = document.createElement('em'); e.append(Object.assign(document.createElement('i'), { className: k === 'coins' ? 'coin' : k }), String(cost[k])); e.classList.toggle('short', (k === 'coins' ? A.coins : m[k]) < cost[k]); c.append(e); } } $('shopstats').hidden = tool;
     const I = tool ? w : A.infoOf(w); if (!tool) [I.power * GAIN[step] / 2.35, (I.speed - 0.4) / 0.95, (I.reach + 0.12) / 1.1].forEach((v, i) => { $('shopstats').querySelectorAll('u')[i].style.width = full(v); });
     b.textContent = now ? 'In use' : has ? 'Use' : `Buy for ${PRICE[w.id]}`; b.disabled = now || !has && A.coins < PRICE[w.id];

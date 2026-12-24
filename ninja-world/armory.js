@@ -10,6 +10,7 @@ import { Arms } from './ninja-arms.js';
 import { Tricks, puff } from './ninja-tricks.js';
 import { WEAPONS, TOOLS, lifeOf, buildWeapon, buildTool, buildChain } from './ninja-weapons.js';
 import { STEPS, MATS, LEGEND } from './forge.js';
+import { TRUE } from './bond.js';
 import { ARTS, throwTool } from './ninja-armfx.js';
 export const PRICE = { fists: 0, katana: 0, chucks: 200, staff: 250, twin: 350, sickle: 450, naginata: 550, great: 800, club: 950, ki: 1500, shuriken: 700, living: 1200, kunai: 80, star: 120, smoke: 160, food: 220, wind: 260, bomb: 320 };
 // Coins for a win, listed Easy, Normal, Hard. A loss pays a tenth, and a rematch with a beaten rival half.
@@ -58,7 +59,7 @@ export function makeArmory(G, kept, rivals) {
     get life() { return life(); }, feed(n) { const was = life(); fed += Math.max(0, n) || 0; const now = life(); if (now.level === was.level) { if ((eaten += n) > 400) { eaten = 0; G.save(); } return 0; } G.save(); if (now.stage === was.stage) return 1; if (arms.id === 'living') arms.equip('living', { quiet: true }); api.refresh(); return 2; },
     infoOf: w => w.id === 'living' ? lifeOf(life().stage) : w,
     // ---------- materials, and forging a weapon one step further
-    step: id => forged[id] || 0, nameOf: w => forged[w.id] >= 3 ? LEGEND[w.id][0] : api.infoOf(w).name, colorOf: w => forged[w.id] >= 3 ? LEGEND[w.id][1] : w.color && api.infoOf(w).color,
+    step: id => forged[id] || 0, nameOf: w => w.id === G.bond?.id && G.bond.stage >= 4 ? TRUE[w.id] : forged[w.id] >= 3 ? LEGEND[w.id][0] : api.infoOf(w).name, colorOf: w => forged[w.id] >= 3 ? LEGEND[w.id][1] : w.color && api.infoOf(w).color,
     get mats() { return Object.fromEntries(MATS.map(k => [k, Math.max(0, found[k] - used(forged, k))])); },
     get forged() { return WEAPONS.map(w => forged[w.id] || 0).join(''); },
     gather(loot, show = true) { const L = MATS.filter(k => loot[k] > 0); for (const k of L) found[k] += Math.round(loot[k]); if (!L.length) return ''; G.save(); if (show) pop(loot); else api.refresh(); return `+${L.map(k => `${loot[k]} ${k}`).join(', +')}.`; },

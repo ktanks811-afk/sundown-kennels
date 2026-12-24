@@ -2,6 +2,7 @@
 //   const arms = new Arms(ninja, scene);   arms.equip('katana');   arms.equip('fists');
 // Each weapon replaces the moves of the same name (Idle, Run, Guard, Jab ... Kick, Special), so the fight rules and the rival's thinking work unchanged.
 import * as THREE from 'three';
+import { TRUE } from './bond.js';
 import { WEAPONS, BONE_BLADE, buildWeapon, buildChain, lifeOf } from './ninja-weapons.js';
 import { Shine, LEGEND } from './forge.js';
 import { Poser, REST } from './ninja-poses.js';
@@ -180,6 +181,7 @@ export class Sweep {
   }
 }
 
+const ONE = V(1, 1, 1), WOKEN = V(1.35, 1.25, 1.35);
 export class Arms {
   constructor(ninja, scene) {
     this.n = ninja; this.scene = scene; ninja.arms = this; this.id = 'fists'; this.info = WEAPONS[0]; this.time = 0; this.sheen = 9; this.pop = 1; const P = new Poser(ninja); this.R = new THREE.Object3D(); this.L = new THREE.Object3D(); this.C = new THREE.Object3D(); this.R.name = 'ArmR'; this.L.name = 'ArmL'; this.C.name = 'ArmC'; this.C.scale.x = 0;
@@ -201,7 +203,10 @@ export class Arms {
   // how far the living sword has grown: stages() gives 1 to 5
   get stage() { return Math.min(5, Math.max(1, Math.round(this.stages?.() || 1))); }
   get color() { return this.step >= 3 ? LEGEND[this.id][1] : this.info.color; }
-  get name() { return this.step >= 3 ? LEGEND[this.id][0] : this.info.name; }
+  // the bond with this very weapon: bond() gives { id, stage, hue } or null, see bond.js
+  get tie() { const b = this.bond?.(); return b && b.id === this.id ? b : null; }
+  get hue() { return this.tie?.hue || null; }
+  get name() { return this.tie?.stage >= 4 ? TRUE[this.id] : this.step >= 3 ? LEGEND[this.id][0] : this.info.name; }
   // makes the weapon bigger (w) and longer (h) for a while
   grow(w = 1, h = w) { (this.want ||= V()).set(w, h, w); }
   get size() { return this.big ||= V(1, 1, 1); }
@@ -212,9 +217,9 @@ export class Arms {
   tint(c) { this.glow.set(c || '#000'); }
   update(dt, m, t) { this.move(dt, m, t); this.tricks?.update(dt, m, t); }
   move(dt, m, t) {
-    this.size.lerp(this.want || V(1, 1, 1), 1 - Math.exp(-dt * 16)); this.time += dt; this.sheen += dt; if (m.special || this.away) this.pop = Math.max(0, this.pop - dt * 9); else this.pop = Math.min(1, this.pop + dt * 5); if (this.chain) this.chain.root.visible = this.shown && this.pop > 0.05; const M = this.model, c = M ? this.n.form ? this.n.form.glow[0] : this.color : '#fff', e = m.edge?.find(e => t >= e[0] && t <= e[1]); if (!M) { for (const s of Object.values(this.sweeps)) s.update(dt, false); return; }
-    const hot = this.n.form || this.charged ? 0.55 + 0.25 * Math.sin(this.time * 14) : [0, 0.10, 0.20 + 0.06 * Math.sin(this.time * 5), 0.24 + 0.08 * Math.sin(this.time * 6)][this.step || 0], k = 1 + Math.sin(this.pop * Math.PI) * 0.25; for (const o of [M.right, M.left]) if (o) { o.userData.heat.value.set(c).multiplyScalar(hot); o.userData.gleam.value = (this.sheen % 3.4) * 1.8 - 0.2; o.scale.copy(this.size).multiplyScalar(Math.max(0.01, this.pop) * k); }
-    M.live?.(this.time, m.edge && t < (m.hit || 0) + 0.2 ? 1 : 0); (this.shine ||= new Shine()).step(dt, this.id, M, this.step || 0, c); if (M.flame) { const col = new THREE.Color(c); M.flame.forEach((f, i) => { if (i < 2) f.material.color.copy(col); f.scale.set(1 + 0.12 * Math.sin(this.time * 41 + i * 2), 1 + 0.025 * Math.sin(this.time * 33 + i), 1 + 0.14 * Math.sin(this.time * 37 + i)); }); }
+    this.size.lerp(this.awake ? V().copy(this.want || ONE).multiply(WOKEN) : this.want || ONE, 1 - Math.exp(-dt * 16)); this.time += dt; this.sheen += dt; if (m.special || this.away) this.pop = Math.max(0, this.pop - dt * 9); else this.pop = Math.min(1, this.pop + dt * 5); if (this.chain) this.chain.root.visible = this.shown && this.pop > 0.05; const M = this.model, tie = this.tie, lit = Math.max(this.step || 0, this.awake ? 3 : tie?.stage >= 2 ? 2 : 0), c = M ? this.awake && tie ? tie.hue : this.n.form ? this.n.form.glow[0] : tie?.stage >= 2 ? tie.hue : this.color : '#fff', e = m.edge?.find(e => t >= e[0] && t <= e[1]); if (!M) { for (const s of Object.values(this.sweeps)) s.update(dt, false); return; }
+    const hot = this.n.form || this.charged || this.awake ? 0.55 + 0.25 * Math.sin(this.time * 14) : [0, 0.10, 0.20 + 0.06 * Math.sin(this.time * 5), 0.24 + 0.08 * Math.sin(this.time * 6)][lit], k = 1 + Math.sin(this.pop * Math.PI) * 0.25; for (const o of [M.right, M.left]) if (o) { o.userData.heat.value.set(c).multiplyScalar(hot); o.userData.gleam.value = (this.sheen % 3.4) * 1.8 - 0.2; o.scale.copy(this.size).multiplyScalar(Math.max(0.01, this.pop) * k); }
+    M.live?.(this.time, m.edge && t < (m.hit || 0) + 0.2 ? 1 : 0); (this.shine ||= new Shine()).step(dt, this.id + (this.shape > 1 ? this.shape : ''), M, lit, c); if (M.flame) { const col = new THREE.Color(c); M.flame.forEach((f, i) => { if (i < 2) f.material.color.copy(col); f.scale.set(1 + 0.12 * Math.sin(this.time * 41 + i * 2), 1 + 0.025 * Math.sin(this.time * 33 + i), 1 + 0.14 * Math.sin(this.time * 37 + i)); }); }
     const a = V(), b = V(); for (const [s, o] of [['r', this.R], ['l', this.L]]) { const S = this.sweeps[s], on = !!e && dt > 0 && (e[2] === s || e[2] === 'both' || (this.id === 'twin' && m === this.n.moves.SpinKick)); S.mesh.material.uniforms.color.value.set(c); if (on) { a.copy(M.from).lerp(M.to, 0.12).multiply(this.size); o.localToWorld(a); if (this.id === 'chucks' && this.chain?.tip) b.copy(this.chain.tip); else o.localToWorld(b.copy(M.to).multiply(this.size)); } if (e?.[2] === 'c' && s === 'l' && this.chain?.tip) { b.copy(this.chain.tip); a.copy(this.chain.before || b).lerp(b, 0.82); S.update(dt, true, a, b); } else S.update(dt, on, a, b); }
     if (this.chain) this.swing(dt);
   }
