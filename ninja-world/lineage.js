@@ -18,6 +18,7 @@ import { blendTraits, elementAt, formWith, hues, hybridName, plainSoul, tones, S
 import { frameOf, shares, strainKey, strainOf } from './strain.js';
 import { RARES, foundIn, rareOf } from './rare.js';
 import { TRAIT } from './blend-gear.js';
+import { bloodOf, clanTraits, cleanLine } from './clans.js';
 import { ensureArt, fusedId } from './blend-art.js';
 import { SIGNATURES } from './ninja-specials.js';
 import { TIERS, BORN, tierOf, packKin, cleanKin } from './race-fight.js';
@@ -33,17 +34,17 @@ const WAY = [null, { name: 'Light', hair: ['#c79a3a', '#fff8dc'], glow: ['#ffd45
 // ---------- the body outside any form. stage 0 to 4 is reached at levels 5, 10, 15 and 20
 // src: the same in one word, for the phones of the other players (show.js)
 export function bodyLook(k = {}) { const L = plainLook(k); if (k.dna) return { ...bodyLook({ ...k, dna: null }), dna: k.dna, src: packKin({ rank: 1, path: 0, tier: 0, born: 0, ...k, born: Math.round(k.born || 0) }, k.bare ? 5 : k.stage || 0) }; return L && k.race ? { ...L, src: packKin({ rank: 1, path: 0, tier: 0, born: 0, ...k, born: Math.round(k.born || 0) }, k.bare ? 5 : k.stage || 0) } : L; }
-function plainLook({ race = null, stage = 0, path = 0, tier = 0, born = 0, bare = false, soul = null } = {}) {
-  const R = raceOf(race), W = WAY[path], w = W ? 0.16 * tier : 0; if (bare || (!R && !stage && !born && !soul)) return soul && { soul }; if (soul) return fused(plainLook({ race, stage, path, tier, born: Math.max(born, R ? 0 : 0.01) }), race, stage, soul);
+function plainLook({ race = null, stage = 0, path = 0, tier = 0, born = 0, bare = false, soul = null, line = 0 } = {}) {
+  const R = bloodOf(race, line), W = WAY[path], w = W ? 0.16 * tier : 0; if (bare || (!R && !stage && !born && !soul)) return soul && { soul }; if (soul) return fused(plainLook({ race, line, stage, path, tier, born: Math.max(born, R ? 0 : 0.01) }), race, stage, soul, line);
   const hair = (R?.hair || ['#1b3a66', '#8ff0ff']).map((c, i) => mix(W ? mix(c, W.hair[i], w) : c, '#ffffff', i ? 0.13 * born : 0)), glow = (R?.glow || ['#35e0e6', '#d8ffff']).map((c, i) => W ? mix(c, W.glow[i], w) : c), fur = mix(hair[1], hair[0], 0.12);
   hair[0] = mix(hair[0], hair[1], 0.09 * stage);
   return { hair, k: [0, 0.3, 0.52, 0.74, 0.95][stage], shape: stage > 1 ? { Wild: 0.12 * stage, PowerUp: 0.07 * stage } : {}, eye: [0, 0.45, 0.7, 0.9, 1][stage], glow: glow[0], tip: glow[1], aura: Math.min(1, [0, 0, 0.32, 0.5, 0.72][stage] + 0.06 * born + 0.05 * tier),
-    marks: R && stage + born ? { kind: R.gear(5, 0, 0.5, { fur, tip: glow[1], glow: glow[0], bone: '#fff' }).marks.kind, k: Math.min(0.75, 0.13 * stage + 0.07 * born) } : null, gear: R ? traitGear(race, stage, [fur, glow[1]]) : null, colors: glow };
+    marks: R && stage + born ? { kind: R.gear(5, 0, 0.5, { fur, tip: glow[1], glow: glow[0], bone: '#fff' }).marks.kind, k: Math.min(0.75, 0.13 * stage + 0.07 * born) } : null, gear: R ? clanTraits(race, line, stage) || traitGear(race, stage, [fur, glow[1]]) : null, colors: glow };
 }
 
 // the new blood shows outside a form too: tips, eyes, marks and a body that no single race has
-function fused(o, race, stage, soul) {
-  const T = tones(o.glow, soul, !!race), many = hues(o.glow, soul), gear = blendTraits(race, soul, stage, o);
+function fused(o, race, stage, soul, line = 0) {
+  const T = tones(o.glow, soul, !!race), many = hues(o.glow, soul), gear = blendTraits(race, soul, stage, o, line);
   return { ...o, soul, hair: [mix(o.hair[0], many.at(-1), 0.14), mix(T[1], '#ffffff', 0.12)], k: Math.max(0.5, o.k), eye: Math.max(0.6, o.eye), tip: T[1], aura: Math.max(0.35, o.aura), colors: T, gear, marks: { kind: gear.marks.kind, k: Math.max(0.3, o.marks?.k || 0), c: T[1] } };
 }
 
@@ -75,28 +76,28 @@ const CSS = `#race{display:none;position:fixed;inset:0;pointer-events:none;--rac
 export function makeLineage(G, kept) {
   const { hero, fx, sound, motion } = G, el = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids); return e; };
   document.head.append(el('style', { textContent: CSS + FINALCSS })); sound.voice = artSound;
-  const S = { race: null, points: {}, light: 0, dark: 0, born: 0, top: 0, bare: false, gave: false, souls: [], soul: '', fused: false }, MOST = 240, whole = (v, hi = 1e9) => Math.min(hi, Math.max(0, Math.round(+v) || 0));
+  const S = { race: null, line: 0, points: {}, light: 0, dark: 0, born: 0, top: 0, bare: false, gave: false, souls: [], soul: '', fused: false }, MOST = 240, whole = (v, hi = 1e9) => Math.min(hi, Math.max(0, Math.round(+v) || 0));
   // the souls eaten so far in the order they were eaten, the newest last; the same one can be in it twice. strain(n): what the first n of them made
-  const keyOf = q => `${q.race}.${q.el}`, tidy = q => { const c = plainSoul(q); return c && { ...c, who: String(q.who || '').slice(0, 16) }; }, bonus = id => Math.floor((F.level(id) - 1) / 3), strain = (n = S.souls.length) => { const all = n === S.souls.length, key = `${n}|${S.souls.length}|${all ? RACES.map(r => bonus(r.id)).join('') : ''}|${last(n)}`; if (memo.key !== key) memo = { key, s: strainOf(S.souls.slice(0, n), all ? bonus : undefined) }; return memo.s; }, last = n => { const q = S.souls[n - 1]; return q ? keyOf(q) : ''; }; let memo = {};
+  const keyOf = q => `${q.race}.${q.el}${q.line ? '.' + q.line : ''}`, tidy = q => { const c = plainSoul(q); return c && { ...c, who: String(q.who || '').slice(0, 16) }; }, bonus = id => Math.floor((F.level(id) - 1) / 3), strain = (n = S.souls.length) => { const all = n === S.souls.length, key = `${n}|${S.souls.length}|${all ? RACES.map(r => bonus(r.id)).join('') : ''}|${last(n)}`; if (memo.key !== key) memo = { key, s: strainOf(S.souls.slice(0, n), all ? bonus : undefined) }; return memo.s; }, last = n => { const q = S.souls[n - 1]; return q ? keyOf(q) : ''; }; let memo = {};
   // two saves become one: the longer list stays as it is, and whatever only the other one has comes on top. Doing it twice changes nothing
   const count = L => { const m = new Map(); for (const q of L) m.set(keyOf(q), (m.get(keyOf(q)) || 0) + 1); return m; };
   const merge2 = L => { let a = S.souls, b = L; if (b.length > a.length) [a, b] = [b, a]; const have = count(a), more = []; for (const q of b) { const n = have.get(keyOf(q)) || 0; if (n) have.set(keyOf(q), n - 1); else more.push(q); } const all = [...a, ...more].slice(-MOST); S.souls.splice(0, S.souls.length, ...all); memo = {}; };
-  const take = k => { if (!k || typeof k !== 'object') return; if (raceOf(k.race) && !S.race) { S.race = k.race; S.bare = k.bare === true; } for (const { id } of RACES) { const n = Math.max(S.points[id] || 0, whole(k.points?.[id])); if (n) S.points[id] = n; } for (const n of ['light', 'dark']) S[n] = Math.max(S[n], whole(k[n], 999)); S.born = Math.max(S.born, whole(k.born, BORN)); S.top = Math.max(S.top, whole(k.top, 4)); S.gave ||= k.gave === true; F.take(k); const old = !k.fused && Array.isArray(k.souls) && k.souls.length, L = (Array.isArray(k.souls) ? k.souls : []).map(tidy).filter(Boolean);
+  const take = k => { if (!k || typeof k !== 'object') return; if (raceOf(k.race) && !S.race) { S.race = k.race; S.line = cleanLine(k.line); S.bare = k.bare === true; } for (const { id } of RACES) { const n = Math.max(S.points[id] || 0, whole(k.points?.[id])); if (n) S.points[id] = n; } for (const n of ['light', 'dark']) S[n] = Math.max(S[n], whole(k[n], 999)); S.born = Math.max(S.born, whole(k.born, BORN)); S.top = Math.max(S.top, whole(k.top, 4)); S.gave ||= k.gave === true; F.take(k); const old = !k.fused && Array.isArray(k.souls) && k.souls.length, L = (Array.isArray(k.souls) ? k.souls : []).map(tidy).filter(Boolean);
     // before 2026-12-24 one of them was worn: that one counts as eaten last, so it stays the strongest of equals
     if (old) { const i = L.findIndex(q => keyOf(q) === k.soul); if (i >= 0) L.push(...L.splice(i, 1)); S.stir = true; } if (L.length) { merge2(L); S.soul = keyOf(S.souls.at(-1)); } if (!S.fused) S.fused = !!k.fused; };
   const F = makeFinalPage(G, S, { path: () => path(), rankOf: id => rankOf(id), button: (...a) => button(...a), el, repaint: () => { if (on && tab === 'final') P.final(); } });
   take(kept.kin); let told = [], pending = null, shownStage = 0;
   const split = id => { let n = 1, left = S.points[id] || 0; while (n < RANKS && left >= raceCost(n)) left -= raceCost(n++); return { n, left, need: n < RANKS ? raceCost(n) : 0 }; };
   const rankOf = id => split(id).n, path = () => S.light > S.dark ? 1 : S.dark > S.light ? 2 : 0, tier = () => tierOf(Math.max(S.light, S.dark) * (path() ? 1 : 0));
-  const stage = () => Math.max(S.top, G.power ? Math.floor(G.training.level / 5) : 0), look = (more = {}) => bodyLook({ race: S.race, stage: stage(), path: path(), tier: tier(), born: S.born, bare: S.bare && !S.souls.length, soul: more.race && more.race !== S.race ? null : strain(), dna: more.race && more.race !== S.race ? null : F.dna, ...more });
+  const stage = () => Math.max(S.top, G.power ? Math.floor(G.training.level / 5) : 0), look = (more = {}) => bodyLook({ race: S.race, line: more.race && more.race !== S.race ? 0 : S.line, stage: stage(), path: path(), tier: tier(), born: S.born, bare: S.bare && !S.souls.length, soul: more.race && more.race !== S.race ? null : strain(), dna: more.race && more.race !== S.race ? null : F.dna, ...more });
   const wear = (more, own = hero) => own.evolve(look(more)), at = () => hero.object.position.clone();
-  const idFor = (race, rank, w = path()) => awakened({ race, rank, level: G.level, path: rank === RANKS ? w || 1 : 0 });
+  const idFor = (race, rank, w = path()) => awakened({ race, line: race === S.race ? S.line : 0, rank, level: G.level, path: rank === RANKS ? w || 1 : 0 });
 
   // ---------- the Race screen
   const name = el('div', { id: 'racename', className: 'soft' }), mark = el('div', { id: 'racemark', ariaHidden: 'true' }), tabs = el('div', { id: 'racetabs', role: 'tablist' }), page = el('div', { id: 'racepage' }), root = el('div', { id: 'race' }, mark, name, el('div', { id: 'racebox' }, tabs, page)); root.setAttribute('role', 'dialog'); root.setAttribute('aria-label', 'Race'); G.game.insertBefore(root, $('load'));
   let on = false, after = null, tab = 'race', picked = null, seen = 1, sure = false, leaving = 0;
   const P = {}, R = () => raceOf(picked), an = r => `${/^[AEIOU]/.test(r.name) ? 'an' : 'a'} ${r.name}`;
-  const title = () => { const r = R(); root.style.setProperty('--race', r.glow[0]); root.style.setProperty('--tip', r.glow[1]); name.replaceChildren(el('h2', { className: 'big', textContent: picked === S.race ? hybridName(picked, strain()) : r.name }), el('b', { textContent: r.beast })); mark.replaceChildren(); mark.textContent = r.mark; mark.style.animation = 'none'; void mark.offsetWidth; mark.style.animation = ''; };
+  const title = () => { const r = R(); root.style.setProperty('--race', r.glow[0]); root.style.setProperty('--tip', r.glow[1]); name.replaceChildren(el('h2', { className: 'big', textContent: picked === S.race ? hybridName(picked, strain(), S.line) : r.name }), el('b', { textContent: r.beast })); mark.replaceChildren(); mark.textContent = r.mark; mark.style.animation = 'none'; void mark.offsetWidth; mark.style.animation = ''; };
   // the ninja on the left tries on whatever is looked at
   const tryOn = () => { if (hero.form || hero.transforming) hero.powerDown(); wear({ race: picked, stage: Math.max(2, stage()), bare: false }); const p = at(), g = R().glow; fx.ring(p.clone().setY(0.05), g[0], { size: 2.4, life: 0.5 }); fx.spray(p.clone().setY(1), g, { n: 26, speed: 4.5 }); if (!G.calm) seal(fx, picked, p.clone().add(new THREE.Vector3(0, 2.35, -0.3)), 1.1, g, 0.7); hero.rest = 'Idle'; hero.play('PowerUp'); leaving = 0.8; };
   const button = (id, text, cls, act) => { const b = el('button', { id, textContent: text, className: cls }); b.onclick = act; return b; };
@@ -140,7 +141,7 @@ export function makeLineage(G, kept) {
   const show = (page_ = 'race') => { on = true; tab = S.race ? page_ : 'race'; sure = false; picked = S.race || RACES[Math.floor(Math.random() * RACES.length)].id; seen = rankOf(picked); document.body.classList.add('racing'); G.framing = 0.24; G.armory.hold('fists'); title(); paint(); G.dojo.home(); if (picked !== S.race) tryOn(); else if (tab === 'forms') preview(); };
   const close = () => { if (!on) return; on = false; after = null; document.body.classList.remove('racing'); G.framing = 0; if (hero.form) hero.powerDown(); wear(); G.armory.holdOwn(); G.dojo.lean(null); G.dojo.home(); G.dojo.show(G.level); refresh(); };
   const choose = id => {
-    const next = after; S.race = id; if (!S.gave) { S.gave = true; const w = Object.keys(raceOf(id).gift).find(k => k.startsWith('w:')); if (w) G.armory.grant(w.slice(2), G.fresh); } G.skills.fresh(); G.save(); sound.unlock(); wear();
+    const next = after; if (S.race !== id) S.line = 0; S.race = id; if (!S.gave) { S.gave = true; const w = Object.keys(raceOf(id).gift).find(k => k.startsWith('w:')); if (w) G.armory.grant(w.slice(2), G.fresh); } G.skills.fresh(); G.save(); sound.unlock(); wear();
     const p = at(), r = raceOf(id); erupt(fx, p, { race: id, rank: 9, glow: r.glow }, true); if (!G.calm) seal(fx, id, p.clone().add(new THREE.Vector3(0, 1.5, -0.9)), 2.1, r.glow, 1.1); sound.play('roar', { level: 60 }); sound.play('burst', { level: 120 }); motion.burst(r.glow[0], 1); G.dojo.jolt(1); hero.rest = 'Idle'; hero.play('PowerUp'); leaving = 1.1; if (on) title();
     if (next) { page.querySelectorAll('button').forEach(b => { b.disabled = true; }); setTimeout(() => { close(); next(); }, G.calm ? 300 : 1500); } else { if (on) paint(); refresh(); }
   };
@@ -155,17 +156,19 @@ export function makeLineage(G, kept) {
   const api = {
     get on() { return on; }, get race() { return S.race; }, get path() { return path(); }, get tier() { return tier(); }, get stage() { return stage(); }, get born() { return S.born; }, get level() { return S.race ? rankOf(S.race) : 0; }, state: S, open: () => $('hrace').click(), page(k) { after = null; show(k); }, progress() { const { n, left, need } = split(S.race); return { level: n, part: need ? left / need : 1 }; }, close, refresh, wear, look, choose, rebirth,
     first(next) { after = next; if (hero.form) hero.powerDown(); show(); },
-    fight: () => S.race ? cleanKin({ race: S.race, rank: rankOf(S.race), path: path(), tier: tier(), born: S.born, soul: strain(), dna: F.dna }) : null,
+    fight: () => S.race ? cleanKin({ race: S.race, line: S.line, rank: rankOf(S.race), path: path(), tier: tier(), born: S.born, soul: strain(), dna: F.dna }) : null,
     // fusion.js opens the element of every soul that was eaten
-    get soul() { return strain(); }, get name() { return hybridName(S.race, strain()); }, souls: S.souls, known: e => S.souls.some(q => elementAt(q.el) === e),
+    get soul() { return strain(); }, get name() { return hybridName(S.race, strain(), S.line); }, get breed() { return S.line; }, get blood() { return bloodOf(S.race, S.line); },
+    // one of the new races (clans.js)
+    descend(race, line) { choose(race); S.line = cleanLine(line); G.save(); wear(); refresh(); }, souls: S.souls, known: e => S.souls.some(q => elementAt(q.el) === e),
     // what the blood would be with one more in it
     taste: q => strainOf([...S.souls, q], bonus),
     eat(q) { const c = tidy(q); if (!c) return null; if (S.souls.length >= MOST) S.souls.shift(); S.souls.push(c); memo = {}; F.ate(c.race); S.soul = keyOf(c); S.fused = true; G.save(); wear(); refresh(); G.onEaten?.(c, strain()); return strain(); },
     // every soul in the order it was eaten, and what it changed: the name, the special, the build, and how much of the blood its race is now
     tree() {
       const own = raceOf(S.race) || RACES[0], now = strain(), part = now ? Object.fromEntries(shares(S.race, now).map(q => [q.race, q.k])) : {}, power = s => { const id = fusedId(S.race || G.training.element, s); ensureArt(id); return SIGNATURES[id]; }; let was = null, from = Math.max(0, S.souls.length - 60);
-      if (from) was = strainOf(S.souls.slice(0, from)); return S.souls.slice(from).map((q, i) => { const s = strainOf(S.souls.slice(0, from + i + 1)), a = frameOf(was), b = frameOf(s), R = raceOf(q.race), D = [['tall', 'Taller', 'Shorter'], ['broad', 'Broader', 'Narrower'], ['thick', 'Heavier', 'Leaner'], ['arm', 'Longer arms', 'Shorter arms'], ['hunch', 'Lower stance', 'Prouder stance']].map(([k, up, down]) => [Math.abs(b[k] - a[k]) * (k === 'tall' ? 2.4 : k === 'arm' ? 2 : 1), b[k] > a[k] ? up : down]).sort((p, r) => r[0] - p[0]);
-        const o = { ...q, i: from + i, mark: R.mark, name: R.name, element: elementAt(q.el), c: tones(own.glow[0], q).reverse(), blood: hybridName(S.race, s) || R.name, move: power(s), woke: rareOf(s) !== rareOf(was) && rareOf(s) || null, brings: TRAIT[q.race], body: D[0][0] > 0.012 ? D[0][1] : 'Settled', share: part[q.race] || 0, level: F.level(q.race), big: now.race === q.race }; was = s; return o; });
+      if (from) was = strainOf(S.souls.slice(0, from)); return S.souls.slice(from).map((q, i) => { const s = strainOf(S.souls.slice(0, from + i + 1)), a = frameOf(was), b = frameOf(s), R = bloodOf(q.race, q.line), D = [['tall', 'Taller', 'Shorter'], ['broad', 'Broader', 'Narrower'], ['thick', 'Heavier', 'Leaner'], ['arm', 'Longer arms', 'Shorter arms'], ['hunch', 'Lower stance', 'Prouder stance']].map(([k, up, down]) => [Math.abs(b[k] - a[k]) * (k === 'tall' ? 2.4 : k === 'arm' ? 2 : 1), b[k] > a[k] ? up : down]).sort((p, r) => r[0] - p[0]);
+        const o = { ...q, i: from + i, mark: R.mark, name: R.name, element: elementAt(q.el), c: tones(own.glow[0], q).reverse(), blood: hybridName(S.race, s, S.line) || R.name, move: power(s), woke: rareOf(s) !== rareOf(was) && rareOf(s) || null, brings: TRAIT[q.race], body: D[0][0] > 0.012 ? D[0][1] : 'Settled', share: part[q.race] || 0, level: F.level(q.race), big: now.race === q.race }; was = s; return o; });
     },
     line: () => packKin(api.fight(), S.bare && !S.souls.length ? 5 : stage()),
     next: () => S.race && G.power && G.grind.open('awaken') ? awakened({ ...api.fight(), level: G.level }) : 0,
@@ -190,7 +193,7 @@ export function makeLineage(G, kept) {
       if (p.t < 1.5) return; pending = null; wear(); erupt(fx, at(), { race: S.race || 'novan', rank: 6 + 5 * stage(), glow: c }, !S.race); sound.play('burst', { level: 160 }); sound.play('roar', { level: 90 }); motion.burst(c[0], 1); hero.play('Idle');
     },
     // the look settles without a show when the game opens or a save comes in
-    settle() { shownStage = stage(); S.top = Math.max(S.top, shownStage); wear(); refresh(); if (S.stir && !S.fused && S.souls.length) { pending = { t: 0, first: true }; told.push(['Your souls became one blood', hybridName(S.race, strain())]); } S.fused = true; delete S.stir; },
+    settle() { shownStage = stage(); S.top = Math.max(S.top, shownStage); wear(); refresh(); if (S.stir && !S.fused && S.souls.length) { pending = { t: 0, first: true }; told.push(['Your souls became one blood', hybridName(S.race, strain(), S.line)]); } S.fused = true; delete S.stir; },
     keep: () => ({ kin: { ...S, points: { ...S.points }, souls: S.souls.map(q => ({ ...q })), grown: { ...S.grown }, blood: { ...S.blood }, finals: { ...S.finals } } }), join(s) { if (!s?.kin) return; take(s.kin); G.skills.fresh(); api.settle(); },
   };
   return api;

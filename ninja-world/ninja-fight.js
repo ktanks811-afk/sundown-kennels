@@ -163,7 +163,7 @@ export class Fighter {
     if (!from.side) g.gang?.anger(this);
     if (!guard) g.surge?.hit(from, this, dmg, S);
     struck(from, this, dmg, S, cut, guard); if (cut && !from.side) g.emit('tied', from, Math.min(dmg, this.hp));
-    landed(from, this, dmg, guard); g.team?.scored(from, this, dmg); if (!guard) g.gore?.hit(from, this, dmg, S, at);
+    landed(from, this, dmg, guard, S); g.team?.scored(from, this, dmg); if (!guard) g.gore?.hit(from, this, dmg, S, at);
     if (this.puppet && !g.net.show && !from.puppet) g.landed = (g.landed || 0) + dmg;      // told to the referee, see report()
     if (this.puppet) { this.freeze = armour ? 0 : S.freeze; if (!guard && !armour && !this.down) { turnTo(n.object, this.yawTo(from), 1); this.expect(S.react); } if (!from.puppet) g.assist?.(this, dmg, S); return; }      // their phone has the last word
     if (dmg >= this.hp && survives(this)) { dmg = 0; S = { ...S, react: 'KnockDown' }; }

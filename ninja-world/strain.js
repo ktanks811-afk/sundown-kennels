@@ -13,20 +13,21 @@
 // Order matters: the same souls eaten the other way round give another name, other mutations and another power.
 import { RACES, raceOf } from './races.js';
 import { rareOf } from './rare.js';
+import { clanOf, cleanLine } from './clans.js';
 
 export const MOST = 10;
 const idx = id => RACES.findIndex(r => r.id === id), hash = (h, n) => { h = Math.imul(h ^ (n + 0x9E3779B9 + (h << 6) + (h >>> 2)), 0x5bd1e995); return (h ^ (h >>> 15)) >>> 0; };
 export const random = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-export const plainSoul = s => { const el = Math.round(+s?.el); return raceOf(s?.race) && el >= 0 && el < 15 ? { race: s.race, el } : null; };
+export const plainSoul = s => { const el = Math.round(+s?.el); const line = cleanLine(s?.line); return raceOf(s?.race) && el >= 0 && el < 15 ? { race: s.race, el, ...(line ? { line } : {}) } : null; };
 
 export function strainOf(souls, bonus = () => 0) {
   const L = souls.map(plainSoul).filter(Boolean); if (!L.length) return null; const by = new Map(); let seed = 0x7a9, root = 0, v = 0;
-  L.forEach((q, i) => { const o = by.get(q.race) || { race: q.race, n: 0 }; o.n++; o.el = q.el; o.at = i; by.set(q.race, o); seed = hash(seed, idx(q.race) * 15 + q.el); if (!i) root = seed; v = i ? (v + 1 + seed % 9) % 10 : seed % 10; });
-  const list = [...by.values()].map(o => ({ ...o, n: Math.min(35, o.n + Math.min(3, Math.max(0, Math.round(bonus(o.race) || 0)))) })).sort((a, b) => b.n - a.n || b.at - a.at).map(({ race, el, n }) => ({ race, el, n }));
+  L.forEach((q, i) => { const o = by.get(q.race) || { race: q.race, n: 0 }; o.n++; o.el = q.el; o.line = q.line || o.line; o.at = i; by.set(q.race, o); seed = hash(seed, idx(q.race) * 15 + q.el + 1500 * (q.line || 0)); if (!i) root = seed; v = i ? (v + 1 + seed % 9) % 10 : seed % 10; });
+  const list = [...by.values()].map(o => ({ ...o, n: Math.min(35, o.n + Math.min(3, Math.max(0, Math.round(bonus(o.race) || 0)))) })).sort((a, b) => b.n - a.n || b.at - a.at).map(({ race, el, n, line }) => ({ race, el, n, ...(line ? { line } : {}) }));
   return { race: list[0].race, el: list[0].el, list, last: L.at(-1).race, v, root, seed };
 }
 // one more soul in a strain that came over the line; the same as if it had been eaten last
-export function feed(s, soul) { const q = cleanStrain(s), one = plainSoul(soul); if (!q || !one) return one ? strainOf([one]) : q; const seed = hash(q.seed, idx(one.race) * 15 + one.el), list = q.list.filter(o => o.race !== one.race), was = q.list.find(o => o.race === one.race); list.unshift({ ...one, n: Math.min(35, (was?.n || 0) + 1) }); list.sort((a, b) => b.n - a.n); return { race: list[0].race, el: list[0].el, list: list.slice(0, MOST), last: one.race, v: (q.v + 1 + seed % 9) % 10, root: q.root, seed }; }
+export function feed(s, soul) { const q = cleanStrain(s), one = plainSoul(soul); if (!q || !one) return one ? strainOf([one]) : q; const seed = hash(q.seed, idx(one.race) * 15 + one.el + 1500 * (one.line || 0)), list = q.list.filter(o => o.race !== one.race), was = q.list.find(o => o.race === one.race); list.unshift({ ...one, n: Math.min(35, (was?.n || 0) + 1) }); list.sort((a, b) => b.n - a.n); return { race: list[0].race, el: list[0].el, list: list.slice(0, MOST), last: one.race, v: (q.v + 1 + seed % 9) % 10, root: q.root, seed }; }
 export function cleanStrain(s) {
   const one = plainSoul(s); if (!one) return null; if (!Array.isArray(s.list) || !s.list.length) return strainOf([one]);
   const seen = new Set(), list = s.list.map(q => { const c = plainSoul(q), n = Math.round(+q?.n); return c && n >= 1 && !seen.has(c.race) && seen.add(c.race) ? { ...c, n: Math.min(35, n) } : null; }).filter(Boolean).slice(0, MOST); if (!list.length) return strainOf([one]);
@@ -37,13 +38,13 @@ export function readStrain(t) {
   if (!/^\d{2}[0-9a-z]{14}([0-9][0-9a-e][0-9a-z]){1,10}$/.test(t || '')) return null; const list = t.slice(16).match(/.../g).map(q => ({ race: RACES[+q[0]]?.id, el: parseInt(q[1], 16), n: parseInt(q[2], 36) }));
   return cleanStrain({ race: list[0].race, el: list[0].el, list, last: RACES[+t[0]]?.id, v: +t[1], root: parseInt(t.slice(2, 9), 36), seed: parseInt(t.slice(9, 16), 36) });
 }
-export const strainKey = s => s ? packStrain(cleanStrain(s)) : '';
+export const strainKey = s => { const q = s && cleanStrain(s); return q ? packStrain(q) + q.list.map(o => o.line ? '.' + o.line : '').join('') : ''; };
 // how many souls are in it, grown ones counted for more
 export const weightOf = s => s?.list ? s.list.reduce((n, q) => n + q.n, 0) : 0;
 
 const FRONT = { kitsora: ['Kit', 'Kiz', 'Soren'], onikai: ['Onik', 'Onaz', 'Akur'], ryuuka: ['Ryuk', 'Ryuz', 'Drag'], tengari: ['Teng', 'Tenz', 'Garud'], volfen: ['Volf', 'Vulk', 'Fenr'], gorum: ['Gorm', 'Gorv', 'Grun'], abyssan: ['Abyss', 'Azur', 'Thal'], kumora: ['Kum', 'Kumr', 'Arak'], novan: ['Nov', 'Novr', 'Solv'], yureth: ['Yur', 'Yurv', 'Mourn'] };
 const MID = ['a', 'e', 'o', 'u', 'ai', 'ar', 'ez', 'or', 'ul', 'iv', 'en', 'ax'], END = ['kros', 'vane', 'thul', 'zar', 'mir', 'gath', 'rexa', 'nox', 'dric', 'shai', 'loth', 'vyr', 'kane', 'moru', 'zeth', 'rune', 'tara', 'goro', 'ryn', 'vex', 'dane', 'kiru', 'saga', 'bane'];
-export function strainName(race, s) { const R = raceOf(race); if (!R) return ''; const q = cleanStrain(s); if (!q) return R.name; const F = FRONT[race]; return F[q.root % F.length] + MID[(q.root >>> 8) % MID.length] + END[(q.seed >>> 4) % END.length]; }
+export function strainName(race, s, line = 0) { const R = raceOf(race); if (!R) return ''; const q = cleanStrain(s), C = clanOf(race, line); if (!q) return C?.name || R.name; const F = C ? [C.name.slice(0, 4).replace(/[aeiou]+$/, '')] : FRONT[race]; return F[q.root % F.length] + MID[(q.root >>> 8) % MID.length] + END[(q.seed >>> 4) % END.length]; }
 
 // the ninja's own power with that blood in it: the word grows another end with every soul
 export const powerName = (element, s, name = element) => { const q = cleanStrain(s); return q ? name.replace(element, rareOf(q)?.name || element + END[(q.seed >>> 11) % END.length]) : name; };

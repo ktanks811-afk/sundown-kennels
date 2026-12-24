@@ -15,6 +15,7 @@ import { cleanStrain, plainSoul, powerName, strainKey, strainName } from './stra
 import { blendGear } from './blend-gear.js';
 import { ensureArt, fusedId } from './blend-art.js';
 import { rareOf } from './rare.js';
+import { bloodOf, clanTraits } from './clans.js';
 
 export const cleanSoul = cleanStrain; export { plainSoul };
 // pieces of one race that fill its sign: from there on more pieces do not help any further
@@ -29,11 +30,14 @@ export const near = (a, b) => { const p = hsl(a), q = hsl(b), h = Math.abs(p.h -
 export const vivid = (c, turn = 0) => { const o = hsl(c); return hex(C(c).setHSL((o.h + turn) % 1, Math.max(o.s, 0.75), Math.min(0.64, Math.max(0.5, o.l)), THREE.SRGBColorSpace)); };
 const apart = (a, list) => { const c = list.map(c => vivid(c)).find(c => !near(a, c)); return c || vivid(list[0], 0.2); };
 // [own colour, the soul's colour]. race forms lean on the blood, element forms on the power
-export const tones = (own, soul, byRace = true) => { const blood = raceOf(soul.race).glow[0], power = FORMS[soul.el * 20].glow[0]; return [own, apart(own, byRace ? [blood, power, raceOf(soul.race).hair[1]] : [power, blood, raceOf(soul.race).hair[1]])]; };
+export const tones = (own, soul, byRace = true) => { const B = bloodOf(soul.race, soul.line), blood = B.glow[0], power = FORMS[soul.el * 20].glow[0]; return [own, apart(own, byRace ? [blood, power, B.hair[1]] : [power, blood, B.hair[1]])]; };
 // the colours of every blood in it, the biggest first, none like the one before
 export const hues = (own, soul) => { const L = []; for (const q of soul.list || [soul]) { const c = tones(own, q)[1]; L.push(L.some(o => near(o, c)) ? FORMS[q.el * 20].glow[0] : c); } return L; };
 const pal = (fur, tip, bone, own, soul, list = hues(own, soul)) => ({ fur: mix(fur, list[0], 0.16), tip: mix(tip, list[0], 0.22), bone: bone || '#f2e6d0', glow: own, more: [...list, ...(list.length < 2 ? [mix(own, list[0], 0.5), vivid(mix(own, list[0], 0.5), 0.08)] : [mix(list[0], list[1], 0.5)])] });
-export const blendTraits = (race, soul, stage, look) => blendGear(race, soul, 1.4 + 0.75 * stage, 0, pal(mix(look.hair[1], look.hair[0], 0.12), look.tip, null, look.glow, soul));
+export const blendTraits = (race, soul, stage, look, line = 0) => { const g = blendGear(race, soul, 1.4 + 0.75 * stage, 0, pal(mix(look.hair[1], look.hair[0], 0.12), look.tip, null, look.glow, soul)); return Object.assign(g, relicOf(race, line, soul, stage) || {}); };
+// the big thing of a new race stays in the blood: the ninja's own, or else that of the biggest soul that has one
+const relicOf = (race, line, soul, stage) => { const q = line ? { race, line } : cleanStrain(soul)?.list.find(o => o.line), g = q && clanTraits(q.race, q.line, stage); return g ? { relic: g.relic } : null; };
+function relics(f, a, soul) { if (a.gear?.relic) f.gear.relic = a.gear.relic; else { const r = relicOf('', 0, soul, 0)?.relic; if (r) f.gear.relic = { ...r, k: 0.62 + 0.035 * a.step, step: a.step }; } if (f.gear.relic && f.gear.strands.length > 1) f.gear.strands.length = 1; if (f.gear.relic && f.gear.fuse) delete f.gear.fuse.wing; }
 
 // ---------- forms
 const made = new Map();
@@ -48,14 +52,14 @@ const orbs = (o, n) => ({ kind: 'sphere', radius: 0.78, tilt: 0.35, speed: 1.1, 
 function melt(a, plain) {
   const soul = cleanStrain(plain), many = hues(a.glow[0], soul), pick = n => many[(soul.seed >>> n) % many.length];
   // what the eaten ninja would look like at the same height
-  const b = a.race ? formOf(raceId({ race: RACES.findIndex(r => r.id === soul.race), rank: a.rank, el: soul.el })) : FORMS[soul.el * 20 + a.rank - 1], T = tones(a.glow[0], soul, !!a.race), [, two] = T, more = (p, q) => { const o = { ...p }; for (const k in q) o[k] = Math.max(o[k] || 0, 0.75 * q[k]); return o; }, most = (p, q) => Math.max(p || 0, q || 0);
-  const all = soul.list.map(q => a.race ? formOf(raceId({ race: RACES.findIndex(r => r.id === q.race), rank: a.rank, el: q.el })) : FORMS[q.el * 20 + a.rank - 1]), part = k => a[k] || all.find(q => q[k])?.[k] || null;
-  const f = { ...a, soul, duo: true, many: [a.glow[0], ...many], glow: T, name: a.race ? `${strainName(a.race, soul)} ${a.name}` : powerName(a.element, soul, a.name), sig: ensureArt(fusedId(a.sig || a.element, soul)),
+  const b = a.race ? formOf(raceId({ race: RACES.findIndex(r => r.id === soul.race), rank: a.rank, el: soul.el, line: soul.list[0].line })) : FORMS[soul.el * 20 + a.rank - 1], T = tones(a.glow[0], soul, !!a.race), [, two] = T, more = (p, q) => { const o = { ...p }; for (const k in q) o[k] = Math.max(o[k] || 0, 0.75 * q[k]); return o; }, most = (p, q) => Math.max(p || 0, q || 0);
+  const all = soul.list.map(q => a.race ? formOf(raceId({ race: RACES.findIndex(r => r.id === q.race), rank: a.rank, el: q.el, line: q.line })) : FORMS[q.el * 20 + a.rank - 1]), part = k => a[k] || all.find(q => q[k])?.[k] || null;
+  const f = { ...a, soul, duo: true, many: [a.glow[0], ...many], glow: T, name: a.race ? `${strainName(a.race, soul, a.line)} ${a.line ? a.name.split(' ').at(-1) : a.name}` : powerName(a.element, soul, a.name), sig: ensureArt(fusedId(a.race || a.sig || a.element, soul)),
     hair: [mix(a.hair[0], many.at(-1), 0.12), mix(two, '#ffffff', 0.18)], cloth: [a.cloth[0], mix(b.cloth[1], two, 0.35), mix(mix(a.cloth[2], a.glow[0], 0.3), many.length > 1 ? pick(7) : a.glow[0], 0.45)], hairShape: all.slice(0, 3).reduce((h, q) => more(h, q.hairShape), a.hairShape),
     aura: { ...a.aura, layers: Math.min(3, Math.max(2, a.aura.layers, many.length)), kinds: [a.aura.kind, b.aura.kind === 6 ? 0 : b.aura.kind], strength: Math.max(a.aura.strength, b.aura.strength) }, bits: { ...a.bits, count: Math.round(a.bits.count * 1.15) }, bolts: Math.max(a.bolts || 0, ...all.map(q => q.bolts || 0)), burst: [a.burst[0], b.burst[1]],
     halo: part('halo'), wings: a.gear?.wings ? a.wings : part('wings'), horns: a.race ? null : part('horns'), serpent: part('serpent'), orbit: orbs(part('orbit'), many.length + 1) };
   if (a.race) {
-    f.phases = [a.phases[0], `Strain_${a.race}`, b.phases[2], `Finish_${soul.race}`]; f.gear = blendGear(a.race, soul, a.step, a.mood, pal(mix(a.hair[1], a.hair[0], 0.12), a.glow[1], null, a.glow[0], soul, many)); f.gear.cloak = Math.min(1, most(a.gear.cloak, b.gear.cloak) * 0.8 + 0.3); f.gear.giant = most(a.gear.giant, b.gear.giant); f.bolts = most(f.bolts, f.gear.bolts);
+    f.phases = [a.phases[0], `Strain_${a.race}`, b.phases[2], `Finish_${soul.race}`]; f.gear = blendGear(a.race, soul, a.step, a.mood, pal(mix(a.hair[1], a.hair[0], 0.12), a.glow[1], null, a.glow[0], soul, many)); relics(f, a, soul); f.gear.cloak = Math.min(1, most(a.gear.cloak, b.gear.cloak) * 0.8 + 0.3); f.gear.giant = most(a.gear.giant, b.gear.giant); f.bolts = most(f.bolts, f.gear.bolts);
     f.boost = { power: Math.max(a.boost.power, b.boost.power) * 1.03, speed: Math.max(a.boost.speed, b.boost.speed), tough: Math.max(a.boost.tough, b.boost.tough), drain: +(a.boost.drain * 0.94).toFixed(2) };
   }
   const rare = rareOf(soul); if (rare) wake(f, a, rare);
@@ -77,6 +81,6 @@ export function joinAll(list) {
 export function teachForm(ninja, f) {
   if (f.final) for (const s of [f.final.a, f.final.b]) teachRace(ninja, s.race);
   if (f.race) { teachRace(ninja, f.race); if (f.soul) teachRace(ninja, f.soul.race); } if (!f.sig?.includes('+') || ninja.moves['Sig' + f.sig]) return;
-  if (f.soul) ensureArt(f.sig);
+  if (f.soul || f.clan >= 0) ensureArt(f.sig);
   const from = 'Sig' + f.sig.split('+')[0]; ninja.learn('Sig' + f.sig, ninja.actions[from].getClip(), { ...ninja.moves[from] });
 }

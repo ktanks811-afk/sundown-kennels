@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { trioGear, trioIdol } from './final-gear.js';
 import { fuseGear } from './blend-gear.js';
+import { relic } from './relics.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, INK = '#0d0b1f';
 const ramp = new THREE.DataTexture(new Uint8Array([112, 112, 190, 255, 255, 255]), 6, 1, THREE.RedFormat); ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
 export const toon = (color, more = {}) => new THREE.MeshToonMaterial({ color, gradientMap: ramp, ...more });
@@ -102,6 +103,7 @@ export function buildGear(g, attach, ctx) {
   if (g.trio) return trioGear(g, attach, ctx);      // a final form, see final-gear.js
   const both = f => { f(1); f(-1); }, holdS = s => { const h = new THREE.Group(); h.scale.x = s; return h; }, mirror = (s, o) => { const h = new THREE.Group(), i = new THREE.Group(); i.scale.x = s; i.add(o); h.add(i); if (s < 0) o.traverse(m => { if (m.material?.side === THREE.BackSide) return; }); return h; };
   for (const s of [...(g.strands || []), ...(g.ruff ? [{ bone: 'Chest', at: [0, 0.25, -0.02], count: 9, len: 0.23 * g.ruff.size, rad: 0.062 * g.ruff.size, kind: 'fluff', fan: 2.35, lift: 0.15, curl: -0.5, wave: 0.12, speed: 3, c: g.ruff.c }] : [])]) { const [o, tick] = strands(s, ctx); attach(s.bone, ...s.at, o, tick); }
+  if (g.relic) relic(g.relic, attach, ctx);      // the body of one of the new races, see relics.js
   if (g.fuse) fuseGear(g.fuse, attach, ctx);      // horns, ears and wings of a blended blood, see blend-gear.js
   if (g.ears) both(s => { const e = ear(g.ears.kind, g.ears.size, g.ears.c); attach('Head', s * 0.070, 0.225, 0.005, e, t => { const twitch = Math.max(0, Math.sin(t * 1.7 + s) - 0.93) * 3; e.rotation.set(-0.08 - 0.5 * (ctx.flow || 0), s * 0.35, -s * (0.30 + 0.35 * twitch + 0.03 * Math.sin(t * 2.2 + s))); }); });
   if (g.horns) { const H = g.horns, z = H.size; for (let p = 0; p < H.pairs; p++) (H.single ? [0] : [1, -1]).forEach(s => {
