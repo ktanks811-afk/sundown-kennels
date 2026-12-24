@@ -20,7 +20,7 @@ const swap = (file, ...pairs) => {
 swap('index.html',
   ['<title>Trap Alchemy</title>', '<title>Trap Alchemy test</title>\n<meta name="claude:search" content="A 3D anime-style ninja fighting game to play on a phone or computer, as a test copy with its newest updates. Pick a power, fuse two elements into one, fight rivals and fly over an open island. Single player; the online duels are left out.">'],
   ['<link rel="manifest" href="manifest.webmanifest">', ''], ['<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">', ''],
-  ['</style>', '#online,#wnet{display:none!important}#game #hwaves{--x:47;--w:40.700}#unlock{pointer-events:auto}body.nopower #unlock,#unlock[hidden]{display:none}\n</style>'],
+  ['</style>', '#online,#wnet{display:none!important}#game #hwaves{--x:47!important;--w:40.700!important}#unlock{pointer-events:auto}body.nopower #unlock,#unlock[hidden]{display:none}\n</style>'],
   ['<button id="online"', '<button id="unlock" class="go">Unlock everything</button><button id="online"'],
   ['use its "Bring my save" and "Copy this game\'s save".', 'use its "Bring my save" and "Copy this game\'s save". The live game has the same button.']);
 swap('game.js', ['  // ---------- sound, sleep and touch', `  // ---------- only on the test page: everything open at one press, and back to a level 1 ninja who has to earn it. Each of the two keeps its own progress
