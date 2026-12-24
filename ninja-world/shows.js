@@ -60,7 +60,7 @@ export function makeShows(G, { others, send, look, bodyOf, paletteOf, stepsOf, t
   };
   const tap = (type, f, d) => {
     if (!on) return; const L = fight().all, i = L.indexOf(f);
-    if (type === 'ult') events.push(['ult', i, d.pose, d.shape, d.el, d.finish]); else if (type === 'act') events.push(['act', i, d]); else if (type === 'lock') events.push(['lock']); else if (type === 'locked') events.push(['locked', i]); else if (type === 'takeoff') events.push(['up', i]);
+    if (type === 'ult') events.push(['ult', i, d.pose, d.shape, d.el, d.finish]); else if (type === 'act') events.push(['act', i, d]); else if (type === 'lock') events.push(d ? ['lock', 1] : ['lock']); else if (type === 'locked') events.push(['locked', i]); else if (type === 'takeoff') events.push(['up', i]);
   };
   const tonesOf = F => (F.winner?.foe?.colors || ['#8ff0ff', '#ffffff']).slice(0, 2).map(c => '#' + new THREE.Color(c).getHexString());
   const report = dt => {
@@ -127,7 +127,7 @@ export function makeShows(G, { others, send, look, bodyOf, paletteOf, stepsOf, t
     const first2 = f => { if (f.placed === show) return false; f.placed = show; return true; };
     const moment = e => { if (!F || !worn) return; const f = F.cast[e[1]], [k] = e;
       if (k === 'ult' && f) { ult?.end(); ult = watchUlt(F, f, { pose: e[2], shape: e[3], el: e[4], finish: e[5], name: 'x' }); } else if (k === 'act' && f?.wild && /^(attack|heavy|special|shot|dodge|vanish)$/.test(e[2])) { if (e[2] === 'special') f.wild.left = Math.max(f.wild.left, 0.3); f.wild.act(e[2]); }
-      else if (k === 'lock') startLock(F); else if (k === 'locked') settle(F, f || null); else if (k === 'up' && f) { fx.dust(f.pos.clone().setY(0.05), 2.4); fx.ring(f.pos.clone().setY(0.06), f.colors[0], { size: 3.4, life: 0.5, width: 0.07 }); sound.play('burst', { level: 60 }); }
+      else if (k === 'lock') startLock(F, e[1] ? 'blade' : ''); else if (k === 'locked') settle(F, f || null); else if (k === 'up' && f) { fx.dust(f.pos.clone().setY(0.05), 2.4); fx.ring(f.pos.clone().setY(0.06), f.colors[0], { size: 3.4, life: 0.5, width: 0.07 }); sound.play('burst', { level: 60 }); }
       else if (k === 'feast' && f) flow = { w: f, l: f.foe, c: [hex(e[2]), hex(e[3])], t: 0, n: 0 }; };
     // the soul streams from the one who fell into the one who stands
     const stream = dt => { flow.t += dt; if (flow.t > 7 || (flow.n -= dt) > 0) return; flow.n = 0.12; const u = (flow.t * 0.8) % 1, p = flow.l.pos.clone().setY(flow.l.pos.y + 0.5), q = flow.w.chest(V()); p.lerp(q, u).y += Math.sin(u * 3.14) * 0.9; fx.spray(p, flow.c, { n: 8, speed: 1.3, life: 0.7, gravity: -0.5 }); if (u > 0.9) { fx.flash(q, flow.c[0], 0.6); } };

@@ -1,7 +1,7 @@
 // The souls fight for control. In the middle of a fight the strongest soul in a body surges: it stands behind the ninja as a big ghost, bends the body its way, strikes along and lends its own special. Knock the ninja
 // down and the next strongest tears control away from it.
 //   fight.surge = makeSurge(G, fight, say)     asked by ninja-fight.js: reset, frame (every moment), feel (strength), hit (a blow has landed), hear and flags (the line to another phone)
-//   fighter.lean = { race, sig, c, t, life }   while a soul is in charge; its race then counts as the fighter's own in race-fight.js
+//   fighter.surging = { race, sig, c, t, life }   while a soul is in charge; its race then counts as the fighter's own in race-fight.js
 //   surge.off = true                           never, for tests
 // Whoever eats nothing is not changed by any of it. Online every phone decides about its own ninja and tells the other one the race, four bits in the flags.
 import * as THREE from 'three';
@@ -47,12 +47,12 @@ export function makeSurge(G, fight, say) {
   const over = () => fight.feast || fight.ascend || fight.soulmind?.on, held = f => fight.duo || fight.ultra || fight.scene || fight.lock || f.n.transforming, fits = f => !f.grunt && !f.gone && !fight.practice && !!list(f).length && !f.n.form?.final;
   const colors = (f, race) => { const q = list(f).find(o => o.race === race), c = vivid(raceOf(race).glow[0]); return [c, q ? FORMS[q.el * 20].glow[0] : raceOf(race).glow[1]]; };
   const begin = (f, race, swaps = 0) => {
-    const n = f.n, r = raceOf(race), c = colors(f, race), was = f.lean; if (was) { was.shade.drop(); }
-    teachRace(n, race); const L = f.lean = { race, sig: race, c, t: 0, life: LIFE, swaps, hits: 0, spark: 0, beat: 0, way: leanOf(race), floored: f.down, home: was ? was.home : n.build.want, frame: frameOf(strainOf(Array(7).fill({ race, el: 0 }))), shade: new Shade(n, race, c, n.object.parent) }; n.build.to(L.frame);
+    const n = f.n, r = raceOf(race), c = colors(f, race), was = f.surging; if (was) { was.shade.drop(); }
+    teachRace(n, race); const L = f.surging = { race, sig: race, c, t: 0, life: LIFE, swaps, hits: 0, spark: 0, beat: 0, way: leanOf(race), floored: f.down, home: was ? was.home : n.build.want, frame: frameOf(strainOf(Array(7).fill({ race, el: 0 }))), shade: new Shade(n, race, c, n.object.parent) }; n.build.to(L.frame);
     const p = f.pos.clone(), at = f.chest(V()), fx = fight.fx; fx.flash(at, c[0], 1.1, 0.2); fx.ring(p.clone().setY(p.y + 0.05), c[0], { size: 3.2, life: 0.55, width: 0.16 }); fx.spray(at, [c[0], c[1], '#ffffff'], { n: 30, speed: 5, shape: sparkOf(race), size: 0.07, life: 0.8 }); for (let i = 0; i < 4; i++) fx.bolt(at.clone(), at.clone().add(V((R() - 0.5) * 2.4, 1.2 * R(), (R() - 0.5) * 2.4)), c[i % 2], { width: 0.05, life: 0.22 });
     fight.sound?.play('roar', { level: 170, depth: f.side ? 0.95 : 0.6 }); fight.shake(swaps ? 1.3 : 1); if (!f.puppet && !fight.net) fight.slowmo(0.35); if (f === fight.player) { say(`${r.name} soul`, 1.1); G.motion?.burst(c[0], 0.9); } fight.emit('surge', f, race);
   };
-  const end = f => { const L = f.lean; if (!L) return; f.lean = null; L.shade.drop(); if (f.n.build.want === L.frame) f.n.build.to(L.home); f.surgeAt = wait(AGAIN); };
+  const end = f => { const L = f.surging; if (!L) return; f.surging = null; L.shade.drop(); if (f.n.build.want === L.frame) f.n.build.to(L.home); f.surgeAt = wait(AGAIN); };
   const S = {
     off: false, begin, end,
     reset(f) { end(f); f.surgeAt = wait(FIRST); },
@@ -60,7 +60,7 @@ export function makeSurge(G, fight, say) {
     frame(dt) {
       if (over() || fight.state === 'idle') return void S.clear(); const t = dt * (fight.slow || 1);
       for (const f of fight.all) {
-        const L = f.lean, busy = held(f);
+        const L = f.surging, busy = held(f);
         if (!L) { if (f.puppet || S.off || fight.state !== 'fight' || busy || f.dead || f.away || wildly(f) || !fits(f)) continue; f.surgeAt -= t * (f.hp < 0.35 * (f.full || 1000) ? 2 : 1); if (f.surgeAt <= 0 && !f.down) begin(f, list(f)[0].race); continue; }
         if (f.dead || fight.state === 'over' || wildly(f) || !fits(f)) L.life = Math.min(L.life, L.t + OUT); if (!busy) L.t += t;
         // thrown down, it loses its grip, and the next one is already pulling
@@ -71,17 +71,17 @@ export function makeSurge(G, fight, say) {
         if (fight.state !== 'fight' || f.puppet || f.dead) continue; const w = L.way, full = f.full || 1000; if (w.mend && f.hp < full) { f.hp = Math.min(full, f.hp + w.mend * t); f.shown = Math.max(f.shown, f.hp); } if (w.gain) f.gain(w.gain * t);
       }
     },
-    feel(f, s) { const w = f.lean.way; return { ...s, power: s.power * w.power, speed: s.speed * w.speed, tough: s.tough * w.tough }; },
+    feel(f, s) { const w = f.surging.way; return { ...s, power: s.power * w.power, speed: s.speed * w.speed, tough: s.tough * w.tough }; },
     // every second clean blow and every heavy one is struck twice: once by the ninja, once by the soul
     hit(from, to, dmg, B) {
-      const L = from.lean; if (!L || B.echo || fight.state !== 'fight' || !/attack|heavy/.test(B.skill || '')) return; const w = L.way, big = !!(B.heavy || B.final);
+      const L = from.surging; if (!L || B.echo || fight.state !== 'fight' || !/attack|heavy/.test(B.skill || '')) return; const w = L.way, big = !!(B.heavy || B.final);
       if (!from.puppet && w.drink) { from.hp = Math.min(from.full || 1000, from.hp + dmg * w.drink); from.shown = Math.max(from.shown, from.hp); } if (w.sap && !to.puppet) to.energy = Math.max(0, to.energy - w.sap); if (!big && ++L.hits % 2) return;
-      fight.fx.later(0.14, () => { if (from.lean !== L || to.dead || to.away || fight.state !== 'fight') return; const at = to.chest(V()), fx = fight.fx, src = from.chest(V()), dir = at.clone().sub(src).setY(0).normalize(); fx.flash(at, L.c[0], big ? 0.8 : 0.5, 0.12); fx.spray(at, [L.c[0], L.c[1], '#ffffff'], { n: big ? 22 : 12, speed: 5, shape: sparkOf(L.race), size: 0.06, life: 0.6 });
+      fight.fx.later(0.14, () => { if (from.surging !== L || to.dead || to.away || fight.state !== 'fight') return; const at = to.chest(V()), fx = fight.fx, src = from.chest(V()), dir = at.clone().sub(src).setY(0).normalize(); fx.flash(at, L.c[0], big ? 0.8 : 0.5, 0.12); fx.spray(at, [L.c[0], L.c[1], '#ffffff'], { n: big ? 22 : 12, speed: 5, shape: sparkOf(L.race), size: 0.06, life: 0.6 });
         if (big) endingOf(L.race).go({ fx, c: [L.c[0], L.c[1], '#ffffff'], from: src, to: at.clone(), floor: to.pos.clone(), dir }); fight.shake(big ? 0.9 : 0.35); to.take(from, { dmg: (big ? 32 : 22) * w.echo, react: 'HurtLow', freeze: 0.02, special: true, heavy: false, skill: 'power', echo: true }); });
     },
     // the line: 0 nobody, else the race and one
-    flags: f => f.lean ? (RACES.findIndex(r => r.id === f.lean.race) + 1) * BIT : 0,
-    hear(f, bits) { const i = (bits & MASK) / BIT, id = RACES[i - 1]?.id; if (!id) { if (f.lean) f.lean.life = Math.min(f.lean.life, f.lean.t + OUT); return; } if (f.lean?.race === id) { f.lean.life = Math.max(f.lean.life, f.lean.t + 1.5); return; } if (over() || fight.state !== 'fight' || f.dead || !list(f).some(q => q.race === id)) return; begin(f, id, 0); },
+    flags: f => f.surging ? (RACES.findIndex(r => r.id === f.surging.race) + 1) * BIT : 0,
+    hear(f, bits) { const i = (bits & MASK) / BIT, id = RACES[i - 1]?.id; if (!id) { if (f.surging) f.surging.life = Math.min(f.surging.life, f.surging.t + OUT); return; } if (f.surging?.race === id) { f.surging.life = Math.max(f.surging.life, f.surging.t + 1.5); return; } if (over() || fight.state !== 'fight' || f.dead || !list(f).some(q => q.race === id)) return; begin(f, id, 0); },
   };
   return S;
 }

@@ -131,6 +131,7 @@ export class Sound {
       // an x-ray hit: time slowing down, the body turning to glass, the bone, the blood
       case 'slowin': this.tone(t, 0.9, 0.5, 210, 38, { type: 'triangle', attack: 0.02, big: true }); this.noise(t, 0.8, 0.4, 3200, 160, { q: 1.2, attack: 0.05, big: true }); break;
       case 'xray': this.tone(t, 0.45, 0.16, 900, 2700, { type: 'triangle', attack: 0.02, wobble: 60, rate: 34, big: true }); this.noise(t, 0.3, 0.16, 5200, 8000, { q: 5, attack: 0.03 }); for (const d of [0.38, 0.72]) { this.tone(t + d, 0.14, 0.7, 62, 40); this.tone(t + d + 0.13, 0.12, 0.45, 54, 36); } break;
+      case 'thrum': this.tone(t, 0.75, 0.42, 92, 88, { type: 'triangle', attack: 0.16, wobble: 5, rate: 27, big: true }); this.tone(t, 0.75, 0.12, 276, 264, { type: 'sine', attack: 0.2, wobble: 9, rate: 27 }); break;
       case 'heartbeat': for (const [d, v] of [[0, 1], [0.17, 0.75]]) { this.tone(t + d, 0.20, v, 74, 34, { attack: 0.006, big: true }); this.noise(t + d, 0.05, 0.25 * v, 240, 90, { q: 0.8, big: true }); } break;
       // a breath with a voice under it, never a word
       case 'whisper': for (let i = 0; i < 5; i++) { const s = t + i * 0.085 * r + Math.random() * 0.03; this.noise(s, 0.10, 0.26, 1500 + Math.random() * 1800, 2600 + Math.random() * 1500, { q: 2.6, attack: 0.03 }); this.tone(s, 0.12, 0.08 + 0.16 * depth, 62 + Math.random() * 16, 48, { type: 'sawtooth', attack: 0.03, wobble: 6, rate: 23 }); } break;
