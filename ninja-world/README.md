@@ -11,6 +11,7 @@ Plain HTML and ES modules. No framework and no build step; three.js and the font
 After changing any file, run `node tools/stamp.mjs`. It writes each file's fingerprint into `sw.js`, which is how phones know what to fetch again. Players get the new version when they start the game or come back to its home screen.
 
 - `game.js` starts the game and switches between the dojo and the world
+- `volume.js` the volume of the loading song on the home screen: minus, five bars, plus
 - `song.js` the loading song (`song.m4a`, made by Kimari; without the file the game starts in silence): from opening the game until the player is in the world. The loading picture is `loading.jpg`; `game.js` takes it away once everything is loaded and has been drawn once
 - `form-tricks.js` each element's trick and each level's twist in words; `form-fight.js` how a trick opens, plays and lands; `forms-screen.js` the Forms screen: the twenty steps of the one form the ninja has and what is mixed into it, with "Try it"; nothing is chosen there (test: `tests/forms.cjs`)
 - `radio.js` the radio of the open world: Kimari's songs while roaming and through the fights there, in three stations (test: `tests/radio.cjs`)

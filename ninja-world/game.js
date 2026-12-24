@@ -2,6 +2,7 @@
 import { makePacer } from './pace.js';
 import { prepare, ready, installButton, stayFresh } from './app.js';
 import { song } from './song.js';
+import { makeVolume } from './volume.js';
 import { listen, arrived, idle } from './press.js';
 import { arrive, makeAccount } from './account.js';
 const $ = id => document.getElementById(id), KEY = 'ninja-game-v1';
@@ -41,7 +42,7 @@ const start = async saved => { try {
   // music asked for while the sound was off
   G.soundOn = () => { sound.muted = false; showMute(); G.save(); };
   const saveAll = () => { G.save(); explore?.save(); }; addEventListener('pagehide', saveAll); document.addEventListener('visibilitychange', () => { if (document.hidden) { sound.sleep(); G.duel?.drop(); saveAll(); } else if (sound.ctx) sound.unlock(); });
-  const mutes = document.querySelectorAll('.mute'), showMute = () => mutes.forEach(b => { b.textContent = sound.muted && !song.on ? 'Sound off' : 'Sound on'; }); showMute(); song.watch(showMute); mutes.forEach(b => { b.onclick = () => { sound.muted = song.on || !sound.muted; song.hush(); if (sound.muted) sound.charge(false); showMute(); G.save(); }; });
+  const mutes = document.querySelectorAll('.mute'), showMute = () => mutes.forEach(b => { b.textContent = sound.muted && !song.on ? 'Sound off' : 'Sound on'; }); showMute(); song.watch(showMute); mutes.forEach(b => { b.onclick = () => { sound.muted = song.on || !sound.muted; song.hush(); if (sound.muted) sound.charge(false); showMute(); G.save(); }; }); makeVolume($('side'));
   addEventListener('contextmenu', e => { if (!e.target.closest('input,textarea')) e.preventDefault(); }); document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('touchmove', e => { if (!e.target.closest('#scroll,#maker,#racepage,#orpage,nav,dialog,.rack,#sagarow,#songs .list,#tracks')) e.preventDefault(); }, { passive: false });
   const closeTop = () => { if (G.layout.on) { G.layout.close(); return true; } const d = ['asked', 'spot', 'waves', 'titan', 'bounties', 'trader', 'net', 'skills', 'poses', 'fusion', 'ultimate', 'all', 'bring', 'getapp', 'account', 'radio'].map($).find(d => d.open); if (d) shut(d); else if (G.story?.back()) return true; else if (G.kin.on && !first.on) { G.kin.close(); return true; } else if (G.origins?.on && mode === dojo) { G.origins.close(); return true; } return !!d; };
   addEventListener('keydown', e => { if (e.key === 'Escape' && !closeTop()) { if ($('menu').open) G.duel.back(); else explore?.market.close(); } }); $('shade').onclick = closeTop;
