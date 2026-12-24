@@ -6,7 +6,7 @@
 import { song } from './song.js';
 import { SONGS as OWN, fileOf } from './tunes.js';
 import { open, shut } from './duel.js';
-// the opening song is much louder than the others: songs/soreal.m4a is a copy brought down to them, because an iPhone does not let a page change the volume
+// the opening song has a loudness of its own: songs/soreal.m4a is a copy as loud as the others, because an iPhone does not let a page change the volume
 export const SONGS = { soreal: { name: 'So real' }, ...OWN };
 export const STATIONS = [
   { id: 'all', name: 'Trap Alchemy FM', songs: Object.keys(SONGS) },
