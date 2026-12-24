@@ -83,14 +83,14 @@ export class Fighter {
     if (!this.dead && this.game.finals.press(this, k)) return;                 // three bloods become one, see final-fight.js
     if (!this.dead && this.game.wild?.press(this, k)) return;                 // the giant beast, see beast-duel.js
     const n = this.n, G = this.game.gang; if (G && !this.side && (k === 'attack' || k === 'heavy') && !this.attacking) G.aim(G.near(this.pos, this.move)); if (this.grunt && /^(special|power|vanish)$/.test(k)) return; const foe = this.foe, cur = n.current; if (this.dead || this.away) return; if (this.game.lock) { if (/attack|heavy/.test(k)) T.lockTap(this); return; } if (T.held(this)) return; if (n.transforming || this.game.net && this.dazed > 0) return;
-    if (this.doom > 0) return; if (this.down && !(k === 'vanish' && aloft(this))) { if (k === 'attack' || k === 'dodge') this.want = null; return; }
+    if (this.doom > 0) return; if (this.down && !(k === 'vanish' && aloft(this))) { if (k === 'attack' && !this.side) this.want = { k, t: 0.7 }; else if (k === 'attack' || k === 'dodge') this.want = null; return; }      // the player's swing comes as soon as they are back on their feet
     if (this.cue && trickPress(this, k)) return;
     if (k.startsWith('t:')) return void T.techPress(this, k); if (k === 'special' && T.starJump(this)) return;
     if (comboPress(this, k)) return; const chain = inChain(cur);
     if (k === 'vanish') { if (cur === 'Vanish' || cur === 'Appear' || cur === 'GuardHit' || casts(cur)) return; if (this.spend('vanish')) this.vanish(); return; }      // also escapes a beating
     if (k === 'attack' && chain && (cur !== 'SpinKick' || this.clean)) { n.attack(); return; }
-    if (this.rest > 0 && (k === 'attack' || k === 'heavy')) { if (this.rest < 0.3) this.want = { k, t: 0.35 }; return; }
-    if ((!this.free || this.rest > 0 && k === 'attack') && !(k === 'heavy' && chain)) { this.want = { k, t: 0.35 }; return; }                   // a tap that came a little early still counts
+    if (this.rest > 0 && (k === 'attack' || k === 'heavy')) { if (this.rest < 0.3 || !this.side) this.want = { k, t: this.side ? 0.35 : this.rest + 0.15 }; return; }
+    if ((!this.free || this.rest > 0 && k === 'attack') && !(k === 'heavy' && chain)) { this.want = { k, t: this.side ? 0.35 : 0.55 }; return; }                   // a tap that came a little early still counts
     if (k === 'attack') this.swing(() => n.attack());
     if (k === 'heavy') { if (chain) { if (this.landed && cur !== 'Uppercut') { this.launcher = true; this.swing(() => n.play('Uppercut')); } else this.want = { k, t: 0.35 }; } else this.swing(() => n.play('Kick')); }
     if (k === 'shot' && this.tool) { const c = TOOL_COST[this.tool.id] / 100; if (this.energy < c) { if (!this.side) { this.game.sound?.play('empty'); } } else { this.energy -= c; this.face(1); n.play(this.tool.id === 'food' ? 'Eat' : 'Shot'); } } else if (k === 'shot' && this.spend('shot')) { this.face(1); n.play('Shot'); }

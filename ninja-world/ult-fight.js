@@ -41,7 +41,7 @@ export function makeUlts({ fight: g, stage, sound, motion, calm, land = () => nu
   const D = dom(), mine = f => f === g.hero;
   // may it start right now; if not, a press waits a little
   const quiet = f => { const o = f.foe; return !!f.ultimate && f.ult >= 1 && !f.dead && !o.dead && !f.away && !o.away && !f.n.transforming && !o.n.transforming && !f.tagIn && !o.tagIn && !(f.frozen > 0 || o.frozen > 0 || f.bound > 0) && !g.scene && !g.lock && !(g.sky.on && (g.sky.busy(f) || g.sky.busy(o))) && !g.sky.flight && !g.sky.glide && !g.sky.up; };
-  const allowed = () => g.state === 'fight' && !g.net && !g.ultra && !g.duo && !g.feast && !g.hero.wild && !g.rival.wild;
+  const allowed = () => g.state === 'fight' && !g.net && !g.ultra && !g.duo && !g.feast && !g.hero.wild && !g.rival.wild && !g.soulmind?.on;
   const cut = () => { g.ultra?.end(); };
   return {
     get ready() { return allowed() && g.hero.ult >= 1 && !!g.hero.ultimate; },

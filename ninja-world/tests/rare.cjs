@@ -1,4 +1,4 @@
-// Rare mixes (rare.js), the mutation scene (feast.js, name-slam.js) and the souls that fight for control (surge.js).   PART=1..2 TOUCH=1 node run.cjs rare.cjs 844 390
+// Rare mixes (rare.js), the mutation scene (feast.js, name-slam.js) and the souls that fight for control (surge.js).   PART=1..3 TOUCH=1 node run.cjs rare.cjs 844 390
 module.exports = async ({ p }) => {
   const only = +process.env.PART || 0; let bad = 0; const ok = (what, yes, more) => { if (!yes) bad++; console.log(yes ? 'ok  ' : 'FAIL', what, yes ? '' : JSON.stringify(more)); };
   await p.evaluate(() => {
@@ -30,6 +30,18 @@ module.exports = async ({ p }) => {
     });
     ok('without a soul nobody surges', !r.empty, r.empty); ok('the strongest soul takes control and stands there', r.first === 'volfen' && r.shade === 1, r); ok('the fighter leans its way', r.quicker > 1.2 && r.body, r); ok('the other phone is told who', r.flags === 5 * 512 && r.state === r.flags, r); ok('a heavy blow lands twice', r.heavy >= 2, r); ok('the special is that of the soul', r.special === 'Sigvolfen' && r.rivalHurt, r);
     ok('knocked down, the next soul tears control away', r.next && r.next !== 'volfen', r); ok('it ends, and body and stage are as before', !r.over.surging && r.over.kids === 0 && r.over.home, r.over); ok('the other phone shows it, and drops it', r.heard === 'volfen' && !r.unheard && !r.nonsense, r); ok('a long special goes over the line as a short word', r.long.length > 23 ? r.sent === 'Sig*' : r.sent === r.long, r); ok('leaving clears it', !r.left[0] && r.left[1] <= 0, r.left);
+  }
+  if (!only || only === 3) {
+    // inside the mind one press of Attack is one swing, whatever the body was doing, and the giant has no ultimate to hold the player still with
+    const r = await p.evaluate(() => {
+      const o = {}, G = window.G; G.armory.join({ owned: ['twin', 'katana'] }); for (const w of ['twin', 'katana', 'fists']) {
+        if (G.duel.on) G.duel.leave(); G.armory.use(w); begin(); const F = window.F, h = F.hero, S = F.soulmind; F.rival.hp = 200; go(2); h.rest = 0.9; h.doom = 0.4; if (!S.bite()) return { no: w }; for (let i = 0; i < 200 && S.state.phase !== 'mind'; i++) go(1); F.rival.pos.set(0, 0, 3.4);
+        const swings = set => { h.n.play('Idle'); go(12); Object.assign(h, { want: null, rest: 0, hp: 700, safe: 0 }); set(); const n = h.n.starts, seen = []; F.press('attack'); for (let i = 0; i < 60; i++) { go(1); seen.push(h.n.current); } return h.n.starts > n && seen.some(m => /^(Jab|Cross|W_)/.test(m)); };
+        o[w] = { free: swings(() => {}), rest: swings(() => { h.rest = 0.9; }), hurt: swings(() => { h.n.play('HurtB'); }), down: swings(() => { h.n.play('KnockDown'); h.n.rest = 'GetUp'; go(20); }) };
+        F.rival.ultimate ||= { shape: 'orb', el: 'Ember', pose: 'palm', finish: 'blast', name: 'x' }; F.rival.ult = 1; F.rival.hp = 100; let ultra = false; for (let i = 0; i < 240; i++) { h.hp = 700; F.rival.ult = 1; go(1); if (F.ultra) ultra = true; } o[w].ultra = ultra;
+      } G.duel.leave(); return o;
+    });
+    for (const w of ['twin', 'katana', 'fists']) ok(`in the mind every press swings: ${w}`, r[w] && r[w].free && r[w].rest && r[w].hurt && r[w].down && !r[w].ultra, r);
   }
   console.log(bad ? `${bad} FAILED` : 'all good');
 };
