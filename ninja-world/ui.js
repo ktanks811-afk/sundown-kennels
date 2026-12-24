@@ -26,7 +26,7 @@ export function makeUi(G) {
   const cam = new THREE.PerspectiveCamera(20, 1.5, 0.1, 6), head = new THREE.Vector3(), ahead = new THREE.Vector3(), side = new THREE.Vector3(), was = new THREE.Color(), bg = new THREE.Color();
   const small = ['h0', 'h1'].map(id => { const c = el('canvas', { className: 'mug', width: 120, height: 120 }); $(id).prepend(c); return c; });
   const half = i => el('div', { className: 'side s' + i }, el('canvas', { width: 640, height: 420 }), el('b')), halves = [half(0), half(1)], page = el('div', { id: 'versus', hidden: true }, ...halves, el('em', { textContent: 'VS' })); page.setAttribute('aria-hidden', 'true'); $('cutin').after(page);
-  let due = null, timer = 0;
+  let due = null, timer = 0, seen = null, big = false;
   const take = (n, i, color) => {
     const c = halves[i].firstChild, w = Math.min(view.w, 480), h = Math.round(w * c.height / c.width), o = n.object; if (h > view.h) return;
     n.bone('Head', head); ahead.set(0, 0, 1).applyQuaternion(o.quaternion).setY(0).normalize(); side.set(ahead.z, 0, -ahead.x).multiplyScalar(i ? 1 : -1);
@@ -39,12 +39,14 @@ export function makeUi(G) {
   };
   const end = () => { clearTimeout(timer); page.hidden = true; };
   return {
-    versus(a, b) { due = [a, b]; },
+    versus(a, b) { due = [a, b]; big = true; },
     // a knockout turns the picture to black ink on white for an instant
     impact() { if (calm) return; const v = $('view'); v.classList.remove('inked'); void v.offsetWidth; v.classList.add('inked'); setTimeout(() => v.classList.remove('inked'), 260); },
     draw() {
-      if (!due) return; const F = due; due = null; const ok = F.every((f, i) => { if (!f?.n?.object) return false; const c = f.colors?.[0] || '#ff2b3d'; try { take(f.n, i, c); } catch (e) { console.error(e); return false; } halves[i].style.setProperty('--c', c); $('h' + i).style.setProperty('--c', c); halves[i].lastChild.textContent = $('h' + i).querySelector('b').textContent; return true; });
-      for (const m of small) m.classList.toggle('on', ok); if (!ok || calm || document.body.classList.contains('cinema')) return; end(); page.hidden = false; timer = setTimeout(end, 1500);
+      // a partner who steps in brings their own face
+      const f = G.duel?.fight; if (seen && !G.duel.on) seen = null; else if (seen && !due && (f.hero !== seen[0] || f.rival !== seen[1])) due = [f.hero, f.rival];
+      if (!due) return; const F = seen = due, wide = big; due = null; big = false; const ok = F.every((f, i) => { if (!f?.n?.object) return false; const c = f.colors?.[0] || '#ff2b3d'; try { take(f.n, i, c); } catch (e) { console.error(e); return false; } halves[i].style.setProperty('--c', c); $('h' + i).style.setProperty('--c', c); halves[i].lastChild.textContent = $('h' + i).querySelector('b').textContent; return true; });
+      for (const m of small) m.classList.toggle('on', ok); if (!ok || !wide || calm || document.body.classList.contains('cinema')) return; end(); page.hidden = false; timer = setTimeout(end, 1500);
     },
   };
 }
