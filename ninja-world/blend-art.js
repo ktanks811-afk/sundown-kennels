@@ -75,13 +75,16 @@ const WORD = { kitsora: 'Fox', onikai: 'Thorn', ryuuka: 'Drake', tengari: 'Crow'
 // the special of a new race is one of the ten giant attacks (arts.js), the one that suits its body, with the ending of the old race it descends from
 const CLAN = { gears: ['clock', 'Hour'], jelly: ['swarm', 'Drift'], glass: ['mirror', 'Shatter'], hole: ['hole', 'Collapse'], ribs: ['fist', 'Grave'], tree: ['tree', 'Eruption'], sting: ['sword', 'Sting'], mirror: ['mirror', 'Reflection'], hood: ['sword', 'Fang'], swords: ['array', 'Arsenal'], scroll: ['array', 'Verses'], eyes: ['hole', 'Gaze'], wax: ['tree', 'Candelabra'], mantis: ['sword', 'Guillotine'], planet: ['moon', 'Moonfall'], vents: ['drums', 'Pressure'], coil: ['tree', 'Nest'], drums: ['drums', 'Thunder'], glitch: ['mirror', 'Crash'], sand: ['clock', 'Last Grain'], maw: ['hole', 'Feast'], shell: ['moon', 'Spiral'], masks: ['swarm', 'Masquerade'], door: ['fist', 'Knock'] };
 
+// the ten giant attacks a player can give to a race of their own, in the order of art-names.js
+export const OWNWAY = [['swarm', 'Swarm'], ['fist', 'Fist'], ['tree', 'Eruption'], ['drums', 'Thunder'], ['mirror', 'Shatter'], ['clock', 'Last Hour'], ['sword', 'Verdict'], ['moon', 'Moonfall'], ['hole', 'Collapse'], ['array', 'Arsenal']];
+
 // 'kitsora+rare+zero' for a rare mix (rare.js), which has a special of its own
 export const fusedId = (own, strain) => { const s = cleanStrain(strain), r = rareOf(s); return r ? `${own}+rare+${r.id}` : `${own}+x${s.v}+${s.race}+${s.last}`; };
 const wayOf = own => { const i = RACES.findIndex(r => r.id === own); return T[i >= 0 ? i : Math.max(0, ELS.indexOf(own)) % T.length]; };
 // how a blow of that race ends, for the souls that strike along (surge.js); the shape of its sparks
 export const endingOf = race => E[race], sparkOf = race => M[race].shape;
 export function ensureArt(id) {
-  if (SPECIALS[id]) return id; const [own, x, strong, last] = id.split('+'); if (/^c\d+$/.test(x)) { const c = clanAt(+x.slice(1)); if (c) { const [way, word] = CLAN[c.body] || ['swarm', 'Swarm']; SIGNATURES[id] = `${c.name} ${word}`; SPECIALS[id] = artSpecial(way, own); } return id; } if (x === 'rare') { const r = rareBy(strong); if (r) { SIGNATURES[id] = r.move; SPECIALS[id] = RARE_ART[r.id]; } return id; } const v = +x.slice(1), way = wayOf(own), m = M[strong], end = E[last]; if (!m || !end) return id;
+  if (SPECIALS[id]) return id; const [own, x, strong, last] = id.split('+'); if (/^c\d+$/.test(x)) { const c = clanAt(+x.slice(1)); if (c) { const [way, word] = c.own ? OWNWAY[c.way] : CLAN[c.body] || ['swarm', 'Swarm']; SIGNATURES[id] = `${c.name} ${word}`; SPECIALS[id] = artSpecial(way, own); } return id; } if (x === 'rare') { const r = rareBy(strong); if (r) { SIGNATURES[id] = r.move; SPECIALS[id] = RARE_ART[r.id]; } return id; } const v = +x.slice(1), way = wayOf(own), m = M[strong], end = E[last]; if (!m || !end) return id;
   SIGNATURES[id] = `${WORD[strong]}${way.word} ${end.words[v % 2]}`;
   SPECIALS[id] = (fx, o) => {
     const { from, to, floor, dir, hit, colors } = o, [a, b] = colors, third = raceOf(last).glow[0], c = [a, b], n = 5 + v % 5, turn = v % 4 < 2 ? 1 : -1, side = dir.clone().cross(UP), tap = (i, k) => { hit(0.46 / k, false); fx.flash(to, c[i % 2], 0.6); fx.spray(to, [a, b], { n: 8, speed: 5, shape: m.shape, size: 0.06 }); };

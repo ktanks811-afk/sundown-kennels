@@ -44,7 +44,7 @@ export const weightOf = s => s?.list ? s.list.reduce((n, q) => n + q.n, 0) : 0;
 
 const FRONT = { kitsora: ['Kit', 'Kiz', 'Soren'], onikai: ['Onik', 'Onaz', 'Akur'], ryuuka: ['Ryuk', 'Ryuz', 'Drag'], tengari: ['Teng', 'Tenz', 'Garud'], volfen: ['Volf', 'Vulk', 'Fenr'], gorum: ['Gorm', 'Gorv', 'Grun'], abyssan: ['Abyss', 'Azur', 'Thal'], kumora: ['Kum', 'Kumr', 'Arak'], novan: ['Nov', 'Novr', 'Solv'], yureth: ['Yur', 'Yurv', 'Mourn'] };
 const MID = ['a', 'e', 'o', 'u', 'ai', 'ar', 'ez', 'or', 'ul', 'iv', 'en', 'ax'], END = ['kros', 'vane', 'thul', 'zar', 'mir', 'gath', 'rexa', 'nox', 'dric', 'shai', 'loth', 'vyr', 'kane', 'moru', 'zeth', 'rune', 'tara', 'goro', 'ryn', 'vex', 'dane', 'kiru', 'saga', 'bane'];
-export function strainName(race, s, line = 0) { const R = raceOf(race); if (!R) return ''; const q = cleanStrain(s), C = clanOf(race, line); if (!q) return C?.name || R.name; const F = C ? [C.name.slice(0, 4).replace(/[aeiou]+$/, '')] : FRONT[race]; return F[q.root % F.length] + MID[(q.root >>> 8) % MID.length] + END[(q.seed >>> 4) % END.length]; }
+export function strainName(race, s, line = 0) { const R = raceOf(race); if (!R) return ''; const q = cleanStrain(s), C = clanOf(race, line); if (!q || C?.own) return C?.name || R.name; const F = C ? [C.name.slice(0, 4).replace(/[aeiou]+$/, '')] : FRONT[race]; return F[q.root % F.length] + MID[(q.root >>> 8) % MID.length] + END[(q.seed >>> 4) % END.length]; }
 
 // the ninja's own power with that blood in it: the word grows another end with every soul
 export const powerName = (element, s, name = element) => { const q = cleanStrain(s); return q ? name.replace(element, rareOf(q)?.name || element + END[(q.seed >>> 11) % END.length]) : name; };

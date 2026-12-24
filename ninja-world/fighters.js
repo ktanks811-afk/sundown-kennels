@@ -54,7 +54,7 @@ export function makeCrowd(G, W) {
   const turnOf = (s, i) => net ? gone.get(s.i * 16 + i)?.[0] || 0 : s.turn[i] || 0, away = (s, i) => net ? (gone.get(s.i * 16 + i)?.[1] || 0) > net.now() : s.gone[i] > clock;
 
   // ---------- the members of one place. Half are of its own race and element, the others come from everywhere
-  const make = (seed, more) => { const f = Object.assign(person(seed, { mine: mine(), ...more }), { at: V(), yaw: R() * TAU, lean: 0, clip: 'Idle', t: R() * 2, rate: 1, starts: 0, role: 'rest', wait: R() * 2, body: null, sky: false, glow2: 0 }); return f; };
+  const make = (seed, more) => { const c = !net && more.king === undefined && more.line === undefined && roll(seed, 91) < 0.10 && G.own?.now; if (c) more = { ...more, race: c.race, line: c.line }; const f = Object.assign(person(seed, { mine: mine(), ...more }), { at: V(), yaw: R() * TAU, lean: 0, clip: 'Idle', t: R() * 2, rate: 1, starts: 0, role: 'rest', wait: R() * 2, body: null, sky: false, glow2: 0 }); return f; };
   const settle = (s, i, arriving = false) => {
     const turn = turnOf(s, i), seed = s.i * 40 + i + turn * 9001, own = (seed * 31 % 100) < 55, lot = s.horde ? 8 : s.crew && i < 3 ? 3 : 1, f = make(seed, { race: own ? s.race : RACES[(s.i + i * 3 + turn) % 10].id, el: own ? s.el : (s.i * 4 + i * 7 + turn * 2) % 15, size: lot, ...(net ? { mine: levelOf(s) } : {}) }); f.home = s; f.i = i; f.id = s.i * 16 + i; f.yaw0 = f.yaw = roll(seed, 3) * TAU;
     if (lot > 1) f.role = 'gang'; else { const k = i - (s.crew ? 3 : 0); f.role = k < 2 && s.n - (s.crew ? 3 : 0) > 1 ? 'spar' : ['walk', 'train', 'charge', 'rest', 'walk'][(k + s.i) % 5]; }
@@ -139,7 +139,7 @@ export function makeCrowd(G, W) {
   };
   // up to three of the race whose crown the player wears come along
   let guards = [], kingNear = -1; const court = open => {
-    guards = guards.filter(f => f.role === 'follow' && !f.dead && f.home?.folk?.includes(f)); if (!open || G.kings.on < 0) return; const free1 = guards.length < 3 && [...all()].filter(f => G.kings.subject(f) && !f.mate && !f.sky && f.size === 1 && !f.cheer && !f.guest && f.i >= 0 && /^(walk|train|charge|rest)$/.test(f.role) && f.at.distanceTo(pos) < 34).sort((a, b) => a.far - b.far)[0];
+    guards = guards.filter(f => f.role === 'follow' && !f.dead && f.home?.folk?.includes(f)); if (!open || !G.kings.rules) return; const free1 = guards.length < 3 && [...all()].filter(f => G.kings.subject(f) && !f.mate && !f.sky && f.size === 1 && !f.cheer && !f.guest && f.i >= 0 && /^(walk|train|charge|rest)$/.test(f.role) && f.at.distanceTo(pos) < 34).sort((a, b) => a.far - b.far)[0];
     if (free1) { free1.job = free1.role; free1.role = 'follow'; free1.goal = null; free1.tag?.remove(); free1.tag = null; free1.wait = 0; guards.push(free1); play(free1, 'Win_arms'); sound.play('appear'); banner(free1.name, guards.length > 1 ? 'Comes along too' : 'My king. I walk with you'); }
   };
   // back to what they were doing
@@ -153,7 +153,7 @@ export function makeCrowd(G, W) {
     DO[f.role](f, dt); }
     if (f.hot && !G.kings.subject(f) && f.role !== 'hunt' && !f.sky && !f.mate && f.size === 1 && !fight && cool <= 0 && still < 12 && d < 34 && Math.abs(pos.y - f.at.y) < 8 && f.rank <= mine() + 3 && W.usable()) {
       // somebody who walks along gets in the way
-      const g = f.tier < 2 && f.king === undefined && guards.find(g => g.role === 'follow' && !g.dead && g.at.distanceTo(f.at) < 60); if (g) { f.hot = false; spark(g.at, g.glow[0], true); const q = v1.copy(pos).sub(f.at).setLength(1.6).add(f.at); g.at.set(q.x, ground(f), q.z); face(g, f.at, 1, 60); play(g, 'SpinKick'); spark(f.at, g.glow[0], true); flash(f.at.x, f.at.y + 1, f.at.z, g.glow[0]); heard(f.at, 'heavy', 60); if (net) { net.send({ k: 'blow', ids: [f.id] }); out([f.id]); } blow(f, pos); g.wait = 1.1; banner(g.name, `Nobody touches the ${CLANS[G.kings.on].name} king`); return; }
+      const g = f.tier < 2 && f.king === undefined && guards.find(g => g.role === 'follow' && !g.dead && g.at.distanceTo(f.at) < 60); if (g) { f.hot = false; spark(g.at, g.glow[0], true); const q = v1.copy(pos).sub(f.at).setLength(1.6).add(f.at); g.at.set(q.x, ground(f), q.z); face(g, f.at, 1, 60); play(g, 'SpinKick'); spark(f.at, g.glow[0], true); flash(f.at.x, f.at.y + 1, f.at.z, g.glow[0]); heard(f.at, 'heavy', 60); if (net) { net.send({ k: 'blow', ids: [f.id] }); out([f.id]); } blow(f, pos); g.wait = 1.1; banner(g.name, `Nobody touches the ${g.blood.name} king`); return; }
       f.job = f.role; f.role = 'hunt'; f.hot = false; cool = 0; net?.send({ k: 'hunt', ids: [f.id] }); banner(f.name, f.line); heard(f.at, 'appear', 60); }
   };
 

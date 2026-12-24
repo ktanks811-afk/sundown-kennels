@@ -16,7 +16,7 @@ import { BRANDS } from './brands.js';
 import { codeOf, titleOf } from './fuse.js';
 import { raceCost } from './lineage.js';
 import { SOUL } from './soul.js';
-import { CLANS, clanOf } from './clans.js';
+import { CLANS, OWNED, clanOf } from './clans.js';
 export const BREED = 6;                                             // how many of a new race have to fall before the player may become one
 // what opens at which level; the beast goes by the level of the race
 export const OPENS = { awaken: 5, fuse: 8, ult: 10, beast: 5 }, NAMES = { awaken: 'Race form', fuse: 'Fusion', ult: 'Ultimate', beast: 'Giant beast' };
@@ -43,7 +43,7 @@ export function carry(s) {
 export function makeGrind(G, kept) {
   const breeds = {}, race = {}, el = Array(ELS.length).fill(0), els = new Set(), mine = new Set(); let total = 0, said = [];
   const num = v => Number.isFinite(+v) && +v > 0 ? +v : 0, tidy = v => Math.round(v * 100) / 100;
-  const read = s => { if (!s) return; total = Math.max(total, num(s.total)); for (const c of CLANS) { const n = num(s.breeds?.[c.id]); if (n) breeds[c.id] = Math.max(breeds[c.id] || 0, n); } for (const r of RACES) race[r.id] = Math.max(race[r.id] || 0, num(s.race?.[r.id])); for (let i = 0; i < el.length; i++) el[i] = Math.max(el[i], num(s.el?.[i])); for (const i of Array.isArray(s.els) ? s.els : []) if (ELS[i]) els.add(i); for (const k of Array.isArray(s.kept) ? s.kept : []) if (OPENS[k] || TECHS[k]) mine.add(k); }; read(kept);
+  const read = s => { if (!s) return; total = Math.max(total, num(s.total)); for (const c of [...CLANS, ...OWNED.values()]) { const n = num(s.breeds?.[c.id]); if (n) breeds[c.id] = Math.max(breeds[c.id] || 0, n); } for (const r of RACES) race[r.id] = Math.max(race[r.id] || 0, num(s.race?.[r.id])); for (let i = 0; i < el.length; i++) el[i] = Math.max(el[i], num(s.el?.[i])); for (const i of Array.isArray(s.els) ? s.els : []) if (ELS[i]) els.add(i); for (const k of Array.isArray(s.kept) ? s.kept : []) if (OPENS[k] || TECHS[k]) mine.add(k); }; read(kept);
   const reached = (k, n) => n >= OPENS[k], levelFor = k => k === 'beast' ? G.kin.level : G.training.level;
   const check = i => { if (els.has(i) || !G.beaten.has(i) || el[i] < PIECES) return; els.add(i); said.push([`${ELS[i]} is yours`, 'In your blood, for fusions']); };
   const api = {

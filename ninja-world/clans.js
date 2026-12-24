@@ -6,6 +6,7 @@
 //   traitsOf(fighter)       what it can do in a fight: its own race, the two biggest souls in it, and its weapon (brands.js)
 // clanMeet, clanLanded, clanLive, clanSpeed: the traits at work, called by race-fight.js. Everybody decides about their own health, so each works on the phone of the ninja it changes.
 // Saved and sent as `line` beside the race. The order is progress: only add at the end.
+import { splitCode } from './own-name.js';
 import * as THREE from 'three';
 import { RACES, raceOf } from './races.js';
 const TAG = (id, mark, story, hue, names) => ({ id, mark, story, hue, names });
@@ -46,7 +47,20 @@ export const CLANS = BODIES.flatMap((B, b) => B.names.map((name, j) => {
   const n = b * 5 + j, race = RACES[n % 10], line = Math.floor(n / 10) + 1, h = B.hue[0] + [0, 0.03, 0.17, -0.12, 0.42][j], q = B.hue[1] + [0, -0.06, 0.12, 0.30, -0.10][j], dark = j % 2 === 1;
   return { n, id: `${race.id}${line}`, name, body: B.id, mark: B.mark, story: B.story, race: race.id, line, trait: (line - 1 + n % 10) % 12, glow: [hsl(h, 0.95, 0.58), hsl(q, 0.9, 0.76)], hair: dark ? [hsl(h, 0.5, 0.08), hsl(q, 0.85, 0.60)] : [hsl(h, 0.45, 0.84), hsl(h, 0.85, 0.60)], cloth: dark ? [hsl(q, 0.35, 0.10), hsl(h, 0.65, 0.40), hsl(q, 0.5, 0.82)] : [hsl(h, 0.35, 0.16), hsl(q, 0.6, 0.45), hsl(h, 0.45, 0.88)], skin: hsl(h, dark ? 0.35 : 0.25, dark ? 0.30 : 0.74), sig: `${race.id}+c${n}` };
 }));
-export const clanAt = n => CLANS[n] || null, clanOf = (race, line) => line ? CLANS.find(c => c.race === race && c.line === line) || null : null, cleanLine = v => { const n = Math.round(+v); return n >= 1 && n <= LINES ? n : 0; };
+// Races the players made themselves (own-race.js). The number of such a race follows from its text, so it is the same on every phone: a line from 13 on, and n = line + 107.
+//   addOwn(code)            makes it known here and returns it, or null; OWNED has all of them, by line
+export const OWNED = new Map(), OWNLINES = 46656, DRAFT = 13 + OWNLINES;
+const SWATCH = [['#ff3b4e', '#ffb3a8'], ['#ff7a1f', '#ffe08a'], ['#ffc933', '#fff6c4'], ['#a6e22e', '#eaffb0'], ['#2fd06a', '#b8ffd0'], ['#1fd3b8', '#c4fff4'], ['#35c8ff', '#d4f5ff'], ['#3f7bff', '#bcd2ff'], ['#7a5cff', '#d4c8ff'], ['#c04dff', '#f0ccff'], ['#ff4fb0', '#ffd0ea'], ['#e8ecf5', '#ffffff'], ['#6b6f86', '#c9ccdc'], ['#2a2438', '#8f7bff']];
+export const COLOURS = SWATCH.map(c => c[0]), SKINTONES = ['', '#c9d4e8', '#8fa4b8', '#4a5568', '#1f2430', '#d9485a', '#8c1f3a', '#e08a3c', '#d9b13c', '#7fae3c', '#2f7a4a', '#2f9c98', '#3a78c9', '#5a3fb0', '#a050c4', '#e58ab4'], HORNKINDS = [null, 'oni', 'antler', 'ram', 'spike'];
+const lineOf = code => { let h = 2166136261; for (const c of code) h = Math.imul(h ^ c.codePointAt(0), 16777619); return 13 + (h >>> 0) % OWNLINES; };
+export function addOwn(code, draft = false) {
+  const q = splitCode(code); if (!q) return null; const line = draft ? DRAFT : lineOf(code), old = OWNED.get(line); if (old?.code === code) return old; if (old && !draft) return null;
+  const [r, b, horns, size, skin, more, eye, c0, c1, trait, way] = q.n, B = BODIES[b], race = RACES[r], glow = [SWATCH[c0][0], SWATCH[c1][0]], n = line + 107, dark = c0 % 2 === 1;
+  const c = { n, id: `${race.id}${line}`, code, own: true, by: q.by, name: q.name, body: B.id, mark: B.mark, story: `A race that began with ${q.by}.`, race: race.id, line, trait, way, glow, hair: dark ? ['#17131f', SWATCH[c1][0]] : [SWATCH[c1][1], SWATCH[c0][0]], cloth: dark ? ['#17131f', SWATCH[c0][0], SWATCH[c1][1]] : ['#2a2438', SWATCH[c1][0], SWATCH[c0][1]], skin: SKINTONES[skin] || '', sig: `${race.id}+c${n}`, bodyAt: b,
+    gear: { ...(horns ? { horns: { kind: HORNKINDS[horns], pairs: 1 + (size > 1), size: 0.8 + 0.3 * size, c: [dark ? '#2a2438' : '#f2e6d0', glow[1]] } } : {}), ...(more ? { eyes: { n: more * 2, c: SWATCH[eye][0] } } : {}), ...(skin ? { skin: { c: SKINTONES[skin], k: 0.82 } } : {}) }, eye: SWATCH[eye][0] };
+  OWNED.set(line, c); return c;
+}
+export const clanAt = n => CLANS[n] || OWNED.get(n - 107) || null, clanOf = (race, line) => { if (!line) return null; const c = line > LINES ? OWNED.get(line) : CLANS.find(c => c.race === race && c.line === line); return c?.race === race ? c : null; }, cleanLine = v => { const n = Math.round(+v); return n >= 1 && n <= LINES || OWNED.has(n) ? n : 0; };
 // the race somebody is of, old or new, with its name and colours
 export const bloodOf = (race, line) => { const R = raceOf(race), c = clanOf(race, line); return c && R ? { ...R, name: c.name, mark: c.mark, story: c.story, glow: c.glow, hair: c.hair, cloth: c.cloth, clan: c } : R; };
 // who belongs to which: two of three ninjas out in the world are of a new race
@@ -54,12 +68,12 @@ export const lineFor = seed => { const k = Math.imul((seed | 0) ^ 0x5bd1, 0x9E37
 
 // what of the old body is left: only something on the head or the hands, never the old tails and wings
 const KEEP = ['ears', 'horns', 'mask', 'fangs', 'claws', 'whiskers', 'eyes', 'crown', 'fins'];
-export function clanTraits(race, line, stage) { const c = clanOf(race, line); return c && { relic: { id: c.body, c: c.glow, k: 0.50 + 0.07 * stage, step: 1 + stage, n: c.n }, marks: { kind: (c.n * 3) % 8, k: 0.2 + 0.1 * stage } }; }
+export function clanTraits(race, line, stage) { const c = clanOf(race, line); return c && { ...c.gear, relic: { id: c.body, c: c.glow, k: 0.50 + 0.07 * stage, step: 1 + stage, n: c.n }, marks: { kind: (c.n * 3) % 8, k: 0.2 + 0.1 * stage } }; }
 const STEPS = ['First Sign', 'Waking', 'Unsealed', 'Risen', 'Ascending', 'Overlord', 'Beyond', 'Cataclysm', 'Godblood', 'Origin'], MOODS = ['', 'Raging ', 'True '];
 export function dressClan(f, line) {
   const c = clanOf(f.race, line); if (!c) return f; const k = (f.rank - 1) / 29, g = f.gear, gear = { relic: { id: c.body, c: c.glow, k: 0.72 + 0.42 * k + 0.05 * f.mood, step: f.step, n: c.n }, marks: { kind: (c.n * 3) % 8, k: Math.min(1, 0.3 + 0.7 * k), c: c.glow[1] }, skin: { c: c.skin, k: Math.min(0.8, 0.2 + 0.7 * k) }, cloak: g.cloak ? g.cloak * 0.6 : 0, giant: g.giant };
   // early forms have the relic alone, later ones something of the ancestor on the head
-  if (f.step > 3) for (const id of KEEP) if (g[id]) gear[id] = g[id]; for (const id in gear) if (gear[id]?.c && Array.isArray(gear[id].c) && id !== 'relic') gear[id] = { ...gear[id], c: [c.hair[1], c.glow[1]] };
+  if (c.own) { Object.assign(gear, c.gear); if (gear.horns) gear.horns = { ...gear.horns, size: gear.horns.size * (1 + 0.35 * k) }; if (!c.skin) delete gear.skin; } else if (f.step > 3) for (const id of KEEP) if (g[id]) gear[id] = g[id]; for (const id in gear) if (!c.own && gear[id]?.c && Array.isArray(gear[id].c) && id !== 'relic') gear[id] = { ...gear[id], c: [c.hair[1], c.glow[1]] };
   const kinds = [(c.n * 5) % 8, (c.n * 3 + 2) % 8]; return { ...f, line, clan: c.n, sig: c.sig, name: f.path ? `${['', 'Radiant', 'Eclipse'][f.path]} ${c.name}` : `${MOODS[f.mood]}${c.name} ${STEPS[f.step - 1]}`, hair: [...c.hair], glow: [...c.glow], cloth: [...c.cloth], gear, wings: null, serpent: null, orbit: null, halo: null, aura: { ...f.aura, kind: kinds[0], kinds }, bits: { ...f.bits, shape: c.n % 6 }, bolts: /drums|glitch/.test(c.body) ? 4 : 0 };
 }
 

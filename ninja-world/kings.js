@@ -27,7 +27,8 @@ export function makeKings(G, kept) {
   const api = {
     won, get on() { return on; }, get line() { return on < 0 ? '' : String(on); }, dress,
     // the one worn is the race whose people follow
-    use(n) { on = won.has(n) ? n : -1; dress(); G.save(); return on === n; }, subject: f => on >= 0 && f.blood?.clan?.n === on && f.king === undefined,
+    use(n) { on = won.has(n) ? n : -1; dress(); G.save(); return on === n; }, // also everybody of the race the player started (own-race.js)
+    subject: f => f.king === undefined && !!f.blood?.clan && (on >= 0 && f.blood.clan.n === on || f.blood.clan === G.own?.now), get rules() { return on >= 0 || !!G.own?.now; },
     win(n) { if (!CLANS[n]) return false; const fresh = !won.has(n); won.add(n); on = n; dress(); if (fresh) { G.armory.earn(500); const c = CLANS[n]; G.grind.breed(c.race, c.line, 6); } G.save(); return fresh; },
     where(n) { const s = G.explore?.crowd?.spots.find(s => s.king === n); if (!s) return ''; let b = null, low = 1e9; for (const p of G.explore.world.info.places) { const d = Math.hypot(p.x - s.x, p.z - s.z); if (d < low) { low = d; b = p; } } const a = Math.round(Math.atan2(s.x - b.x, b.z - s.z) / (Math.PI / 4)); return low < b.r ? `in ${b.name}` : `${low > 950 ? `${(low / 1000).toFixed(1)} km` : `${Math.round(low / 50) * 50} m`} ${['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'][(a + 8) % 8]} of ${b.name}`; },
     keep: () => ({ kings: { won: [...won], on } }), join(s) { read(s?.kings); dress(); },
