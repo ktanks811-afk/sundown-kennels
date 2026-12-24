@@ -12,7 +12,7 @@ import { WEAPONS, TOOLS } from './ninja-weapons.js';
 import { PRICE, NO_TOOL } from './armory.js';
 import { LEGEND, STEPS, MATS } from './forge.js';
 import { SKILLS } from './skills.js';
-import { GIFTS, STAGES } from './bond.js';
+import { GIFTS, MOODS, STAGES } from './bond.js';
 import { TECHS, SLOTS } from './techs.js';
 import { ELS } from './fusion.js';
 import { POSES } from './poses.js';
@@ -23,7 +23,7 @@ const $ = id => document.getElementById(id), el = (t, p = {}, ...kids) => { cons
 const MINCHO = '"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif';
 const ICON = {
   hair: 'M3 14 1 8l4 1-1-5 5 3 2-6 3 5 5-4-1 6 5 1-4 4 2 5-5-3c-2-2-6-2-8 0l-1 8Z', face: 'M2 8c7-3 13-3 20 0l-2 7-7 6h-2l-7-6Zm3 2 1 3 5 1Zm14 0-6 4 5-1Z', clothes: 'M8 2h8l6 4-2 6-3-1v11H7V11l-3 1-2-6Zm1 2 3 5 3-5Z', body: 'M12 1a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7ZM5 9h14l2 7-3 1-2-4v10h-3v-6h-2v6H8V13l-2 4-3-1Z', pose: 'M12 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6ZM18 0h3v7l-5 5v11h-3v-6h-2v6H8V13l-4 4-2-2 6-6h5l5-4Z', path: 'M12 1a11 11 0 1 1 0 22 11 11 0 0 1 0-22Zm0 2a4.500 4.500 0 0 0 0 9 4.500 4.500 0 0 1 0 9 9 9 0 0 0 0-18Z',
-  bond: 'M9 3a6 6 0 0 1 6 6h-3a3 3 0 1 0-3 3v3A6 6 0 0 1 9 3Zm6 6a6 6 0 1 1-6 6h3a3 3 0 1 0 3-3Z', gift: 'M12 1 14 9l8 3-8 3-2 8-2-8-8-3 8-3Z', ult: 'm12 0 3 7 8-3-4 7 5 5-8 0-1 8-4-6-7 4 2-8-6-4 8-2Z', fuse: TECHS.fuse.icon,
+  bond: 'M9 3a6 6 0 0 1 6 6h-3a3 3 0 1 0-3 3v3A6 6 0 0 1 9 3Zm6 6a6 6 0 1 1-6 6h3a3 3 0 1 0 3-3Z', mood: 'M12 1c4 6 7 9 7 14a7 7 0 0 1-14 0c0-5 3-8 7-14Z', gift: 'M12 1 14 9l8 3-8 3-2 8-2-8-8-3 8-3Z', ult: 'm12 0 3 7 8-3-4 7 5 5-8 0-1 8-4-6-7 4 2-8-6-4 8-2Z', fuse: TECHS.fuse.icon,
 };
 const PAGES = [['dna', 'DNA'], ['ninja', 'Ninja'], ['powers', 'Powers'], ['gear', 'Weapons'], ['record', 'Record'], ['set', 'Settings']], BUSY = ['making', 'racing', 'posing', 'fighting', 'first', 'saga', 'taling', 'world', 'laying'];
 const CSS = `#origins{display:none;position:fixed;inset:0;pointer-events:none;--a:#ff7a1f;--b:#ffe08a}body.origins #origins{display:block}body.origins :is(#home0,#dock,#side,#card){display:none!important}body.origins:is(${BUSY.map(c => '.' + c).join()}) #origins{display:none}
@@ -96,7 +96,7 @@ export function makeOrigins(G, { toWorld, press }) {
     // what this weapon can do that no other can, and the bond with it
     const B = G.bond, gift = weapon && GIFTS[seen.id], tied = gift && B.id === seen.id, sleeps = gift && !tied && B.of(seen.id) > 0, st = gift ? B.of(seen.id) : 0;
     const bind = gift && !tied && owns(seen.id) && el('button', { id: 'orbind', className: 'go' }, 'Bind', B.price ? el('span', { className: 'cost' }, el('em', {}, el('i', { className: 'coin' }), String(B.price))) : ''); if (bind) { bind.disabled = !B.can(seen.id); bind.onclick = () => { if (!B.ritual(seen.id)) return void sound.play('guard'); paint(); motion.slam(page.querySelector('.obond')); }; }
-    const bond = gift && el('div', { className: 'obond' }, tile('gift', ICON.gift, gift.name, gift.text, () => sound.play('dodge'), { color: w.color }), tied || sleeps ? tile('bond', ICON.bond, tied ? `Bond ${st}` : `Bond ${st}, asleep`, st ? STAGES[st].name : '', () => { stagesOpen = !stagesOpen; sound.play('dodge'); paint(); }, { part: B.partOf(seen.id), color: tied ? B.color : '#7f74a8' }) : null, bind), steps = tied && stagesOpen && el('div', { className: 'osteps' }, ...STAGES.slice(1).map((s, i) => el('p', { className: st > i ? 'got' : '' }, el('b', { textContent: s.name }), el('span', { textContent: s.text }))));
+    const bond = gift && el('div', { className: 'obond' }, tile('gift', ICON.gift, gift.name, gift.text, () => sound.play('dodge'), { color: w.color }), tied || sleeps ? tile('bond', ICON.bond, tied ? `Bond ${st}` : `Bond ${st}, asleep`, st ? STAGES[st].name : '', () => { stagesOpen = !stagesOpen; sound.play('dodge'); paint(); }, { part: B.partOf(seen.id), color: tied ? B.color : '#7f74a8' }) : null, tied ? tile('mood', ICON.mood, MOODS[B.mood].name, MOODS[B.mood].text, () => sound.play(B.mood === 'h' ? 'thrum' : 'heartbeat'), { color: { f: '#ff4a6a', '': '#4dffc8', h: '#ff8a3d', s: '#7f74a8' }[B.mood] }) : null, bind), steps = tied && stagesOpen && el('div', { className: 'osteps' }, ...STAGES.slice(1).map((s, i) => el('p', { className: st > i ? 'got' : '' }, el('b', { textContent: s.name }), el('span', { textContent: s.text }))));
     return [line_(el('h3', { textContent: owns(seen.id) ? A.nameOf(seen) : seen.name }), el('span', { className: 'mats' }, ...MATS.flatMap(k => [el('i', { className: k }), `${m[k]}`])), shop),
       w ? el('div', { className: 'obars flat3' }, ...bar('Power', w.power / 2, Math.round(w.power * 100)), ...bar('Speed', w.speed / 1.4, Math.round(w.speed * 100)), ...bar('Reach', w.reach / 1, Math.round(w.reach * 100))) : null, bond || null, steps || null, el('div', { className: 'orack' }, ...WEAPONS.map(face)), el('div', { className: 'orack' }, ...[NO_TOOL, ...TOOLS].map(face))].filter(Boolean);
   };
