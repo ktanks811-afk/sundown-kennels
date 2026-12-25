@@ -298,7 +298,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     // how much a fight has done to the clothes, 0 to 1 each; now = true shows it at once, otherwise it fades in or mends
     batter(torn, dusty, now = false) { hurt.torn = torn; hurt.dusty = dusty; if (now) { battle.torn.value = torn; battle.dusty.value = dusty; } }, get battered() { return [battle.torn.value, battle.dusty.value]; },
     // an extra move, such as a victory pose
-    learn(name, clip, moveInfo) { const act = mixer.clipAction(clip); if (name in bare) bare[name] = { action: act, info: moveInfo }; else { actions[name] = act; info[name] = moveInfo; } act.setLoop(THREE.LoopOnce); act.clampWhenFinished = true; },
+    learn(name, clip, moveInfo) { const act = mixer.clipAction(clip); if (name in bare) bare[name] = { action: act, info: moveInfo }; else { actions[name] = act; info[name] = moveInfo; } act.setLoop(moveInfo.again ? THREE.LoopRepeat : THREE.LoopOnce); act.clampWhenFinished = true; },
     joint(node) { J.push({ b: node, raw: node.quaternion.clone(), seen: node.quaternion.clone(), was: node.quaternion.clone(), x: new THREE.Vector3(), v: new THREE.Vector3() }); },
     get bareMoves() { return { ...info, ...Object.fromEntries(Object.entries(bare).filter(([, v]) => v).map(([k, v]) => [k, v.info])) }; },
     combo() { if (seq) land(); if (CHAIN.includes(current)) queued = CHAIN.length - 1 - CHAIN.indexOf(current); else { start(CHAIN[0]); queued = CHAIN.length - 1; } },
@@ -315,6 +315,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     get into() { return seq?.form.level || 0; },       // the form it is changing into right now
     dna: null,       // its final form, see final.js
     layer: null,
+    emote: null,     // props and light of an emote, see emotes.js
     soul: null,      // what the eaten souls have made of this ninja's blood, see strain.js: every form is then of that blood
     build,           // and what they made of the body, see physique.js
     evolve(look) { api.worn.look = look?.src || ''; api.soul = look?.soul || null; api.dna = look?.dna || null; build.to(look?.frame || (api.soul ? frameOf(api.soul) : null), !!look?.now || !model.visible); evo = { k: 0, eye: 0, aura: 0, shape: {}, marks: null, ...look }; if (evo.hair) { paint.evoA.value.set(evo.hair[0]); paint.evoB.value.set(evo.hair[1]); } evoGlow.set(evo.glow || '#ffffff'); if (quiet) { quiet.removeFromParent(); quiet.geometry.dispose(); quiet.material.dispose(); quiet = null; } if (evo.aura) { quiet = calmAura([evo.glow, evo.tip || '#ffffff'], evo.aura); object.add(quiet); } traits.set(evo.gear, evo.colors); if (!form) { fromHair = hair.morphTargetInfluences.slice(); shaped = 0; } }, traits,
@@ -348,6 +349,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
       const own = paint.evoK.value; hair.material.emissive.copy(paint.ends.value).lerp(evoB, own * (1 - worn)); hair.material.emissiveIntensity = Math.max(0, flick * 0.30 * (palette || outfit ? worn : 1)) + own * 0.22;
       if (suit && !outfit) suit.material.emissive.copy(baseEye).lerp(glow, worn * 0.8);
       light.intensity = flick * 6; if (Math.abs(power) < 0.01 && !form && !seq) { if (fx.form && fx.level.aura < 0.02) { fx.clear(); fx.form = null; } } fx.update(dt, seq ? seq.form.pace : 1);
+      api.emote?.step(dt);
       api.layer?.step(dt);      // blood, scars and worse, see horror-body.js
       const t = current === 'Blast' ? actions.Blast.time : -1, on = t > 0.25 && t < 1.66;
       ball.visible = on; beam.visible = t > 0.88 && t < 1.62;

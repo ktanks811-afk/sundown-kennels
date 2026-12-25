@@ -1,0 +1,9 @@
+// TOUCH=1 node tests/run.cjs tests/emotes.cjs 844 390   the emotes alone in the world: the panel, every emote plays, its props go away again, walking ends the endless ones. ALL=1 takes pictures of each
+module.exports=async({p,run,shot})=>{let bad=0;const ok=(n,v,m='')=>{if(!v)bad++;console.log(v?'ok  ':'FAIL',n,m)},ev=(f,a)=>p.evaluate(f,a);
+await run(3);await p.tap('#enter');await p.waitForTimeout(1200);await run(40);ok('in the world',await ev(()=>document.body.classList.contains('world')));
+await p.tap('#wsay');await run(2);await shot('em-panel');ok('20 emotes, no phrases alone',await p.locator('#says .emote:visible').count()===20&&await p.locator('#says .phrase:visible').count()===0);await p.tap('#wsay');
+const kids=()=>ev(()=>__g.G.hero.object.children.length),base=await kids(),names=await ev(()=>[...document.querySelectorAll('#says .emote')].map(b=>b.textContent)),only=process.env.ONLY?.split(',');
+for(let i=0;i<names.length;i++){if(only?!only.includes(names[i]):i<6)continue;await p.waitForTimeout(250);await p.tap('#wsay');await p.locator('#says .emote').nth(i).tap();await run(2);const c=await ev(()=>__g.G.hero.current);if(!/^E_/.test(c)){ok(names[i],false,c);continue}
+for(let s=1;s<=4;s++){await run(s===1?14:20);if(process.env.ALL)await shot(`em-${names[i].replace(/\W/g,'')}-${s}`)}await run(90);const loop=await ev(()=>__g.G.hero.moves[__g.G.hero.current].again);if(loop){await run(60);ok(names[i]+' goes on',await ev(()=>__g.G.hero.current)===c);await p.keyboard.down('w');await run(6);await p.keyboard.up('w');await run(20)}
+const s=await ev(()=>({c:__g.G.hero.current,v:__g.G.hero.model.visible,a:__g.G.hero.arms.shown!==false}));ok(names[i]+' ends clean',!/^E_/.test(s.c)&&s.v&&s.a&&await kids()===base,JSON.stringify(s)+' '+await kids()+'/'+base)}
+console.log(bad?`${bad} failed`:'all ok')};

@@ -4,6 +4,7 @@
 //   makePoses(G, kept)           the player's choice and the "Win pose" screen; saved in ninja-game-v1 as pose
 import { Poser, REST } from './ninja-poses.js';
 import { open, shut } from './duel.js';
+import { teachEmotes, emoteFX } from './emotes.js';
 const S = { ...REST, hip: [0, -0.05, 0], r: [-0.20, 1.10, 0.30], l: [0.20, 1.16, 0.32], w: [0, 0.8, 0.5] }, HANG = { r: [-0.34, 0.92, 0.06], l: [0.34, 0.92, 0.06], w: [-0.2, -0.75, 0.6] };
 const STAND = { yaw: 0, twist: 0, lean: 0, hip: [0, 0, 0], fl: [0.13, 0.04, 14, 0, 0], fr: [-0.13, 0, -14, 0, 0] }, k = (t, ...p) => Object.assign({ ...S }, ...p, { t }), end = (t, ...p) => ({ ...k(t, ...p), hold: true });
 const air = h => ({ fl: [0.14, 0.10, 0, h + 0.32, 40], fr: [-0.14, -0.05, 0, h + 0.24, 50] });
@@ -35,12 +36,12 @@ const DANCES = {
 };
 const cache = {}, of = id => POSES.find(p => p.id === id) || POSES[0];
 export const winMove = id => `Win_${of(id).id}`, WIN = 2.6;
-export function teach(ninja) { const P = new Poser(ninja); for (const p of POSES) ninja.learn(winMove(p.id), cache[p.id] ||= P.clip(winMove(p.id), p.make(), WIN), { loop: false, hold: true }); for (const d in DANCES) ninja.learn(d, cache[d] ||= P.clip(d, DANCES[d](), DANCE), { loop: false, hold: true }); }
+export function teach(ninja, sound = null) { const P = new Poser(ninja); for (const p of POSES) ninja.learn(winMove(p.id), cache[p.id] ||= P.clip(winMove(p.id), p.make(), WIN), { loop: false, hold: true }); for (const d in DANCES) ninja.learn(d, cache[d] ||= P.clip(d, DANCES[d](), DANCE), { loop: false, hold: true }); teachEmotes(ninja, P); ninja.emote ||= emoteFX(ninja, sound); }
 // the light around a pose, at the moment it is struck
 export const cheer = (fx, n, id, colors) => { const at = n.object.position.clone(), big = of(id).aura ? 1.8 : 1; fx.ring(at.clone().setY(0.05), colors[0], { size: 2.2 * big, life: 0.7 }); fx.spray(at.clone().setY(1.2), colors, { n: Math.round(18 * big), speed: 4 * big }); if (of(id).aura) { fx.ring(at.clone().setY(0.1), colors[1], { size: 5, life: 0.9, width: 0.2 }); fx.flash(at.clone().setY(1.2), colors[1], 1.6); } };
 
 export function makePoses(G, kept) {
-  const $ = id => document.getElementById(id), { hero, sound, motion } = G; let pose = of(kept).id, back = false; teach(hero);
+  const $ = id => document.getElementById(id), { hero, sound, motion } = G; let pose = of(kept).id, back = false; teach(hero, sound);
   const show = id => { hero.rest = 'Idle'; hero.play('Idle'); hero.play(winMove(id)); };
   const paint = () => { for (const b of $('poselist').children) b.setAttribute('aria-pressed', b.dataset.pose === pose); };
   $('poselist').append(...POSES.map(p => { const b = document.createElement('button'); b.textContent = p.name; b.dataset.pose = p.id; b.onclick = () => { pose = p.id; G.save(); paint(); sound.play('appear'); show(p.id); motion.pop(b); }; return b; }));

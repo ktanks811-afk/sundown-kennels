@@ -1,4 +1,5 @@
 // The open world: flying and running, the camera, discoveries, the map screen, and walking up to rivals.
+import { emoteEnd, LYING } from './emotes.js';
 import { erupt, seal } from './race-arts.js';
 import { rivalLook } from './lineage.js';
 import * as THREE from 'three';
@@ -28,7 +29,7 @@ const $ = id => document.getElementById(id), FISTS = { id: 'fists' }, KEY = 'nin
 export async function makeExplore(G, saved) {
   const A = G.armory, { hero, sound, fx, stage, view, camera: near, renderer, touch, calm } = G, canvas = renderer.domElement, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.8, 30000);
   const world = await loadWorld(), sky = makeSky({ world, scene, sound, calm }); scene.add(world.group); scene.fog = world.fog; await G.breathe(); const places = buildPlaces(world, scene); await G.breathe(); const rings = buildRivals(world), hall = buildHall(world), shop = buildShop(world, hall), market = makeMarket(G), camps = makeCamps(G, world, rings, hall, shop, G.campsKept), S = world.size, P = world.info.places;
-  let emoting = '', active = false, play = null, stood = null; const duel = () => G.duel?.on, busyScreen = () => market.on || !!play || !!document.querySelector('dialog[open]') || $('atlas').classList.contains('on'), usable = () => active && !duel() && !busyScreen();
+  let emoting = '', front = 0, brow = 1.9, active = false, play = null, stood = null; const duel = () => G.duel?.on, busyScreen = () => market.on || !!play || !!document.querySelector('dialog[open]') || $('atlas').classList.contains('on'), usable = () => active && !duel() && !busyScreen();
 
   // ---------- what the player has found is kept on this device
   let store = {}; try { store = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {} if (saved?.found) store = saved;
@@ -70,7 +71,7 @@ export async function makeExplore(G, saved) {
 
   // ---------- the ninja. The body stays near the stage's origin at `seat`, and `base` says where that origin lies in the world, so cloth and effects never lose precision.
   const Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0), seat = new THREE.Vector3(), base = new THREE.Vector3(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.Vector3(), dir = new THREE.Vector3(), eye = new THREE.Vector3(), slip = new THREE.Vector3(), slide = new THREE.Vector3(); let dist = 9, speed = 0, boosting = false, wake = 0, far = 0, shake = 0, tip = 0, clock = 0, acting = false, casting = 0, leaping = false, aside = 0;
-  const busy = () => hero.transforming || acting && !hero.moves[hero.current].loop, act = n => { if (busy()) return; acting = leaping = false; hero.rest = n; if (hero.current !== n) hero.play(n); };
+  const resting = () => !!emoting && hero.current === emoting && emoteEnd(emoting) === Infinity, busy = () => hero.transforming || acting && !hero.moves[hero.current].loop && !resting(), act = n => { if (busy() || resting()) return; acting = leaping = false; hero.rest = n; if (hero.current !== n) hero.play(n); };
   // the last blow of a special flies on, or tears the ground open, in the direction the player looks (scars.js). A level 1 form leaves a hole of 16 m, the last ones over 50
   const might = (n, level) => { const f = n.form, p = f ? f.race ? 0.35 + 0.65 * Math.min(1, f.rank / 30) : Math.min(1, f.level / 300) : level / 1200; return 15 + 38 * p ** 0.65; }, tints = n => [...(n.form?.glow || G.glow || ['#ffb050', '#ffffff'])];
   const quietHere = () => titans.on || hall.near(pos, 40) || hall.inside(pos, 6) || shop.inside(pos, 6) || !!events.target(pos, 14);
@@ -119,7 +120,8 @@ export async function makeExplore(G, saved) {
     if (flat > 1.2) { const t = Math.atan2(vel.x, vel.z), d = Math.atan2(Math.sin(t - facing), Math.cos(t - facing)); facing += d * (1 - Math.exp(-dt * 9)); roll = damp(roll, flying ? clamp(-d * 2.2, -0.7, 0.7) : 0, 6, dt); } else roll = damp(roll, 0, 6, dt);
     const upright = busy(); lean = damp(lean, !upright && flying && speed > 6 ? -Math.asin(clamp(vel.y / speed, -1, 1)) * 0.85 + (boosting ? 0.35 : 0) : 0, 7, dt); if (flying || !leaping || (hop > 0.25 && air < 0.3)) act(flying ? (speed > 9 ? 'Fly' : 'Idle') : flat > 1.6 ? 'Run' : 'Idle');
     // a taunt or a dance (social.js) ends by itself, or when the player walks on
-    if (emoting && (hero.current !== emoting || up || down || Math.hypot(ix, iy) > 0.2 || hero.time > (emoting[0] === 'D' ? 4.9 : 2.5))) { if (hero.current === emoting) { acting = false; hero.rest = 'Idle'; hero.play('Idle'); } emoting = ''; }
+    if (emoting && (hero.current !== emoting || up || down || Math.hypot(ix, iy) > 0.2 || hero.time > emoteEnd(emoting))) { if (hero.current === emoting) { acting = false; hero.rest = 'Idle'; hero.play('Idle'); } emoting = ''; }
+    if (emoting) facing += Math.atan2(Math.sin(front - facing), Math.cos(front - facing)) * (1 - Math.exp(-dt * 12));
     // spray over water, dust when sprinting
     wake -= dt; if (wake < 0 && speed > 26 && air < 9) { const s = pos.y - air < 0.1; if (s || !flying || air < 5) { wake = 0.035; for (const q of [-1, 1]) puff(pos.x + side.x * q * 1.4, Math.max(0, pos.y - air) + 0.3, pos.z + side.z * q * 1.4, s ? 1.3 : 0.5, s ? 7 : 4, s ? '#ffffff' : DUST[world.biomeAt(pos.x, pos.z)]); } }
     far = air;
@@ -135,8 +137,8 @@ export async function makeExplore(G, saved) {
   };
   const ground = () => { const g = Math.max(0.6, world.heightAt(camera.position.x, camera.position.z) + 0.9); if (camera.position.y < g) camera.position.y = g; world.pushOut(camera.position, 0.4); hall.keep(camera.position, pos); shop.keep(camera.position, pos); };
   const chase = dt => {
-    dist = damp(dist, (flying ? 9 + Math.min(speed, 270) * 0.024 : 6.8) * zoom * (camera.aspect < 0.8 ? 1.12 : 1), 4, dt); const fov = (camera.aspect < 0.8 ? 68 : 58) + (calm ? 0 : clamp((speed - 60) / 210, 0, 1) * 18); if (Math.abs(fov - camera.fov) > 0.02) { camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); }
-    /* beside a dummy the camera swings round, so the player does not hide it */ const cp = Math.cos(pitch), sp = Math.sin(pitch); aside = damp(aside, hall.near(pos, 3.2) ? 0.62 : 0, 3, dt); const cy = yaw + aside; dir.set(Math.sin(cy) * cp, sp, Math.cos(cy) * cp); slide.multiplyScalar(Math.exp(-dt * 7)); eye.copy(pos).add(slide); eye.y += 1.9; camera.position.copy(eye).addScaledVector(dir, -dist).y += dist * 0.09; ground();
+    dist = damp(dist, (flying ? 9 + Math.min(speed, 270) * 0.024 : 6.8) * zoom * (camera.aspect < 0.8 ? 1.12 : 1) * (emoting ? 0.6 : 1), 4, dt); brow = damp(brow, emoting ? 1.25 : 1.9, 4, dt); const fov = (camera.aspect < 0.8 ? 68 : 58) + (calm ? 0 : clamp((speed - 60) / 210, 0, 1) * 18); if (Math.abs(fov - camera.fov) > 0.02) { camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); }
+    /* beside a dummy the camera swings round, so the player does not hide it */ const cp = Math.cos(pitch), sp = Math.sin(pitch); aside = damp(aside, hall.near(pos, 3.2) ? 0.62 : 0, 3, dt); const cy = yaw + aside; dir.set(Math.sin(cy) * cp, sp, Math.cos(cy) * cp); slide.multiplyScalar(Math.exp(-dt * 7)); eye.copy(pos).add(slide); eye.y += brow; camera.position.copy(eye).addScaledVector(dir, -dist).y += dist * 0.09; ground();
     camera.lookAt(eye.x + dir.x * 40, eye.y + dir.y * 40, eye.z + dir.z * 40); if (!calm) camera.rotateZ(tip = damp(tip, -roll * 0.32, 5, dt)); shake *= Math.exp(-dt * 6); if (shake > 0.01) { camera.position.x += Math.sin(clock * 71) * shake * 0.2; camera.position.y += Math.sin(clock * 83) * shake * 0.2; }
   };
   const Q1 = new THREE.Quaternion(), S1 = new THREE.Vector3(), V1 = new THREE.Vector3(), effects = dt => {
@@ -200,7 +202,7 @@ export async function makeExplore(G, saved) {
     stood ||= { pos: pos.toArray(), yaw, flying }; if (!play) { letGo(); beast.end(true); A.solo.end(); vel.set(0, 0, 0); casting = speed = lean = roll = 0; acting = leaping = boosting = false; slide.set(0, 0, 0); aura.visible = lines.visible = false; queue = []; cardT = 0; card.classList.remove('on'); }
     play = scene; for (const q of rings) q.beam.visible = false; for (const s of places.scrolls) s.o.visible = false; camps.hide(); base.set(r.x, r.y, r.z); pos.copy(base); seat.set(0, 0, 0); world.uniforms.shade.value.w = 0;
   };
-  const emote = n => { if (!usable() || busy() || titans.on || beast.on || casting > 0 || speed > 20) return false; vel.set(0, 0, 0); leaping = false; acting = true; hero.rest = 'Idle'; hero.speed = 1; hero.play(n); emoting = n; return true; };
+  const emote = n => { if (!usable() || busy() || titans.on || beast.on || casting > 0 || speed > 20) return false; vel.set(0, 0, 0); leaping = false; acting = true; hero.rest = 'Idle'; hero.speed = 1; hero.play(n); emoting = n; front = G.online?.players().some(o => o.there && o.far < 30) ? facing : yaw + (LYING.test(n) ? Math.PI / 2 : Math.PI); return true; };      // towards the camera, unless another player is close
   const versus = (r, foe) => { letGo(); vel.set(0, 0, 0); const { onLeave } = foe; G.duel.versus({ ...foe, look: r.look || lookOf(world.biomeAt(r.x, r.z)), onStart: () => mount(r), onLeave() { dismount(r); worn = null; onLeave(); } }); };
   const meet = dt => {
     let best = 1e9; closest = null; for (const r of rings) { const d = Math.hypot(r.x - pos.x, r.z - pos.z); if (!out(r)) { if (d < 20 && declined !== r && speed < 60) { declined = r; banner(r.name, 'Comes at night'); } } else if (d < best) { best = d; closest = r; } if (d > 26 && declined === r) declined = null; }
