@@ -19,7 +19,7 @@ function build(n) {
 }
 export function wearCrown(n, k = -1) {
   if (!n || (n.crowned ?? -1) === k) return; n.crowned = k; n.crownBox?.removeFromParent(); n.crownBox = null; if (!CLANS[k]) return; const B = n.headBind; if (!B) return;
-  const h = new THREE.Group(), i = (made[k] ||= build(k)).clone(); h.quaternion.copy(B.bind).invert(); h.position.copy(V(0, 0.185, 0.0).applyQuaternion(h.quaternion)); i.rotation.x = -0.12; h.add(i); B.bone.add(h); n.crownBox = h;
+  const h = new THREE.Group(), i = (made[k] ||= build(k)).clone(); h.quaternion.copy(B.bind).invert(); h.position.copy(V(0, 0.185, 0.0).applyQuaternion(h.quaternion)); i.rotation.x = -0.12; h.add(i); h.visible = !n.topped; B.bone.add(h); n.crownBox = h;
 }
 export const kingName = n => `King of ${CLANS[n].name}`;
 export function makeKings(G, kept) {

@@ -3,6 +3,7 @@
 //   online.step(dt)                          // every frame in the world; draws the others near the player
 //   online.players()                         // everyone else on this server, for the small map
 // Names and outfits come from other people's phones: names are only ever set as text, and an outfit that cannot be built becomes the default one.
+import { shownAs } from './honors.js';
 import { readBrands } from './brands.js';
 import { readFuses } from './fuse.js';
 import { wearCrown } from './kings.js';
@@ -46,6 +47,7 @@ const bodyOf = me => me.kin && bodyLook({ ...me.kin, bare: me.kin.stage > 4 });
 const tieOf = me => me.bond && { ...me.bond, hue: hue(FORMS[me.level - 1]?.element)[0] };
 const stepsOf = me => id => +(me.forged || '')[WEAPONS.findIndex(w => w.id === id)] || 0;
 
+const titleOf = o => { const h = shownAs(o.me.outfit); return h && Object.assign(document.createElement('i'), { className: 'honor', textContent: h.id === 'ten' && o.me.outfit.regal?.place ? `World number ${o.me.outfit.regal.place}` : h.title, style: `--g:${h.glow}` }); };
 export function makeOnline(G, enter) {
   const { hero, sound, view, touch } = G, sid = [...crypto.getRandomValues(new Uint8Array(16))].map(v => v.toString(16).padStart(2, '0')).join(''), others = new Map(), MAX = touch ? 3 : 6;
   let ws = null, next = null, own = 0, trying = '', flyTo = 0, flyT = 0, scored = null, born = 0, fails = 0, want = false, room = -1, going = -1, name = '', since = 0, check = 0, told = '', asking = null, asked = null, duel = null, closest = null, drawn = 0, wait = 0;
@@ -92,7 +94,7 @@ export function makeOnline(G, enter) {
     near(m) { trying = ''; flyTo = m.id; flyT = 0; },
     score(m) { scored = m; if (duel?.shown && $('menu').open) { $('mp').hidden = false; $('mp').append(` ${scoreText()}`); } },
     in(m) { if (joined()) clear(); trying = ''; flyTo = m.near || 0; flyT = 0; $('msg').textContent = ''; room = going = m.room; name = m.name; live = share(m); for (const p of m.l) { add(p.id, p.me, p.w); if (p.show) shows.hear({ k: 'on', id: p.id, c: p.show }); } if (m.event) G.explore.events.told(m.event); told = JSON.stringify(me()); sound.play('appear'); if ($('net').open) shut($('net')); paint(); if (!inWorld()) enter(); else G.explore.banner(name, ''); send({ t: 'waves', k: 'look' }); if (rush) { rush = false; setTimeout(() => waves.lobby(), 700); } },
-    new(m) { const o = add(m.id, m.me); if (inWorld() && !duel) G.explore.banner(o.me.name, 'joined'); paint(); },
+    new(m) { const o = add(m.id, m.me); if (inWorld() && !duel) G.explore.banner(o.me.name, `${shownAs(o.me.outfit)?.title || ''} joined`.trim()); paint(); },
     me(m) { if (others.has(m.id)) { add(m.id, m.me); paint(); } },
     bye(m) { shows.hear({ k: 'off', id: m.id }); const o = others.get(m.id); if (o) drop(o); others.delete(m.id); paint(); },
     w(m) { for (const [id, busy, ...w] of m.l) if (others.has(id)) { place(id, w); others.get(id).busy = !!busy; } },
@@ -197,7 +199,7 @@ export function makeOnline(G, enter) {
       } else if (b && b.key !== o.key && !b.busy) hide(o);
       // the name over their head
       if (!o.tag) { o.tag = el('div', { className: 'nametag soft' }, el('b'), el('span')); tags.append(o.tag); } v.copy(o.pos).y += 2.7 + Math.min(6, o.far * 0.012); v.project(cam); const on = v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05 && o.far < 2500; o.tag.hidden = !on; if (!on) return;
-      { const k = JSON.stringify([o.me.crew, o.me.traitor, o.me.name]); if (o.tag.dataset.k !== k) { o.tag.dataset.k = k; o.tag.querySelector('b').replaceChildren(...[social.badge(o.me.crew), social.traitor(o.me.traitor), o.me.name].filter(Boolean)); } } social.bubble(o, dt); const d = o.far > 60 ? `${Math.round(o.far / 10) * 10} m` : ''; if (o.tag.lastChild.textContent !== d) o.tag.lastChild.textContent = d; o.tag.style.transform = `translate(${((v.x + 1) / 2 * view.w - view.left).toFixed(1)}px,${((1 - v.y) / 2 * view.h).toFixed(1)}px) translate(-50%,-100%)`;
+      { const k = JSON.stringify([o.me.crew, o.me.traitor, o.me.name, o.key]); if (o.tag.dataset.k !== k) { o.tag.dataset.k = k; o.tag.querySelector('b').replaceChildren(...[social.badge(o.me.crew), social.traitor(o.me.traitor), o.me.name, titleOf(o)].filter(Boolean)); } } social.bubble(o, dt); const d = o.far > 60 ? `${Math.round(o.far / 10) * 10} m` : ''; if (o.tag.lastChild.textContent !== d) o.tag.lastChild.textContent = d; o.tag.style.transform = `translate(${((v.x + 1) / 2 * view.w - view.left).toFixed(1)}px,${((1 - v.y) / 2 * view.h).toFixed(1)}px) translate(-50%,-100%)`;
     });
   };
 
