@@ -98,7 +98,7 @@ export async function makeExplore(G, saved) {
     sinceLook += dt; if (sinceLook > 0.9 && ix) yaw -= ix * Math.abs(ix) * dt * (flying ? 0.95 : 1.25);
     const tilt = Math.abs(pitch + 0.10) < 0.12 ? 0 : pitch + 0.10 - 0.12 * Math.sign(pitch + 0.10); fwd.set(Math.sin(yaw), 0, Math.cos(yaw)); side.set(-Math.cos(yaw), 0, Math.sin(yaw));
     const ridden = titans.ride(dt, { ix, iy, up, down, fast, jump: tapUp }); if (ridden) { boosting = false; leaping = false; tapUp = false; lean = roll = 0; speed = vel.length(); far = 99; act(ridden); return; }
-    const floor = Math.max(0, world.floorAt(pos.x, pos.z, pos.y)), ground = pos.y - floor;
+    const stand = (wild, y = pos.y) => wild ? world.floorAt(pos.x, pos.z, y) : world.footing(pos.x, pos.z, y), floor = Math.max(0, stand(false)), ground = pos.y - floor;
     if (flying) {
       const top = fast ? 270 : 78; want.set(0, 0, 0).addScaledVector(fwd, iy * Math.cos(tilt)).addScaledVector(side, ix); want.y = iy * Math.sin(tilt); want.multiplyScalar(top); if (up) want.y += fast ? 130 : 48; if (down) want.y -= fast ? 170 : 58;
       vel.lerp(want, 1 - Math.exp(-dt * (casting > 0 ? 8 : fast ? 2.4 : 3.2)));
@@ -111,11 +111,11 @@ export async function makeExplore(G, saved) {
       if (floor <= 0.05 && ground < 0.3) { flying = true; vel.y = 14; }   // no swimming yet: hop up and fly over water
     }
     const sp = vel.length(), n = Math.max(1, Math.ceil(sp * dt / 6)); for (let i = 0; i < n; i++) {
-      pos.addScaledVector(vel, dt / n); if (world.pushOut(pos, 0.6)) vel.multiplyScalar(0.985);
-      const f = world.floorAt(pos.x, pos.z, pos.y), low = flying ? Math.max(f + 0.05, 0.9) : f; if (pos.y < low) { pos.y = low; if (vel.y < 0) vel.y = 0; } else if (!flying && vel.y <= 0 && pos.y - f < 0.9) pos.y = f;
+      const y0 = pos.y, wild = sp > 95; pos.addScaledVector(vel, dt / n); if (pos.y < y0) pos.y = Math.max(pos.y, stand(wild, y0)); if (wild ? world.pushOut(pos, 0.6) : world.shove(pos, 0.6)) vel.multiplyScalar(0.985);   // landing comes first: a fast fall must not end inside the rock. Boulders give way to a fast flier
+      const f = stand(wild), low = flying ? Math.max(f + 0.05, 0.9) : f; if (pos.y < low) { pos.y = low; if (vel.y < 0) vel.y = 0; } else if (!flying && vel.y <= 0 && pos.y - f < 0.9) pos.y = f;
     }
     pos.y = Math.min(pos.y, 2600); const lim = 7600; for (const a of ['x', 'z']) if (Math.abs(pos[a]) > lim) { pos[a] = lim * Math.sign(pos[a]); vel[a] = 0; }
-    speed = vel.length(); const flat = Math.hypot(vel.x, vel.z), air = pos.y - Math.max(0, world.floorAt(pos.x, pos.z, pos.y));
+    speed = vel.length(); const flat = Math.hypot(vel.x, vel.z), air = pos.y - Math.max(0, stand(false));
     if (speed > 95 && air < 24 && !casting) smash(pos.x, pos.y + 1, pos.z, 3.2, V1.copy(vel).normalize().clone());
     // turn the body toward where it is going
     if (flat > 1.2) { const t = Math.atan2(vel.x, vel.z), d = Math.atan2(Math.sin(t - facing), Math.cos(t - facing)); facing += d * (1 - Math.exp(-dt * 9)); roll = damp(roll, flying ? clamp(-d * 2.2, -0.7, 0.7) : 0, 6, dt); } else roll = damp(roll, 0, 6, dt);
@@ -131,18 +131,23 @@ export async function makeExplore(G, saved) {
     slip.copy(vel).clampLength(0, 5); seat.addScaledVector(slip, dt); if (Math.hypot(seat.x, seat.z) > 400 || seat.y > 400) seat.set(0, 0, 0); if (seat.y < 0) seat.y = 0;
     const o = hero.object; o.rotation.set(lean, facing, roll, 'YXZ'); o.position.copy(seat); if (titans.stance) o.quaternion.copy(titans.stance); hero.travel = false; hero.speed = hero.current === 'Run' ? clamp(Math.hypot(vel.x, vel.z) / 9, 0.7, 2.3) : 1; hero.update(dt); fx.update(dt);
     // a flash step moves the body itself: the player goes along, and the camera follows smoothly
-    const T = A.arms.tricks; slip.copy(o.position).sub(seat).setY(0); if (slip.lengthSq() > 1e-4) { seat.add(slip); pos.add(slip); slide.sub(slip); if (!flying) pos.y = Math.max(pos.y, world.floorAt(pos.x, pos.z, pos.y)); } if (T.turned) { facing = o.rotation.y; T.turned = false; } if (T.act && !acting) A.solo.end();
+    const T = A.arms.tricks; slip.copy(o.position).sub(seat).setY(0); if (slip.lengthSq() > 1e-4) { seat.add(slip); pos.add(slip); slide.sub(slip); if (!flying) { world.shove(pos, 0.6); pos.y = Math.max(pos.y, world.footing(pos.x, pos.z, pos.y)); } } if (T.turned) { facing = o.rotation.y; T.turned = false; } if (T.act && !acting) A.solo.end();
     base.copy(pos).sub(seat); if (flying && speed < 9) base.y += Math.sin(clock * 2.2) * 0.15;
     const k = aura.material.uniforms.k; k.value = damp(k.value, boosting && speed > 30 ? 1 : 0, 7, dt); aura.visible = k.value > 0.02; if (aura.visible) { aura.material.uniforms.c.value.copy(hero.color); aura.position.copy(pos).y += 1; aura.quaternion.setFromUnitVectors(Z, dir.copy(vel).normalize()); }
     world.uniforms.shade.value.set(pos.x, pos.z, 0.9 + far * 0.03, clamp(0.5 - far * 0.008, 0, 0.5));
   };
-  const ground = () => { const g = Math.max(0.6, world.heightAt(camera.position.x, camera.position.z) + 0.9); if (camera.position.y < g) camera.position.y = g; world.pushOut(camera.position, 0.4); hall.keep(camera.position, pos); shop.keep(camera.position, pos); };
+  const ground = () => { const g = Math.max(0.6, world.heightAt(camera.position.x, camera.position.z) + 0.9); if (camera.position.y < g) camera.position.y = g; const t = world.towerAt(camera.position.x, camera.position.z, pos.y) + 0.9; if (camera.position.y < t && t - camera.position.y < dist + 3) camera.position.y = t; world.pushOut(camera.position, 0.4); hall.keep(camera.position, pos); shop.keep(camera.position, pos); };
+  // a rock or a mound between the camera and the player: the camera comes in front of it at once, and drifts back when the view is free
+  let open = 1; const peek = dt => {
+    const c = camera.position, d = c.distanceTo(eye), n = Math.ceil(d / 0.8); let free = 1; for (let i = 1; i <= n + 1 && free === 1; i++) { V2.copy(eye).lerp(c, i / n); if (world.near(V2.x, V2.z).some(s => s.giant && world.inside(s, V2.x, V2.y - 0.6, V2.z))) free = Math.max(1.6 / d, (i - 1.6) / n); }
+    open = free < open ? free : damp(open, free, 3, dt); if (open < 0.999) c.lerpVectors(eye, V2.copy(c), Math.min(1, open));
+  };
   const chase = dt => {
     dist = damp(dist, (flying ? 9 + Math.min(speed, 270) * 0.024 : 6.8) * zoom * (camera.aspect < 0.8 ? 1.12 : 1) * (emoting ? 0.6 : 1), 4, dt); brow = damp(brow, emoting ? 1.25 : 1.9, 4, dt); const fov = (camera.aspect < 0.8 ? 68 : 58) + (calm ? 0 : clamp((speed - 60) / 210, 0, 1) * 18); if (Math.abs(fov - camera.fov) > 0.02) { camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); }
-    /* beside a dummy the camera swings round, so the player does not hide it */ const cp = Math.cos(pitch), sp = Math.sin(pitch); aside = damp(aside, hall.near(pos, 3.2) ? 0.62 : 0, 3, dt); const cy = yaw + aside; dir.set(Math.sin(cy) * cp, sp, Math.cos(cy) * cp); slide.multiplyScalar(Math.exp(-dt * 7)); eye.copy(pos).add(slide); eye.y += brow; camera.position.copy(eye).addScaledVector(dir, -dist).y += dist * 0.09; ground();
+    /* beside a dummy the camera swings round, so the player does not hide it */ const cp = Math.cos(pitch), sp = Math.sin(pitch); aside = damp(aside, hall.near(pos, 3.2) ? 0.62 : 0, 3, dt); const cy = yaw + aside; dir.set(Math.sin(cy) * cp, sp, Math.cos(cy) * cp); slide.multiplyScalar(Math.exp(-dt * 7)); eye.copy(pos).add(slide); eye.y += brow; camera.position.copy(eye).addScaledVector(dir, -dist).y += dist * 0.09; ground(); peek(dt);
     camera.lookAt(eye.x + dir.x * 40, eye.y + dir.y * 40, eye.z + dir.z * 40); if (!calm) camera.rotateZ(tip = damp(tip, -roll * 0.32, 5, dt)); shake *= Math.exp(-dt * 6); if (shake > 0.01) { camera.position.x += Math.sin(clock * 71) * shake * 0.2; camera.position.y += Math.sin(clock * 83) * shake * 0.2; }
   };
-  const Q1 = new THREE.Quaternion(), S1 = new THREE.Vector3(), V1 = new THREE.Vector3(), effects = dt => {
+  const Q1 = new THREE.Quaternion(), S1 = new THREE.Vector3(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), effects = dt => {
     const k = calm ? 0 : clamp((speed - 70) / 160, 0, 1); lines.material.opacity = k * 0.5; lines.visible = k > 0.01; if (lines.visible) { dir.copy(vel).normalize(); Q1.setFromUnitVectors(Z, dir); S1.set(1, 1, 4 + k * 22); LP.forEach((p, i) => { p.z -= speed * dt * 0.9; if (p.z < -70) { p.set((Math.random() - 0.5) * 70, (Math.random() - 0.5) * 60, 60 + Math.random() * 40); if (Math.hypot(p.x, p.y) < 9) p.x += 14 * Math.sign(p.x || 1); } lines.setMatrixAt(i, DM.compose(V1.copy(p).applyQuaternion(Q1).add(pos), Q1, S1)); }); lines.instanceMatrix.needsUpdate = true; } pieces.step(dt); craters.step(dt);
     for (const m of hoops) { const u = (m.userData.t += dt) / 0.55; m.visible = u < 1; if (u < 1) { m.scale.setScalar(m.userData.s * (0.2 + 1.6 * Math.sqrt(u))); m.material.opacity = (1 - u) * 0.85; } }
     Q1.identity(); DP.forEach((d, i) => { d.t += dt; const u = d.t / 0.75; if (u < 1) d.p.addScaledVector(d.v, dt * (1 - u)); dust.setMatrixAt(i, DM.compose(d.p, Q1, S1.setScalar(u < 1 ? d.s * (0.35 + u) * (1 - u * u) : 0))); }); dust.instanceMatrix.needsUpdate = true;
@@ -160,12 +165,12 @@ export async function makeExplore(G, saved) {
     let high = 36; for (; high < 190; high += 14) { let walls = 0; for (let i = 0; i < 12; i++) for (const d of [12, 26, 42, 56]) { const x = r.x + Math.sin(i * 0.5236) * d, z = r.z + Math.cos(i * 0.5236) * d, y = r.y + high; if (y - 5 < world.heightAt(x, z) || world.near(x, z).some(s => y > s.y0 - 4 && y < s.y1 + 4 && Math.hypot(s.x - x, s.z - z) < s.r)) walls++; } if (walls < 3) break; }
     return { high, top: 900, room: 1500, reach: 620,
       // for fights all over the map: what one stands on, out of walls, a crater of its own, trees that fly aside
-      under: (x, z, y) => Math.max(0, world.floorAt(x + r.x, z + r.z, y + r.y + 0.6)) - r.y, push(p) { const q = new THREE.Vector3(p.x + r.x, p.y + r.y, p.z + r.z); if (!world.pushOut(q, 0.6)) return false; p.x = q.x - r.x; p.z = q.z - r.z; return true; }, wet: p => world.heightAt(p.x + r.x, p.z + r.z) < 0.4,
+      under: (x, z, y) => Math.max(0, world.footing(x + r.x, z + r.z, y + r.y + 0.6)) - r.y, push(p) { const q = new THREE.Vector3(p.x + r.x, p.y + r.y, p.z + r.z); if (!world.shove(q, 0.6)) return false; p.x = q.x - r.x; p.z = q.z - r.z; return true; }, wet: p => world.heightAt(p.x + r.x, p.z + r.z) < 0.4,
       scar(p, size) { const x = p.x + r.x, z = p.z + r.z; if (Math.abs(world.heightAt(x, z) - p.y - r.y) > 2 || hall.near({ x, y: p.y + r.y, z }, 40) || shop.inside({ x, y: p.y + r.y, z }, 20)) return false; return !!scars.impact(new THREE.Vector3(x, p.y + r.y, z), size, ['#ffd9a0', '#ffffff'], { deep: 0.3 }); }, smash: (p, d) => smash(p.x + r.x, p.y + r.y + 1, p.z + r.z, 3.2, d),
       // somebody was knocked through it: a rock tower comes down for good; a mountain keeps a dent, dug once the fight is over so nobody falls through
       broke(s, d) { if (!s.giant) return false; scars.topple(s.giant, new THREE.Vector3(d.x, 0, d.z).normalize()); return true; }, dent(p) { dents.push(new THREE.Vector3(r.x, r.y, r.z).add(p)); }, fell(p) { scars.impact(new THREE.Vector3(r.x, r.y, r.z).add(p), 18, ['#ffd9a0', '#ffffff'], { deep: 0.34 }); },
       get tones() { return TONE[world.biomeAt(camera.position.x, camera.position.z)] || TONE[1]; }, floor: (x, z) => Math.max(0, H(x, z)) - r.y,
-      inside(p) { const x = p.x + r.x, y = p.y + r.y, z = p.z + r.z; if (y < world.heightAt(x, z)) return LAND; for (const s of world.near(x, z)) if (y > s.y0 && y < s.y1 && (s.x - x) ** 2 + (s.z - z) ** 2 < s.r * s.r) return s; return null; },
+      inside(p) { const x = p.x + r.x, y = p.y + r.y, z = p.z + r.z; if (y < world.heightAt(x, z)) return LAND; for (const s of world.near(x, z)) if (world.inside(s, x, y, z)) return s; return null; },
       normal(p, out) { const x = p.x + r.x, z = p.z + r.z, h = world.heightAt(x, z); if (Math.abs(h - p.y - r.y) > 14) return out; const n = new THREE.Vector3(world.heightAt(x - 3, z) - world.heightAt(x + 3, z), 6, world.heightAt(x, z - 3) - world.heightAt(x, z + 3)).normalize(); return n.dot(out) > 0.15 ? n : out; } }; }, LAND = { kind: 'mountain' };
   // while a duel is in the air its origin travels
   const carry = () => { const K = G.duel.fight.sky; if (dueling) base.set(dueling.x + K.at.x, dueling.y + K.at.y, dueling.z + K.at.z); return K; };

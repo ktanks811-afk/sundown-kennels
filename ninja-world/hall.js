@@ -48,6 +48,7 @@ function raise(world, best, mat, { name, roof }) {
   k.box(9, 2.4, 0.4, DARK, 0, H - 0.2, D + 1); k.box(8.4, 1.8, 0.5, GOLD, 0, H + 0.1, D + 1); for (const s of [-1, 1]) { k.cyl(0.18, 0.22, 7, 6, DARK, s * 9.6, -2.6, D + 9); k.box(0.16, 4.6, 1.9, RED, s * 9.6, 0, D + 10); }
   const m = new THREE.Mesh(k.geometry(), mat); m.position.set(x, y, z); m.geometry.computeBoundingSphere(); world.group.add(m); { const c = { x, z: z + 4, r: 30 }; world.clearings.push(c); world.regrow(c); }
   // solid parts, as upright cylinders: floor, stairs, walls, roof
+  world.roofs.add(m, () => y + H + 1);
   const post = (a, b, r, y0, y1) => world.solid(x + a, z + b, r, y + y0, y + y1); for (let a = -W; a <= W; a += 3.4) for (let b = -D; b <= D; b += 3.25) { post(a, b, 2.7, -deep, 0); post(a, b, 2.7, H + 0.6, H + 1.4 + 6.6 * (1 - Math.max(Math.abs(a) / (W + 6), Math.abs(b) / (D + 6)))); }
   for (let i = 1; i <= 7; i++) for (let a = -5; a <= 5; a += 1) post(a, D + 1.2 + i * 1.3, 0.95, -deep, -i * 0.55);
   for (let a = -W; a <= W; a += 1) post(a, -D, 0.75, -1, H); for (let b = -D; b <= D; b += 1) for (const s of [-1, 1]) post(s * W, b, 0.75, -1, H); for (const s of [-1, 1]) post(s * 7, D, 0.7, -1, H);

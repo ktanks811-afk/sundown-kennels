@@ -61,7 +61,7 @@ export function makeCrowd(G, W) {
     const a = lot > 1 ? i * 2.4 : i / s.n * TAU + s.i, q = lot > 1 ? (i ? 2.2 + (i % 3) * 1.1 : 0) : 7 + (i * 5) % 14, ox = lot > 1 ? Math.sin(s.i) * 9 : 0, oz = lot > 1 ? Math.cos(s.i) * 9 : 0; f.post = V(s.x + ox + Math.sin(a) * q, 0, s.z + oz + Math.cos(a) * q); f.at.copy(f.post); world.pushOut(f.at.setY(H(f.at.x, f.at.z)), 0.6); f.at.y = ground(f); f.post.copy(f.at);
     if (arriving) { f.at.y += 60; f.drop = 60; } return f;
   };
-  const ground = f => Math.max(0, world.floorAt(f.at.x, f.at.z, f.at.y + 3));
+  const ground = f => Math.max(0, world.footing(f.at.x, f.at.z, f.at.y + 3));
   const throne = s => { const n = s.king; if (n === undefined || G.kings.won.has(n) || (net ? (gone.get(KING + n)?.[1] || 0) > net.now() : s.exile > clock) || s.folk?.some(f => f.king === n)) return; const c = CLANS[n], a = roll(n, 78) * TAU, f = make(KING * 40 + n, { race: c.race, line: c.line, king: n, el: s.el, ...(net ? { mine: levelOf(s) } : {}) }); Object.assign(f, { home: s, i: 16, id: KING + n, role: 'charge', yaw0: a, yaw: a }); f.at.set(s.x + Math.sin(a) * 24, 0, s.z + Math.cos(a) * 24); world.pushOut(f.at.setY(H(f.at.x, f.at.z)), 0.6); f.at.y = ground(f); f.post = f.at.clone(); s.folk.push(f); };
   const wake = s => { s.folk = []; s.pair = null; s.boutKey = null; for (let i = 0; i < (s.horde ? 8 : s.n); i++) if (!away(s, i)) s.folk.push(settle(s, i)); throne(s); pair(s); };
   // ---------- the fights already going on
@@ -95,7 +95,7 @@ export function makeCrowd(G, W) {
 
   // ---------- what they do
   const play = (f, clip, rate = 1) => { if (f.clip === clip && figs.loops(clip)) return; f.clip = clip; f.t = 0; f.rate = rate; f.starts++; }, over = f => !figs.loops(f.clip) && f.t >= figs.length(f.clip);
-  const go = (f, x, z, speed, dt) => { const dx = x - f.at.x, dz = z - f.at.z, d = Math.hypot(dx, dz), k = Math.min(1, speed * dt / (d || 1)); f.yaw = turnTo(f.yaw, Math.atan2(dx, dz), 1 - Math.exp(-dt * 8)); f.at.x += dx * k; f.at.z += dz * k; world.pushOut(f.at, 0.6); f.at.y = ground(f); play(f, 'Run', clamp(speed / 6, 0.7, 2)); return d; }, face = (f, p, dt, k = 6) => { f.yaw = turnTo(f.yaw, Math.atan2(p.x - f.at.x, p.z - f.at.z), 1 - Math.exp(-dt * k)); };
+  const go = (f, x, z, speed, dt) => { const dx = x - f.at.x, dz = z - f.at.z, d = Math.hypot(dx, dz), k = Math.min(1, speed * dt / (d || 1)); f.yaw = turnTo(f.yaw, Math.atan2(dx, dz), 1 - Math.exp(-dt * 8)); f.at.x += dx * k; f.at.z += dz * k; world.shove(f.at, 0.6); f.at.y = ground(f); play(f, 'Run', clamp(speed / 6, 0.7, 2)); return d; }, face = (f, p, dt, k = 6) => { f.yaw = turnTo(f.yaw, Math.atan2(p.x - f.at.x, p.z - f.at.z), 1 - Math.exp(-dt * k)); };
   const spark = (p, c, big) => { for (let i = 0; i < (big ? 9 : 4); i++) puff(p.x, p.y + 1.2, p.z, big ? 0.5 : 0.22, big ? 13 : 7, i % 2 ? '#ffffff' : c); }, heard = (p, name, far = 30) => { if (p.distanceTo(pos) < far) sound.play(name); };
   const DO = {
     rest(f, dt) { if ((f.wait -= dt) < 0) { f.wait = 3 + R() * 6; play(f, pick(['Idle', 'Idle', 'Guard', 'Win_laugh', 'Win_arms'])); } if (over(f)) play(f, 'Idle'); },

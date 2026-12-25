@@ -36,7 +36,7 @@ export class Roam {
   under(p) { const S = this.sky, E = S.place; return (E.under ? E.under(S.at.x + p.x, S.at.z + p.z, S.at.y + p.y) : E.floor(S.at.x + p.x, S.at.z + p.z)) - S.at.y; }
   solid(p) { return this.sky.place.inside(d1.copy(p).add(this.sky.at)); }
   // out of walls and trunks, and never under the ground. Returns true when it ran into something
-  keep(p) { const S = this.sky, E = S.place; let hit = false; if (E.push) { d1.copy(p).add(S.at); if (E.push(d1)) { p.x = d1.x - S.at.x; p.z = d1.z - S.at.z; hit = true; } } const low = this.under(p); if (p.y < low) p.y = low; const top = (E.top || 900) + 400 - S.at.y; if (p.y > top) p.y = top; return hit; }
+  keep(p, fell = 0) { const S = this.sky, E = S.place; let hit = false; if (fell > 0) { p.y += fell; const f = this.under(p); p.y = Math.max(p.y - fell, f); } if (E.push) { d1.copy(p).add(S.at); if (E.push(d1)) { p.x = d1.x - S.at.x; p.z = d1.z - S.at.z; hit = true; } } const low = this.under(p); if (p.y < low) p.y = low; const top = (E.top || 900) + 400 - S.at.y; if (p.y > top) p.y = top; return hit; }
   height(f) { return f.pos.y - this.under(f.pos); }
   busy(f) { return !!f.sprint; }
 
@@ -159,10 +159,10 @@ export class Roam {
     if (!f.driven) f.v.multiplyScalar(Math.exp(-dt * (f.n.current === 'Shot' || f.n.current === 'Dash' || /^(Slip|Hop)/.test(f.n.current) ? 1.4 : f.surge > 0 ? 3 : 7)));
     // a blow against somebody who flies goes along with them
     if (f.attacking && this.gap < 5) f.v.lerp(b.copy(o.v), ease(16, dt));
-    if (!f.freeze && f.v.lengthSq() > 1e-4) { const n = Math.max(1, Math.ceil(f.v.length() * dt / 2.5)); for (let i = 0; i < n; i++) { f.pos.addScaledVector(f.v, dt / n); if (this.keep(f.pos)) f.v.multiplyScalar(0.985); } }
+    if (!f.freeze && f.v.lengthSq() > 1e-4) { const n = Math.max(1, Math.ceil(f.v.length() * dt / 2.5)); for (let i = 0; i < n; i++) { f.pos.addScaledVector(f.v, dt / n); if (this.keep(f.pos, -f.v.y * dt / n)) f.v.multiplyScalar(0.985); } }
     // close together the heights are looked after here: the player climbs and dives, the rival keeps up, and a blow always finds its height
     if (flat && side < 16 && this.casting && !f.down) y = clamp(-f.pos.y * 11, -40, 40); else if (f.attacking && side < 5) y = clamp((o.pos.y - f.pos.y) / Math.max(dt, 1e-3), -22, 22); else if (!f.loose && !f.down) { if (!f.side && !g.auto?.on) y = K0(this.sky.input.rise) * 9; else { if ((f.hoverT -= dt) < 0) { f.hoverT = 1 + R() * 1.6; f.hover = side > 3.4 ? (R() - 0.5) * 5 : 0; } if (Math.abs(o.pos.y - f.pos.y) > 0.4 || f.hover) y = clamp((o.pos.y + (o.onLand ? 0 : f.hover) - f.pos.y) * 3, -8, 8); } }
-    if (!f.freeze) f.pos.y += y * dt; if (f.down && !(f.onLand) && f.n.current !== 'GetUp') f.pos.y -= 20 * dt; this.keep(f.pos); f.lift = f.pos.y; const high = f.pos.y - this.under(f.pos), was = f.onLand; f.onLand = high < (was ? 0.5 : 0.12) && f.v.y < 3 && y < 1; if (f.onLand) { f.pos.y -= high; f.lift = f.pos.y; if (!was && !f.down && f.wasY > 4) { this.sky.puff(c.copy(f.pos).add(this.sky.at), 7, 0.7, 8, this.sky.place.tones[1]); g.sound?.play('thud'); } f.wasY = 0; } else f.wasY = Math.max(f.wasY || 0, high); f.driven = false;
+    const was0 = f.pos.y; if (!f.freeze) f.pos.y += y * dt; if (f.down && !(f.onLand) && f.n.current !== 'GetUp') f.pos.y -= 20 * dt; this.keep(f.pos, was0 - f.pos.y); f.lift = f.pos.y; const high = f.pos.y - this.under(f.pos), was = f.onLand; f.onLand = high < (was ? 0.5 : 0.12) && f.v.y < 3 && y < 1; if (f.onLand) { f.pos.y -= high; f.lift = f.pos.y; if (!was && !f.down && f.wasY > 4) { this.sky.puff(c.copy(f.pos).add(this.sky.at), 7, 0.7, 8, this.sky.place.tones[1]); g.sound?.play('thud'); } f.wasY = 0; } else f.wasY = Math.max(f.wasY || 0, high); f.driven = false;
     // trees and huts do not stop anybody this fast, and dust or spray follows close over the ground
     const sp = f.v.length(); if (sp > 60 && high < 14) { this.sky.place.smash?.(c.copy(f.pos).add(this.sky.at), a.copy(f.v).normalize().clone()); } if (sp > 26 && high < 6 && (f.wake = (f.wake || 0) - dt) < 0) { f.wake = 0.05; const p = c.copy(f.pos).add(this.sky.at).setY(this.sky.at.y + f.pos.y - high + 0.3); this.sky.puff(p, 1, sp > 70 ? 1.3 : 0.6, 5, this.sky.place.wet?.(p) ? '#ffffff' : this.sky.place.tones[1]); }
   }

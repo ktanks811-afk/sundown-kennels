@@ -1,6 +1,7 @@
 // Villages, landmarks and the hidden scrolls. Adds everything to world.group and registers what is solid.
 import * as THREE from 'three';
 import { Kit, propMaterial, rng, xf } from './kit.js';
+import { Shape } from './surface.js';
 const K = f => { const k = new Kit(); f(k); return k.geometry(); }, TAU = Math.PI * 2;
 const RED = '#c8362f', DARK = '#3a2630', WOOD = '#7a4f38', CREAM = '#f3e3c2', GOLD = '#ffcf4a', STONE = '#a9a7a2';
 
@@ -17,9 +18,9 @@ const gate = (k, x, y, z, ry, s = 1, col = RED) => { const m = new Kit(); m.cyl(
 
 export function buildPlaces(world, scene) {
   const { heightAt: H, solid, uniforms: U } = world, at = Object.fromEntries(world.info.places.map(p => [p.id, p])), G = world.group, mat = propMaterial(), R = rng(99), ticks = [];
-  const place = (id, f, x = at[id].x, z = at[id].z, y = 0) => { const k = new Kit(); k.base = xf(x, y, z); f(k, x, z); const m = new THREE.Mesh(k.geometry(), mat); m.geometry.computeBoundingSphere(); G.add(m); return m; };
-  const list = {}; for (const n in homes) list[n] = [];
-  const home = (n, x, z, ry, color, s = 1, y = H(x, z)) => { list[n].push([xf(x, y, z, ry, s), color, Math.round(x / 900) + ',' + Math.round(z / 900)]); solid(x, z, homes[n][1] * s, y - 3, y + homes[n][2] * s); };
+  const place = (id, f, x = at[id].x, z = at[id].z, y = 0) => { const k = new Kit(); k.base = xf(x, y, z); f(k, x, z); const m = new THREE.Mesh(k.geometry(), mat); m.geometry.computeBoundingSphere(); G.add(m); built.push(m); return m; }, built = [];
+  const list = {}, roofOf = {}; for (const n in homes) { list[n] = []; roofOf[n] = new Shape(homes[n][0], { soft: () => true }); }
+  const home = (n, x, z, ry, color, s = 1, y = H(x, z)) => { list[n].push([xf(x, y, z, ry, s), color, Math.round(x / 900) + ',' + Math.round(z / 900)]); const m = list[n].at(-1)[0]; solid(x, z, homes[n][1] * s, y - 3, y + homes[n][2] * s, { shape: roofOf[n], m, hollow: true, reach: roofOf[n].R * s }); };
   const pick = a => a[Math.floor(R() * a.length)], face = (x, z, X, Z) => Math.atan2(X - x, Z - z);
 
   // Emberleaf: rings of homes around one enormous tree, behind a round wall
@@ -155,6 +156,8 @@ export function buildPlaces(world, scene) {
   const beam = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;void main(){gl_FragColor=vec4(vec3(1.,.80,.30)*pow(1.-u.y,1.6)*.55,1.);}' }), blue = beam.clone(), bg = new THREE.CylinderGeometry(1.1, 1.6, 90, 12, 1, true).translate(0, 45, 0);
   blue.fragmentShader = beam.fragmentShader.replace('1.,.80,.30', '.30,.62,1.');
   const scrolls = S.map(([id, dx, dz, up, night]) => { let x = dx, z = dz; if (id === 'blade') [x, z] = at.blade.top; else if (id) { x += at[id].x; z += at[id].z; } const y = Math.max(0, world.floorAt(x, z)) + (up || 0) + 2.4, o = new THREE.Group(); o.add(new THREE.Mesh(scrollGeo, mat), new THREE.Mesh(bg, night ? blue : beam)); o.position.set(x, y, z); G.add(o); return { o, y, night: !!night, got: false }; });
+  // roofs, tree tops and arches carry where they are drawn; what is near the ground stays easy to walk through. After the scrolls, which keep their places
+  for (const m of built) world.roofs.add(m, (x, z) => Math.max(0, H(x, z)) + 3.5);
   ticks.push((dt, t) => { for (const s of scrolls) if (!s.got) { s.o.rotation.y = t * 1.4; s.o.children[0].position.y = Math.sin(t * 2) * 0.35; } });
   return { at, scrolls, update: (dt, camera) => { for (const f of ticks) f(dt, U.time.value, camera); } };
 }

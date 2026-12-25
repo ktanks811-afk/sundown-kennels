@@ -12,6 +12,7 @@
 // Each player has their own scars, and every server has its own as long as somebody is on it. The oldest ones heal when there are more than MAX.
 import * as THREE from 'three';
 import { Kit } from './kit.js';
+import { Shape } from './surface.js';
 export const MAX = 44, TOWERS = 26;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, R = Math.random, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, UP = V(0, 1, 0), Z = V(0, 0, 1);
 const toSeg = (s, x, z) => { const bx = s.x2 - s.x, bz = s.z2 - s.z, l = bx * bx + bz * bz, k = l ? clamp(((x - s.x) * bx + (z - s.z) * bz) / l, 0, 1) : 0; return Math.hypot(x - s.x - bx * k, z - s.z - bz * k); };
@@ -134,8 +135,8 @@ export function makeScars(G, W) {
     root.add(stump, rub); scene.add(root); return { root, solids };
   };
   const hide = (g, on) => { M.copy(g.m); if (on) M.makeScale(0, 0, 0).setPosition(g.x, 0, g.z); g.mesh.setMatrixAt(g.i, M); g.mesh.instanceMatrix.needsUpdate = true; }, base = g => g.m.elements[13];
-  const mend = id => { const q = broken.get(id), g = L.giants[id]; if (!q) return; broken.delete(id); q.root?.removeFromParent(); for (const s of q.solids || []) world.unsolid(s); hide(g, false); g.solid.y1 = g.y1; g.hp = undefined; };
-  const down = (g, w) => { hide(g, true); g.solid.y1 = base(g) + STUMP[g.n] * g.m.elements[5]; const q = { w }; broken.set(g.id, q); if (broken.size > TOWERS) mend(broken.keys().next().value); return q; };
+  const mend = id => { const q = broken.get(id), g = L.giants[id]; if (!q) return; broken.delete(id); q.root?.removeFromParent(); for (const s of q.solids || []) world.unsolid(s); hide(g, false); g.solid.y1 = g.y1; g.solid.shape = entire[g.n] || g.solid.shape; g.hp = undefined; };
+  const entire = {}, stumps = {}, down = (g, w) => { hide(g, true); entire[g.n] ||= g.solid.shape; g.solid.shape = stumps[g.n] ||= new Shape(halves(g.n)[0]); g.solid.y1 = base(g) + STUMP[g.n] * g.m.elements[5]; const q = { w }; broken.set(g.id, q); if (broken.size > TOWERS) mend(broken.keys().next().value); return q; };
   const topple = (g, dir) => {
     if (broken.has(g.id)) return false; const w = Math.atan2(dir.x, dir.z), q = down(g, w), y = base(g) + STUMP[g.n] * g.m.elements[5], hinge = V(g.x + Math.sin(w) * g.r * 0.7, y, g.z + Math.cos(w) * g.r * 0.7), pivot = new THREE.Group(), top = one(halves(g.n)[1], M.copy(g.m).premultiply(new THREE.Matrix4().makeTranslation(-hinge.x, -hinge.y, -hinge.z)).clone(), g.col); pivot.position.copy(hinge); pivot.add(top); scene.add(pivot);
     const p = V(g.x, y, g.z), size = clamp(g.r, 8, 50), T = STONE[g.n]; flash(p.clone(), size * 1.1, '#fff0d0', 0.4); pieces.burst(p, T, { n: 40, size: size * 0.05, speed: size * 0.9, up: size * 0.5, dir: dir.clone(), life: 2 }); cloud(p, size, 14); sound.play('crash'); sound.play('impact', { level: 220 }); W.shakeBy(2 * near(p, 700)); falls.push({ g, q, w, pivot, t: 0, turn: 0.02, v: 0.10, axis: V(Math.cos(w), 0, -Math.sin(w)), long: g.tall * (1 - STUMP[g.n]), groan: 0 }); changed(); return true;

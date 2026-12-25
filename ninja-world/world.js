@@ -3,11 +3,13 @@
 //   world.heightAt(x, z)            ground height in metres (sea level is 0, the ninja is about 2 tall)
 //   world.floorAt(x, z, y)          the surface under a point, counting rooftops, rock towers and floating islands
 //   world.pushOut(pos, radius)      keeps a point out of walls, towers and trunks
+//   world.footing / world.shove     the same two, counting the boulders around the camera as well
 //   world.biomeAt(x, z)             0 sea, 1 plains, 2 forest, 3 badlands, 4 desert, 5 snow, 6 volcano, 7 jade, 8 blossom, 9 crystal, 10 jungle
 //   world.update(dt, camera)        every frame
 //   world.land                      the raw height map, plants and giants, for scars.js, which changes them
 import * as THREE from 'three';
 import { Kit, propMaterial, rng, xf } from './kit.js';
+import { Shape, Roofs } from './surface.js';
 
 const image = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Could not load ' + src)); i.src = src; });
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
@@ -38,13 +40,22 @@ export async function loadWorld(onProgress = () => {}) {
   };
   const rawBiome = (x, z) => B[cellOf(z) * N + cellOf(x)], biomeAt = (x, z) => Math.abs(x) > HALF || Math.abs(z) > HALF ? 0 : rawBiome(x, z) & 15, slopeAt = (x, z) => SL[cellOf(z) * N + cellOf(x)], burntAt = (x, z) => nd[(cellOf(z) * N + cellOf(x)) * 4 + 2] / 255;
 
-  // ---------- solid things, stored as upright cylinders in a coarse grid
+  // ---------- solid things, stored in a coarse grid: upright cylinders, or with a shape (surface.js) exactly what is drawn. A shape's r is only its rough size, for those who keep a distance
   const solids = new Map(), G = 128, key = (a, b) => a * 4096 + b;
-  const solid = (x, z, r, y0, y1) => { const s = { x, z, r, y0, y1 }; for (let a = Math.floor((x - r) / G); a <= Math.floor((x + r) / G); a++) for (let b = Math.floor((z - r) / G); b <= Math.floor((z + r) / G); b++) { const k = key(a, b); if (!solids.has(k)) solids.set(k, []); solids.get(k).push(s); } return s; }, unsolid = s => { for (const L of solids.values()) { const i = L.indexOf(s); if (i >= 0) L.splice(i, 1); } };
+  const solid = (x, z, r0, y0, y1, more) => { const s = { x, z, r: r0, y0, y1, ...more }, r = Math.max(r0, more?.reach || 0); for (let a = Math.floor((x - r) / G); a <= Math.floor((x + r) / G); a++) for (let b = Math.floor((z - r) / G); b <= Math.floor((z + r) / G); b++) { const k = key(a, b); if (!solids.has(k)) solids.set(k, []); solids.get(k).push(s); } return s; }, unsolid = s => { for (const L of solids.values()) { const i = L.indexOf(s); if (i >= 0) L.splice(i, 1); } };
   const near = (x, z) => solids.get(key(Math.floor(x / G), Math.floor(z / G))) || [];
   let bump = null;   // extra ground somewhere for a while, like the rim of a crater
-  const floorAt = (x, z, y = 1e5) => { let f = heightAt(x, z); if (bump) f += bump(x, z); for (const s of near(x, z)) if (y >= s.y1 - 2.2 && s.y1 > f && (s.x - x) ** 2 + (s.z - z) ** 2 < s.r * s.r) f = s.y1; return f; };
-  const pushOut = (p, r = 0.5) => { let hit = false; for (const s of near(p.x, p.z)) { if (p.y >= s.y1 - 2.2 || p.y + 1.8 < s.y0) continue; const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz), m = s.r + r; if (d < m) { const k = m / (d || 1); p.x = s.x + dx * k; p.z = s.z + dz * k; hit = true; } } return hit; };
+  const STEP = 2.2, roofs = new Roofs();   // how high one steps up; roofs of landmarks need less of a step, so nobody pops up through them from below
+  const topOf = (s, x, z, y) => s.shape.top(s.m, x, z, y + (s.hollow ? 1.2 : STEP));
+  const floorAt = (x, z, y = 1e5) => { let f = heightAt(x, z); if (bump) f += bump(x, z); for (const s of near(x, z)) { if (s.shape) f = Math.max(f, topOf(s, x, z, y)); if ((!s.shape || s.hollow) && y >= s.y1 - STEP && s.y1 > f && (s.x - x) ** 2 + (s.z - z) ** 2 < s.r * s.r) f = s.y1; } return Math.max(f, roofs.top(x, z, y + 1.2)); };
+  const pushOut = (p, r = 0.5) => { let hit = false; for (const s of near(p.x, p.z)) { if (s.shape && !s.hollow) { if (s.shape.push(s.m, p, p.y + STEP, r)) hit = true; continue; } if (p.y >= s.y1 - 2.2 || p.y + 1.8 < s.y0) continue; const dx = p.x - s.x, dz = p.z - s.z, d = Math.hypot(dx, dz), m = s.r + r; if (d < m) { const k = m / (d || 1); p.x = s.x + dx * k; p.z = s.z + dz * k; hit = true; } } return hit; };
+  const inside = (s, x, y, z) => s.shape && !s.hollow ? s.shape.inside(s.m, x, y + 0.3, z) : y > s.y0 && y < s.y1 && (s.x - x) ** 2 + (s.z - z) ** 2 < s.r * s.r;
+  // the top of a rock tower or a great tree at that spot, if somebody at height y could stand on it
+  const towerAt = (x, z, y) => { let f = -Infinity; for (const s of near(x, z)) if (s.giant) f = Math.max(f, topOf(s, x, z, y)); return f; };
+  // boulders come and go with the plants around the camera, so they count only for those who are near it: footing and shove are floorAt and pushOut with boulders
+  const BM = new THREE.Matrix4(), boulders = (x, z, f) => { const c = plants.cell, R = boulder.R * 4.3; for (let a = Math.floor((x - R) / c); a <= Math.floor((x + R) / c); a++) for (let b = Math.floor((z - R) / c); b <= Math.floor((z + R) / c); b++) { const q = plants.cache.get(key(a, b))?.rock; if (!q) continue; for (let m = q.m, i = 0; i < m.length; i += 16) if (m[i + 5] && (m[i + 12] - x) ** 2 + (m[i + 14] - z) ** 2 < (boulder.R * m[i + 5] + 1) ** 2) f(BM.fromArray(m, i)); } };
+  const footing = (x, z, y = 1e5) => { let f = floorAt(x, z, y); boulders(x, z, m => { f = Math.max(f, boulder.top(m, x, z, y + STEP)); }); return f; };
+  const shove = (p, r = 0.5) => { let hit = pushOut(p, r); boulders(p.x, p.z, m => { if (boulder.push(m, p, p.y + STEP, r)) hit = true; }); return hit; };
 
   // ---------- shared shading
   const sunDir = new THREE.Vector3(...info.sun), group = new THREE.Group();
@@ -154,6 +165,7 @@ export async function loadWorld(onProgress = () => {}) {
     log: K(k => { k.tube([[0, 0.35, 0], [0.1, 0.42, 3], [-0.05, 0.40, 6.2]], 0.42, 0.24, 6, '#5b4032', { top: '#8a6446' }); k.add(new THREE.CylinderGeometry(0.36, 0.40, 0.1, 6).rotateX(Math.PI / 2), '#e0b988', xf(0, 0.36, -0.02)); k.tube([[0.1, 0.45, 3.6], [0.9, 0.9, 4.6]], 0.13, 0.05, 4, '#5b4032'); k.tube([[0, 0.4, 4.6], [-0.9, 0.7, 5.8]], 0.12, 0.04, 4, '#5b4032'); k.ball(1.25, '#9a9a9a', 0.2, 0.5, 7.0, { ...SM, s: [1.2, 0.55, 1.3], top: '#dcdcdc', detail: 1 }); }),
     stump: K(k => { k.cyl(0.42, 0.72, 0.9, 7, '#5b4032'); k.cyl(0.36, 0.42, 0.06, 7, '#e0b988', 0, 0.9, 0); for (const [a, h] of [[0.4, 0.7], [2.6, 0.45]]) k.add(new THREE.ConeGeometry(0.16, h, 4).translate(0, h / 2, 0), '#c79a6a', xf(Math.cos(a) * 0.24, 0.9, Math.sin(a) * 0.24)); }),
   };
+  const boulder = new Shape(small.rock);
   const greens = ['#5fae45', '#74c24c', '#4b9a3f'], deep = ['#3f8f45', '#57a848', '#2f7a42'], recipe = {
     1: [['round', 0.5, 0.7, 1.3, greens], ['rock', 0.25, 0.6, 1.8, ['#a59c8a', '#8d8678']]], 2: [['round', 3.6, 0.9, 1.9, deep], ['pine', 1.1, 0.9, 1.7, ['#3b8450', '#2f7048']], ['rock', 0.3, 0.8, 2.2, ['#7f8a74']]],
     3: [['rock', 1.3, 0.8, 4.2, ['#c25a33', '#a9472c', '#d4703f']], ['cactus', 0.12, 0.7, 1.2, ['#fff']], ['dead', 0.1, 0.7, 1.2, ['#fff']]], 4: [['cactus', 0.28, 0.7, 1.4, ['#fff']], ['rock', 0.25, 0.6, 2.4, ['#d6a55f', '#c18f4e']]],
@@ -217,17 +229,19 @@ export async function loadWorld(onProgress = () => {}) {
     ancient: K(k => { k.tube([[0, -0.03, 0], [0.01, 0.2, 0.01], [-0.02, 0.45, 0.01], [0.01, 0.7, 0]], 0.075, 0.035, 9, '#5f4030', { top: '#7d5a3e' }); for (let i = 0; i < 6; i++) { const a = i * 1.05; k.tube([[Math.cos(a) * 0.16, -0.03, Math.sin(a) * 0.16], [Math.cos(a) * 0.09, 0.03, Math.sin(a) * 0.09], [Math.cos(a) * 0.04, 0.12, Math.sin(a) * 0.04]], 0.028, 0.02, 5, '#5f4030'); } for (const [x, y, z, r] of [[0, 0.82, 0, 0.27], [0.22, 0.7, 0.08, 0.2], [-0.2, 0.72, 0.1, 0.21], [0.03, 0.68, -0.23, 0.2], [0.06, 0.66, 0.24, 0.17]]) k.ball(r, '#9c9c9c', x, y, z, { ...SM, detail: 2, s: [1, 0.72, 1], top: '#ffffff' }); }),
     ice: K(k => { for (const [x, z, h, r, a, b] of [[0, 0, 1, 0.16, 0.06, 0.05], [0.2, 0.05, 0.66, 0.12, -0.22, -0.2], [-0.17, 0.1, 0.55, 0.11, 0.2, 0.28]]) k.add(new THREE.CylinderGeometry(0, r, h, 6).translate(0, h / 2, 0), '#8fc4e8', xf(x, -0.04, z, a * 9, 1, a, b), { top: '#f4fbff' }); }),
     gem: K(k => { for (const [x, z, h, r, a, b] of [[0, 0, 1, 0.13, 0.05, 0.08], [0.17, 0.05, 0.7, 0.1, -0.28, -0.26], [-0.15, 0.1, 0.6, 0.09, 0.26, 0.3], [0.02, -0.17, 0.5, 0.08, -0.35, 0.05]]) { k.add(new THREE.CylinderGeometry(r, r * 0.8, h * 0.8, 6).translate(0, h * 0.4, 0), '#5b3fd0', xf(x, -0.03, z, a * 9, 1, a, b), { top: '#b79bff', tint: -1 }); k.add(new THREE.CylinderGeometry(0, r, h * 0.25, 6).translate(0, h * 0.925, 0), '#d9c8ff', xf(x, -0.03, z, a * 9, 1, a, b), { tint: -1 }); } }) };
+  // what they are made of carries and stops exactly as drawn; the leaves of a great tree carry, but one can fly through them
+  const shapes = {}; for (const n in big) { const t = big[n].attributes.tint; shapes[n] = new Shape(big[n], n === 'ancient' ? { soft: i => t.getX(i) === 1 } : {}); }
   const giants = [], put = {}; for (const n in big) put[n] = []; const g = rng(2024), GRID = 190;
   const keep = info.places.map(p => [p.x, p.z, Math.max(p.r * 1.25, { falls: 260, volcano: 800, crater: 520, rustfang: 360 }[p.id] || 120)]);
   for (let a = -30; a < 30; a++) for (let b = -30; b < 30; b++) {
     const x = (a + 0.15 + g() * 0.7) * GRID, z = (b + 0.15 + g() * 0.7) * GRID, u = g(), v = g(), t = g() * 6.28, bio = biomeAt(x, z), h = heightAt(x, z); if (h < (bio === 7 ? -4 : 6) || rawBiome(x, z) >= 16 || keep.some(k => Math.hypot(k[0] - x, k[1] - z) < k[2])) continue;
-    const own = (n, m, col, s, r, tall) => { const g = { id: giants.length, n, x, z, r, tall, m, col, solid: s, y1: s.y1 }; giants.push(g); s.giant = g; put[n].push([m, col, g]); }, add = (n, r, H2, cr, top, col = '#fff', sink = 6) => own(n, xf(x, h - sink, z, t, [r, H2, r]), col, solid(x, z, cr, h - sink, h - sink + top), cr, H2);
+    const own = (n, m, col, [cr, y0, y1], r, tall) => { const s = solid(x, z, cr, y0, y1, { shape: shapes[n], m, reach: shapes[n].R * Math.hypot(m.elements[0], m.elements[2]) }), g = { id: giants.length, n, x, z, r, tall, m, col, solid: s, y1: s.y1 }; giants.push(g); s.giant = g; put[n].push([m, col, g]); }, add = (n, r, H2, cr, top, col = '#fff', sink = 6) => own(n, xf(x, h - sink, z, t, [r, H2, r]), col, [cr, h - sink, h - sink + top], cr, H2);
     if (bio === 3 && u < 0.62) { const r = 16 + v * v * 62, H2 = 50 + g() * 130 + r * 0.7; add(u < 0.3 ? 'mesaA' : 'mesaB', r, H2, r * 0.76, H2); }
     else if (bio === 7 && u < 0.52) { const r = 13 + v * 26, H2 = 90 + g() * 210; add(u < 0.25 ? 'jadeA' : 'jadeB', r, H2, r * 0.76, H2, '#fff', 12); }
-    else if (bio === 2 && u < 0.42) { const s = 55 + v * 70; own('ancient', xf(x, h, z, t, s), pickOne(g, deep), solid(x, z, s * 0.07, h - 5, h + s * 0.6), s * 0.07, s); }
-    else if (bio === 10 && u < 0.2) { const s = 55 + v * 50; own('ancient', xf(x, h, z, t, s), '#3a9448', solid(x, z, s * 0.07, h - 5, h + s * 0.6), s * 0.07, s); }
-    else if (bio === 5 && u < 0.16 && slopeAt(x, z) < 0.9) { const s = 40 + v * 70; own('ice', xf(x, h, z, t, s), '#fff', solid(x, z, s * 0.12, h - 5, h + s * 0.8), s * 0.12, s); }
-    else if (bio === 9 && u < 0.55) { const s = 28 + v * 62; own('gem', xf(x, h, z, t, s), '#fff', solid(x, z, s * 0.13, h - 5, h + s * 0.8), s * 0.13, s); }
+    else if (bio === 2 && u < 0.42) { const s = 55 + v * 70; own('ancient', xf(x, h, z, t, s), pickOne(g, deep), [s * 0.07, h - 5, h + s * 0.6], s * 0.07, s); }
+    else if (bio === 10 && u < 0.2) { const s = 55 + v * 50; own('ancient', xf(x, h, z, t, s), '#3a9448', [s * 0.07, h - 5, h + s * 0.6], s * 0.07, s); }
+    else if (bio === 5 && u < 0.16 && slopeAt(x, z) < 0.9) { const s = 40 + v * 70; own('ice', xf(x, h, z, t, s), '#fff', [s * 0.12, h - 5, h + s * 0.8], s * 0.12, s); }
+    else if (bio === 9 && u < 0.55) { const s = 28 + v * 62; own('gem', xf(x, h, z, t, s), '#fff', [s * 0.13, h - 5, h + s * 0.8], s * 0.13, s); }
   }
   const bigMat = propMaterial(), area = q => Math.round(q.elements[12] / 1700) + ',' + Math.round(q.elements[14] / 1700);
   for (const n in put) for (const a of new Set(put[n].map(p => area(p[0])))) { const L = put[n].filter(p => area(p[0]) === a), m = new THREE.InstancedMesh(big[n], bigMat, L.length); L.forEach(([q, c, g], i) => { m.setMatrixAt(i, q); m.setColorAt(i, TC.set(c)); g.mesh = m; g.i = i; }); m.computeBoundingSphere(); group.add(m); }
@@ -249,5 +263,5 @@ export async function loadWorld(onProgress = () => {}) {
     sun.color.copy(U.sunCol.value); U.sunCol.value.multiplyScalar(light.sun * (1 - 0.6 * om)); if (flash > 0.01) for (const n of ['hor', 'mid', 'top']) U[n].value.addScalar(flash * 0.22);
     U.amb.value = light.amb * (1 - 0.45 * om); U.night.value = night; U.haze.value = HAZE * (1 + 1.5 * storm); fog.density = U.haze.value; fog.color.copy(U.hor.value); hemi.color.set('#f4f1ff').lerp(U.hor.value, 0.35 * (1 - night)).lerp(BLUE, night * 0.6); hemi.intensity = 1.7 * light.amb * (1 - 0.4 * om); sun.intensity = 2.6 * light.sun * (1 - 0.5 * om);
   };
-  return { group, info, light, clearings, near, heightAt, floorAt, pushOut, biomeAt, slopeAt, solid, unsolid, regrow, setBump(f) { bump = f; }, smash, update, land: { N, CELL, HALF, LEVELS, LEAF, H, nd, SL, hTex, nTex, bounds, texel, solids, small, big, giants, giantMat: bigMat, plantMat: plants.mesh.round.material, plants, grass, far, clamp, set fallen(f) { fallen = f; } }, uniforms: U, fog, sunDir, hemi, sun, size: S, common, resetMood: () => { mood = null; }, debug: () => ({ patches: count, plants: Object.fromEntries(plants.names.map(n => [n, plants.mesh[n].count])), far: far.mesh.clump.count, grass: grass.mesh.tuft.count, giants: Object.fromEntries(Object.entries(put).map(([k, v]) => [k, v.length])) }) };
+  return { group, info, light, clearings, near, heightAt, floorAt, pushOut, footing, shove, inside, towerAt, roofs, biomeAt, slopeAt, solid, unsolid, regrow, setBump(f) { bump = f; }, smash, update, land: { N, CELL, HALF, LEVELS, LEAF, H, nd, SL, hTex, nTex, bounds, texel, solids, small, big, giants, giantMat: bigMat, plantMat: plants.mesh.round.material, plants, grass, far, clamp, set fallen(f) { fallen = f; } }, uniforms: U, fog, sunDir, hemi, sun, size: S, common, resetMood: () => { mood = null; }, debug: () => ({ patches: count, plants: Object.fromEntries(plants.names.map(n => [n, plants.mesh[n].count])), far: far.mesh.clump.count, grass: grass.mesh.tuft.count, giants: Object.fromEntries(Object.entries(put).map(([k, v]) => [k, v.length])) }) };
 }
