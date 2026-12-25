@@ -59,7 +59,7 @@ export function makeSocial(G, net) {
   const order = L => [...L].sort((a, b) => (pals.has(b.name) ? pals.get(b.name)[0] ? 2 : 1 : 0) - (pals.has(a.name) ? pals.get(a.name)[0] ? 2 : 1 : 0)), dim = (e, name) => { if (!pals.has(name)) e.classList.add('off'); return e; };
   const VIEWS = {
     friends() {
-      const box = input('palname', 'Player name', 16, form?.pal || '', { oninput() { form = { ...form, pal: this.value }; } }), add = () => { const n = box.value.trim(); if (!/^\w{3,16}$/.test(n)) return say(WHY.nobody); change('nw_friend', { p_do: 'ask', p_name: n }, { to: n, done() { form = null; say(''); } }); }; box.onkeydown = e => { if (e.key === 'Enter') { box.blur(); add(); } };
+      const box = input('palname', 'Player name', 16, form?.pal || '', { oninput() { form = { ...form, pal: this.value }; } }), add = () => { const n = box.value.trim().replace(/\s+/g, '_'); if (!/^\w{3,16}$/.test(n)) return say(WHY.nobody); change('nw_friend', { p_do: 'ask', p_name: n }, { to: n, done() { form = null; say(''); } }); }; box.onkeydown = e => { if (e.key === 'Enter') { box.blur(); add(); } };
       return [el('div', { className: 'netform' }, box, btn('Add', add, { className: 'go' })), ...data.asks.map(a => { const e = row(a, 'wants to be friends', btn('Accept', () => friend('yes', a.name), { className: 'go' }), btn('No', () => friend('no', a.name), { className: 'mini' })); e.classList.add('ask'); return e; }),
         ...order(data.friends).map(f => dim(row(f, where(f.name), jump(f.name), data.crew && !f.crew ? invite(f.name) : '', twice(`f${f.name}`, 'Remove', () => friend('drop', f.name))), f.name)), ...data.sent.map(n => { const e = row({ name: n }, 'Asked'); e.classList.add('off'); return e; })];
     },

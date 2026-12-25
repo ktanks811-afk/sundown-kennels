@@ -187,7 +187,7 @@ export function makeAccount(G, { bundle, absorb, calm }) {
   const wait = async (b, f) => { if (b.disabled) return; const word = b.textContent; b.disabled = true; if (ON) b.textContent = 'One moment'; try { await f(); } catch (e) { console.warn(e); say(/fetch|network|abort|time|nw_/i.test(`${e.name} ${e.message}`) ? 'No connection. Check your internet, then try again.' : 'That could not be saved on this phone.'); } b.disabled = false; if (b.textContent === 'One moment') b.textContent = word; };
   $('acform').onsubmit = e => {
     e.preventDefault(); const boxes = [...$('acform').querySelectorAll('input')].filter(i => i.getClientRects().length), at = boxes.indexOf(document.activeElement); if (at >= 0 && at < boxes.length - 1 && !boxes.at(-1).value) return boxes[at + 1].focus();
-    const name = view === 'in' ? who.name : $('acname').value.trim(), pass = $('acpass').value; wait($('acgo'), () => ({ join, up: join, forgot: ask, renew, mail: remail }[view] || enter)(name, pass, $('acmail').value.trim()));
+    const name = view === 'in' ? who.name : $('acname').value.trim().replace(/\s+/g, '_'), pass = $('acpass').value; wait($('acgo'), () => ({ join, up: join, forgot: ask, renew, mail: remail }[view] || enter)(name, pass, $('acmail').value.trim()));
   };
   $('acout').onclick = () => wait($('acout'), async () => { const list = await kept(); swap({ ...all, on: null, guest: null, list }, all.guest); });
   $('acup').onclick = () => { if (!find(all.on).online) return show('up'); who = find(all.on); show('in'); }; $('acmail2').onclick = () => show('mail'); $('acforget').onclick = () => show('forgot');
