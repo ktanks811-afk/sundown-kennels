@@ -19,6 +19,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as copyRig } from 'three/addons/utils/SkeletonUtils.js';
 import { FORMS, FormFX, calmAura } from './ninja-forms.js';
 import { MARKS, markUniforms, Traits } from './race-gear.js';
+import { regalia } from './regalia.js';
 import { formWith, teachForm } from './soul.js';
 import { suitMaterial, WEAR } from './ninja-wardrobe.js';
 import { calm, Flex } from './flow.js';
@@ -200,7 +201,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   const J = body.map(b => ({ b, raw: b.quaternion.clone(), seen: b.quaternion.clone(), was: b.quaternion.clone(), x: new THREE.Vector3(), v: new THREE.Vector3() }));
   const H = { raw: hips.position.clone(), seen: hips.position.clone(), was: hips.position.clone(), x: new THREE.Vector3(), v: new THREE.Vector3() };
   const fx = new FormFX(object, Object.fromEntries(['Head', 'Chest', 'Hips', 'LeftUpperArm', 'RightUpperArm', 'LeftLowerArm', 'RightLowerArm', 'LeftHand', 'RightHand', 'LeftLowerLeg', 'RightLowerLeg'].map(n => { const bone = model.getObjectByName(n); return [n, { bone, bind: bone.getWorldQuaternion(new THREE.Quaternion()) }]; })));
-  fx.skins = () => [suit, hair]; const traits = new Traits(fx.bones, object); let evo = { k: 0, eye: 0, aura: 0, shape: {}, marks: null }; const evoGlow = new THREE.Color(), evoC = { value: evoGlow }, evoEye = { value: 0 }; let quiet = null; const evoB = paint.evoB.value;
+  fx.skins = () => [suit, hair]; const traits = new Traits(fx.bones, object), regal = new Traits(fx.bones, object); let regalNow = 'null'; let evo = { k: 0, eye: 0, aura: 0, shape: {}, marks: null }; const evoGlow = new THREE.Color(), evoC = { value: evoGlow }, evoEye = { value: 0 }; let quiet = null; const evoB = paint.evoB.value;
   let blend = null, lastDt = 1 / 60, settle = 16; const flex = new Flex({ object, model }), build = new Physique(model); for (const k of new Set(skins.map(m => m.skeleton))) build.dress(k); const turned = { x: 0, v: 0, yaw: null, at: new THREE.Vector3() };
   const decay = (s, t, w, out) => out.copy(s.x).multiplyScalar(1 + w * t).addScaledVector(s.v, t).multiplyScalar(Math.exp(-w * t));
   const q1 = new THREE.Quaternion(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
@@ -342,7 +343,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
       const D = hair.morphTargetDictionary, M = hair.morphTargetInfluences; shaped = Math.min(1, shaped + dt * 3.2);
       if (seq && seq.i < 2) flicker += dt; const tease = seq && seq.i < 2 ? (seq.i ? 0.32 : 0.08) * (0.5 + 0.5 * Math.sin(flicker * 13)) : 0, e = 1 - Math.exp(-6 * shaped) * Math.cos(9 * shaped);
       for (const k in D) { const i = D[k], to = form ? form.hairShape[k] || 0 : evo.shape[k] || 0, next = seq && seq.i < 2 ? seq.form.hairShape[k] || 0 : to; M[i] = (fromHair[i] + (to - fromHair[i]) * e) * (1 - tease) + next * tease + (to ? 0.03 * Math.sin(time * 9 + i) * power : 0); }
-      evoEye.value = evo.eye; if (quiet) { const u = quiet.material.uniforms; u.time.value = time * 0.7; u.power.value += ((form || seq ? 0 : 1) - u.power.value) * (1 - Math.exp(-dt * 3)); quiet.visible = model.visible && u.power.value > 0.02; } paint.evoK.value = evo.k * (1 - worn) * (hair ? 1 : 0); traits.ctx.flow = fx.flow = current === 'Fly' ? 1 : current === 'Run' || current === 'Dash' ? 0.55 : 0; traits.update(dt, !form?.race && !(seq && seq.form.race && seq.i > 1));
+      evoEye.value = evo.eye; if (quiet) { const u = quiet.material.uniforms; u.time.value = time * 0.7; u.power.value += ((form || seq ? 0 : 1) - u.power.value) * (1 - Math.exp(-dt * 3)); quiet.visible = model.visible && u.power.value > 0.02; } paint.evoK.value = evo.k * (1 - worn) * (hair ? 1 : 0); traits.ctx.flow = fx.flow = current === 'Fly' ? 1 : current === 'Run' || current === 'Dash' ? 0.55 : 0; traits.update(dt, !form?.race && !(seq && seq.form.race && seq.i > 1)); regal.update(dt, true);
       const mk = form ? form.gear?.marks : seq?.form.gear?.marks && seq.i === 1 ? { ...seq.form.gear.marks, k: seq.form.gear.marks.k * 0.8 } : evo.marks; if (mk) { paint.markKind.value = mk.kind; paint.markC.value.set(mk.c || (form || (seq && seq.i === 1 && seq.form))?.glow?.[0] || evo.glow || '#ffffff'); } paint.markT.value = time; paint.markK.value += ((mk ? mk.k : 0) - paint.markK.value) * (1 - Math.exp(-dt * (seq ? 5 : 2.2)));
       const big = (form?.grow || 1) * api.giant; if (grown !== big) { grown += (big - grown) * (1 - Math.exp(-dt * 5)); if (Math.abs(grown - big) < 1e-3) grown = big; object.scale.setScalar(size * tall * grown * build.tall); }      // a final form stands taller
       const tn = form ? form.gear?.skin : evo.gear?.skin; if (tn) paint.tintC.value.set(tn.c); paint.tintK.value += ((tn ? tn.k : 0) - paint.tintK.value) * (1 - Math.exp(-dt * 4));
@@ -379,7 +380,9 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   // New everyday colours for a fighter loaded with a palette: { cloth: [3 colours], hair: [root, tips], glow }.
   api.repaint = p => { api.worn.paint = p; [...p.cloth, ...p.hair].forEach((c, i) => ownCols[i].set(c)); baseGlow.set(p.glow); baseEye.set(p.eye || p.glow); if (!form) { tint(baseGlow); if (suit && !outfit) suit.material.emissive.copy(baseEye); } };
   api.dress = look => {
+    api.topped = !!look?.topped; if (api.crownBox) api.crownBox.visible = !api.topped;      // one crown at a time
     api.worn.src = look?.src || null; tall = look ? look.height : 1;
+    const living = JSON.stringify(look?.regal || null); if (living !== regalNow) { regalNow = living; regal.set(null); if (look?.regal) regalia(look.regal, (...a) => regal.attach(...a)); }      // the living piece of an exclusive outfit
     if (dressed) { for (const m of dressed) { m.parent.remove(m); if (m.geometry) m.geometry.dispose(); m.material.dispose(); } dressed = null; }
     for (const m of [...skins, ...lines]) m.visible = !look; outfit = look; drape.fresh = true; cloths.length = 4; object.scale.setScalar(size * tall * grown * build.tall); model.position.y = look ? look.lift : 0;
     queueMicrotask(() => { if (fx.shells.length) fx.reskin(); });

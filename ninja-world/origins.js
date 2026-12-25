@@ -3,6 +3,7 @@
 //   G.origins.close()          back to where it was opened: the home screen or the world
 // It only shows and chooses what the ninja already has. Earning things stays where it was: training, fights, the shop.
 // The other screens (Race, Forms, Fusion, the creator ...) open on top. It waits behind them, and is there again, up to date, when they close.
+import { HONORS } from './honors.js';
 import { slamName } from './name-slam.js';
 import { FORMS, statsFor } from './ninja-forms.js';
 import { RACES, raceOf, formName } from './races.js';
@@ -73,7 +74,7 @@ export function makeOrigins(G, { toWorld, press }) {
   const P = {};
   P.ninja = () => {
     const race = K.blood, soul = K.soul, way = K.path, S = K.state, s = blood({ kin: K.fight(), n: { form: null }, hp: 1000 }, T.stats()), top = statsFor('Dragon', 1), make = t => () => G.maker.show({ tab: t }).catch(e => { console.error(e); G.busy('The clothes did not load. Check your connection and try again.', 4); });
-    return [row(4, tile('body', ICON.body, 'Body', '', make('body'), { slim: true }), tile('hair', ICON.hair, 'Hair', '', make('hair'), { slim: true }), tile('face', ICON.face, 'Face', '', make('look'), { slim: true }), tile('clothes', ICON.clothes, 'Clothes', '', make('top'), { slim: true })),
+    return [row(5, tile('body', ICON.body, 'Body', '', make('body'), { slim: true }), tile('hair', ICON.hair, 'Hair', '', make('hair'), { slim: true }), tile('face', ICON.face, 'Face', '', make('look'), { slim: true }), tile('clothes', ICON.clothes, 'Clothes', '', make('top'), { slim: true }), tile('rare', '\u6975', `Exclusive ${G.honors.count()}/${HONORS.length}`, '', make('rare'), { slim: true, color: '#ffd23f' })),
       row(2, tile('race', race?.mark || '\u8840', 'Race', race?.name || 'Choose', () => K.page('race'), { color: race?.glow[0] }), tile('souls', soul ? raceOf(soul.race).mark : '\u9b42', `Souls eaten ${K.souls.length}`, soul && race ? K.name : 'None yet', () => K.page('souls'), { color: soul ? raceOf(soul.race).glow[0] : '' }),
         tile('path', ICON.path, `Light ${S.light}, dark ${S.dark}`, way ? `${['', 'Light', 'Dark'][way]} path ${K.tier}/${TIERS.length}` : 'No path yet', () => K.page('path'), { color: ['', '#ffd45a', '#ff4a6a'][way] }), tile('reborn', '\u8ee2', `Body ${K.stage}/4`, K.born ? `Reborn ${K.born}/5` : 'Never reborn', () => K.page('path')),
         tile('pose', ICON.pose, 'Win pose', POSES.find(p => p.id === G.poses.id)?.name, () => press('hpose')), G.demon.stage ? tile('demon', '\u9b54', `Demon ${G.demon.stage}/5`, G.demon.name, () => K.page('souls'), { color: G.demon.colors[0] }) : tile('title', '\u540d', 'Title', G.hunt.title, () => turn('record'))),

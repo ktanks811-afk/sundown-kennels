@@ -10,6 +10,7 @@ import { getCache } from '@vercel/functions';
 import { newSide, state, claim as landed } from '../server/referee.js';
 import { makeWaves } from '../server/waves.js';
 import { cleanCodes, cleanMixes } from '../own-name.js';
+import { bossOf, fit, honor, placeIn, plainRegal, setOf } from '../honors.js';
 
 const NAMES = ['Emberleaf', 'Stormwatch', 'Moonveil', 'Dragon Peak', 'Tidal Harbor', 'Ashen Crater', 'Frostfang', 'Thornwood', 'Sunken Temple', 'Ironridge', 'Crimson Vale', 'Skyreach', 'Silverfall', 'Duskmire', 'Bone Harbor', 'Starfall'], CAP = 12, SPARE = 3;      // SPARE: seats beyond that, only for joining a friend
 const GRACE = 9000, SILENT = 12000, ASK = 20000, SETUP = 25000, ROUND = 150000;      // milliseconds: a lost line, a frozen phone, an unanswered challenge, getting dressed, the longest duel
@@ -40,10 +41,21 @@ const RUDE = /n[i1]gg|f[a4]gg?[o0]t|fuck|shit|cunt|bitch|rape|nazi|hitler|porn|p
 export const cleanName = (v, n = 16) => { const s = String(v ?? '').normalize('NFKC').replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, n); return !s || RUDE.test(s.toLowerCase().replace(/[ _.'-]/g, '')) ? 'Ninja' : s; };
 const num = (v, lo, hi, d = lo) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d, word = v => typeof v === 'string' && /^[a-z]{1,12}$/.test(v) ? v : null;
 const cleanMe = m => ({ name: cleanName(m?.name), level: Math.round(num(m?.level, 1, 300)), weapon: word(m?.weapon) || 'fists', tool: word(m?.tool), ranks: Array.isArray(m?.ranks) ? m.ranks.slice(0, 40).map(v => Math.round(num(v, 1, 5))) : [], pose: word(m?.pose), kin: /^[a-z]{3,10}(\.\d{1,2}){5}(\.\d{1,2}\.\d{1,2})?(~([0-9a-f]{8}[0-9a-z]{1,7})?)?(~(\d{2}[0-9a-z]{17,44})?)?(~([0-9a-c]|d[0-9a-z]{3}){1,11})?$/.test(m?.kin) ? m.kin : '', forged: /^[0-3]{10,16}$/.test(m?.forged) ? m.forged : '', brand: /^[0-9a]{11}$/.test(m?.brand) ? m.brand : '', fuse: /^[0-9a-z]{22}$/.test(m?.fuse) ? m.fuse : '', crown: /^\d{1,3}$/.test(m?.crown) ? m.crown : '', own: cleanCodes(m?.own), mixes: cleanMixes(m?.mixes), bond: /^[a-z]{2,8}[1-5][fhs]?$/.test(m?.bond) ? m.bond : '', life: Math.round(num(m?.life, 1, 5)), scars: /^[a-l]{1,24}$/.test(m?.scars) ? m.scars : '', build: /^\d{24}$/.test(m?.build) ? m.build : '', turf: /^[0-5]{1,6}$/.test(m?.turf) ? m.turf : '', fusion: Array.isArray(m?.fusion) ? m.fusion.slice(0, 4).map(v => Math.round(num(v, 0, 14))) : [], outfit: m?.outfit && typeof m.outfit === 'object' && JSON.stringify(m.outfit).length < 5000 ? m.outfit : null });
+const cleanPupil = m => { const q = cleanMe(m); return { ...q, outfit: fit(q.outfit, () => false) }; };
 // where a duel is fought: [kind, a, b], see grounds.js. A phone that still runs an older game only knows the rings
 const placeOf = m => Array.isArray(m.place) && m.place.length === 3 && m.place.every(Number.isFinite) && [0, 1, 2].includes(m.place[0]) ? m.place.map(v => num(v, -8000, 8000)) : [0, Math.round(num(m.ring, 0, 99)), 0], ringOf = p => p[0] ? 0 : p[1];
 // what the others get to know: the ninja, and with an account its name and crew
-const pub = p => ({ ...p.me, ...(p.acc ? { acc: p.acc.shown, crew: p.acc.crew, traitor: p.acc.traitor || undefined } : {}) });
+// the exclusive outfits that are held, not earned for good (honors.js): only for somebody the database names as a Gang's leader or one of the best, and with the real Gang and place on them.
+// Asked only for players who wear one. The database answers with their own token, so this needs nothing new in it
+const heldOnes = o => !!o?.slots && typeof o.slots === 'object' && (!!honor(o.regal?.id)?.held || Object.values(o.slots).some(q => setOf(q?.n)?.held));
+const right = p => id => { const h = honor(id), r = p.acc && p.rights; return !h?.held || !!r && r.acc === p.acc.id && (h.kind === 'boss' ? !!r.boss : r.place > 0 && r.place <= h.need); };
+const dressed = p => { const o = fit(p.me?.outfit, right(p)); return o?.regal ? { ...o, regal: plainRegal({ id: o.regal.id, ...(o.regal.id === 'boss' ? p.rights.boss : o.regal.id === 'ten' ? { place: p.rights.place } : {}) }) } : o; };
+const ask2 = async (name, tok) => { const r = await fetch(`${DB}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: PUBLIC_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ p_token: tok }), signal: AbortSignal.timeout(6000) }); if (!r.ok) throw new Error(`${name} ${r.status}`); return r.json(); };
+const prove = (p, again = false) => {
+  if (!p.acc || !p.tok || !heldOnes(p.me?.outfit)) return; const acc = p.acc.id; if (!again && p.rights?.acc === acc && Date.now() - p.rights.at < 120000) return; if (p.proving) { p.reprove ||= again; return; }
+  p.proving = true; Promise.all([ask2('nw_board', p.tok), ask2('nw_social', p.tok)]).then(([b, s]) => { if (p.acc?.id !== acc || !people.has(p.sid)) return; const was = JSON.stringify(dressed(p)); p.rights = { acc, at: Date.now(), place: placeIn(b), boss: bossOf(s.crew) }; if (p.room && JSON.stringify(dressed(p)) !== was) all(p.room, { t: 'me', id: p.id, me: pub(p) }, p); }).catch(e => console.error(e.message)).finally(() => { p.proving = false; if (p.reprove) { p.reprove = false; prove(p, true); } });
+};
+const pub = p => ({ ...p.me, outfit: dressed(p), ...(p.acc ? { acc: p.acc.shown, crew: p.acc.crew, traitor: p.acc.traitor || undefined } : {}) });
 const row = (s, n) => Array.isArray(s) && s.length <= n && s.every(v => Number.isFinite(v) || typeof v === 'string' && v.length < 24) ? s : null;
 
 const near = (p, q) => !p.w || !q.w || Math.hypot(p.w[0] - q.w[0], p.w[2] - q.w[2]) < 900, plain = (v, n) => Array.isArray(v) && v.length <= n && v.every(x => Number.isFinite(x) || typeof x === 'string' && /^[\w#.@~-]{0,96}$/.test(x)) ? v : 0;
@@ -62,9 +74,9 @@ const waves = makeWaves({ send, all: (...a) => all(...a), placeOf: m => placeOf(
 const holds = (p, q) => p.acc && q.acc && (p.acc.friends.has(q.acc.id) || !!p.acc.crew && p.acc.crew.tag === q.acc.crew?.tag), byName = n => { const k = String(n || '').toLowerCase(); return k && [...people.values()].filter(q => q.acc?.name.toLowerCase() === k).sort((a, b) => !!b.room - !!a.room)[0] || null; };
 // who of the friends and the crew is on, and where: [name, server or '', their number there]
 const pals = p => { if (p.acc) send(p, { t: 'pals', l: [...people.values()].filter(q => q !== p && holds(p, q)).map(q => [q.acc.name, q.room?.name || '', q.room ? q.id : 0]) }); }, moved = p => { if (p.acc) for (const q of people.values()) if (q !== p && holds(q, p)) pals(q); };
-const signIn = (p, tok = p.tok) => { if (!GAME_KEY || typeof tok !== 'string' || !/^[0-9a-f]{64}$/.test(tok)) return; p.tok = tok; const mine = p.signing = ask('nw_play', { p_token: tok }).then(d => { if (p.signing !== mine || !people.has(p.sid) || !d) return; const was = JSON.stringify(p.acc && [p.acc.shown, p.acc.crew, p.acc.traitor]); if (d.error) p.acc = null; else p.acc = { id: d.id, name: d.name, shown: RUDE.test(d.name.toLowerCase().replace(/_/g, '')) ? '' : d.name, crew: d.crew, traitor: d.traitor, friends: new Set(d.friends) }; if (p.room && was !== JSON.stringify(p.acc && [p.acc.shown, p.acc.crew, p.acc.traitor])) all(p.room, { t: 'me', id: p.id, me: pub(p) }, p); send(p, { t: 'you', acc: p.acc?.name || '' }); pals(p); moved(p); }); return mine; };
+const signIn = (p, tok = p.tok) => { if (!GAME_KEY || typeof tok !== 'string' || !/^[0-9a-f]{64}$/.test(tok)) return; p.tok = tok; const mine = p.signing = ask('nw_play', { p_token: tok }).then(d => { if (p.signing !== mine || !people.has(p.sid) || !d) return; const was = JSON.stringify(p.acc && [p.acc.shown, p.acc.crew, p.acc.traitor]); if (d.error) p.acc = null; else p.acc = { id: d.id, name: d.name, shown: RUDE.test(d.name.toLowerCase().replace(/_/g, '')) ? '' : d.name, crew: d.crew, traitor: d.traitor, friends: new Set(d.friends) }; if (p.room && was !== JSON.stringify(p.acc && [p.acc.shown, p.acc.crew, p.acc.traitor])) all(p.room, { t: 'me', id: p.id, me: pub(p) }, p); prove(p, true); send(p, { t: 'you', acc: p.acc?.name || '' }); pals(p); moved(p); }); return mine; };
 function enter(p, r, me, near = 0) {
-  leave(p); p.me = cleanMe(me); p.room = r; p.busy = false; r.players.set(p.id, p); send(p, { t: 'in', room: rooms.indexOf(r), name: r.name, near, now: Date.now(), gone: [...r.gone].map(([id, [turn, until]]) => [id, turn, until]), camps: [...r.camps].map(([i, c]) => [i, ...c]), land: r.scars, event: r.event, l: [...r.players.values()].filter(q => q !== p).map(q => ({ id: q.id, me: pub(q), w: q.w, show: q.show || undefined })) }); all(r, { t: 'new', id: p.id, me: pub(p) }, p); lobby(); moved(p);
+  leave(p); p.me = cleanMe(me); prove(p); p.room = r; p.busy = false; r.players.set(p.id, p); send(p, { t: 'in', room: rooms.indexOf(r), name: r.name, near, now: Date.now(), gone: [...r.gone].map(([id, [turn, until]]) => [id, turn, until]), camps: [...r.camps].map(([i, c]) => [i, ...c]), land: r.scars, event: r.event, l: [...r.players.values()].filter(q => q !== p).map(q => ({ id: q.id, me: pub(q), w: q.w, show: q.show || undefined })) }); all(r, { t: 'new', id: p.id, me: pub(p) }, p); lobby(); moved(p);
 }
 
 function unask(p, tell = true) { const q = p.asked; if (!q) return; p.asked = null; if (tell) send(q.to, { t: 'unask', id: p.id }); }
@@ -76,7 +88,7 @@ function over(d, winner, why) { if (!d.on) return; d.on = false; d.won = winner;
 function write(d, w, why) {
   const l = d.a === w ? d.b : d.a, A = w.acc?.id, B = l.acc?.id; d.saved = null; if (process.env.NW_TALK) console.log('duel', why, Date.now() - d.at, JSON.stringify([w.side, l.side])); if (!GAME_KEY || !A || !B || A === B || d.pupils) return;
   if (why === 'refused') return void ask('nw_mark', { p_account: B, p_foe: A }, 3); if (Date.now() - d.at < 10000) return;
-  d.saved = ask('nw_result', { p_winner: A, p_loser: B }, 3).then(r => { if (r?.counted) send(w, { t: 'score', wins: r.wins, streak: r.streak, rank: r.rank }); return r?.duel; });
+  d.saved = ask('nw_result', { p_winner: A, p_loser: B }, 3).then(r => { if (r?.counted) send(w, { t: 'score', wins: r.wins, streak: r.streak, rank: r.rank }); if (r?.counted) for (const q of people.values()) prove(q, true); return r?.duel; });
 }
 // a run against the waves of demons has ended (server/waves.js): true when it is on the leaderboard, which takes an account and a gang
 export const runEnded = async (p, { waves, kills }) => !!GAME_KEY && !!p.acc?.crew && !!(await ask('nw_run', { p_account: p.acc.id, p_waves: waves, p_kills: kills }, 3))?.stored;
@@ -100,7 +112,7 @@ const DO = {
   // quick chat: only the number of a ready-made phrase
   say(p, m) { const now = Date.now(); if (!p.room || !Number.isInteger(m.i) || m.i < 0 || m.i > 40 || now - (p.said || 0) < 1000) return; p.said = now; all(p.room, { t: 'say', id: p.id, i: m.i }, p); },
   leave(p) { leave(p); send(p, list()); },
-  me(p, m) { p.me = cleanMe(m.me); if (p.room) all(p.room, { t: 'me', id: p.id, me: pub(p) }, p); },
+  me(p, m) { p.me = cleanMe(m.me); prove(p); if (p.room) all(p.room, { t: 'me', id: p.id, me: pub(p) }, p); },
   w(p, m) { const s = row(m.s, 14); if (!s || !p.room) return; waves.seen(p); p.w = s; p.busy = !!m.b; p.fresh = true; },
   crowd(p, m) {
     const r = p.room, ids = ids20(m.ids); if (!r || !ids) return; if (m.k !== 'out') { if (m.k === 'blow' || m.k === 'hunt') all(r, { t: 'crowd', k: m.k, id: p.id, ids }, p); return; }
@@ -124,9 +136,9 @@ const DO = {
     if (m.k === 'on') { const c = cleanCast(m.c); if (!c) return; p.show = c; send1({ t: 'v', k: 'on', id: p.id, c }); } else if (!p.show) return; else if (m.k === 'off') { p.show = null; send1({ t: 'v', k: 'off', id: p.id }); }
     else if (m.k === 'f' && Array.isArray(m.s) && m.s.length < 6 && m.s.every(s => row(s, 20))) send1({ t: 'v', k: 'f', id: p.id, s: m.s }); else if (m.k === 'e' && row(m.e, 8)) send1({ t: 'v', k: 'e', id: p.id, e: m.e });
   },
-  ask(p, m) { const q = p.room?.players.get(m.to); if (!q || q === p || p.duel || p.run) return send(p, { t: 'no', id: m.to, why: 'left' }); if (!free(q) || q.asked || [...p.room.players.values()].some(o => o.asked?.to === q)) return send(p, { t: 'no', id: q.id, why: 'busy' }); unask(p); p.asked = { to: q, place: placeOf(m), at: Date.now(), pupil: m.pupil ? cleanMe(m.pupil) : null }; send(q, { t: 'ask', id: p.id, place: p.asked.place, pupil: p.asked.pupil || undefined }); },
+  ask(p, m) { const q = p.room?.players.get(m.to); if (!q || q === p || p.duel || p.run) return send(p, { t: 'no', id: m.to, why: 'left' }); if (!free(q) || q.asked || [...p.room.players.values()].some(o => o.asked?.to === q)) return send(p, { t: 'no', id: q.id, why: 'busy' }); unask(p); p.asked = { to: q, place: placeOf(m), at: Date.now(), pupil: m.pupil ? cleanPupil(m.pupil) : null }; send(q, { t: 'ask', id: p.id, place: p.asked.place, pupil: p.asked.pupil || undefined }); },
   unask(p) { unask(p); },
-  yes(p, m) { const q = p.room?.players.get(m.id), a = q?.asked; if (a?.to !== p || p.duel || q.duel || p.run || q.run) return send(p, { t: 'unask', id: m.id }); if (a.pupil && !m.pupil) return DO.nah(p, { id: m.id, none: 1 }); const pupils = a.pupil ? [cleanMe(m.pupil), a.pupil] : [];      // one trained fighter against another: the players only watch, and it is not for the leaderboard
+  yes(p, m) { const q = p.room?.players.get(m.id), a = q?.asked; if (a?.to !== p || p.duel || q.duel || p.run || q.run) return send(p, { t: 'unask', id: m.id }); if (a.pupil && !m.pupil) return DO.nah(p, { id: m.id, none: 1 }); const pupils = a.pupil ? [cleanPupil(m.pupil), a.pupil] : [];      // one trained fighter against another: the players only watch, and it is not for the leaderboard
     q.asked = null; unask(p); const d = { a: q, b: p, on: false, at: Date.now(), pupils: !!a.pupil }; q.duel = p.duel = d; q.ready = p.ready = false; [[q, p], [p, q]].forEach(([o, foe], i) => send(o, { t: 'duel', id: foe.id, place: a.place, ring: ringOf(a.place), foe: pupils[i] })); },
   nah(p, m) { const q = p.room?.players.get(m.id); if (q?.asked?.to !== p) return; q.asked = null; send(q, { t: 'no', id: p.id, why: m.none ? 'none' : 'no' }); },
   // dressed and standing on the ring; also how a rematch is asked for, because the duel starts when both have said it
