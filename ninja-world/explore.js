@@ -1,4 +1,5 @@
 // The open world: flying and running, the camera, discoveries, the map screen, and walking up to rivals.
+import { holds } from './saves.js';
 import { emoteEnd, LYING } from './emotes.js';
 import { erupt, seal } from './race-arts.js';
 import { rivalLook } from './lineage.js';
@@ -37,7 +38,7 @@ export async function makeExplore(G, saved) {
   const pos = new THREE.Vector3(-1890, 175, 1390), vel = new THREE.Vector3(); let yaw = 1.86, pitch = -0.02, flying = true, facing = yaw, lean = 0, roll = 0, hop = 0;
   const goBack = s => { if (!Array.isArray(s.pos) || s.pos.length !== 3 || !s.pos.every(Number.isFinite)) return false; pos.fromArray(s.pos); yaw = facing = +s.yaw || 0; flying = s.flying !== false; return true; };
   let gps = null, scars = null, grounds = null; const keyOf = p => p.event ? '' : p.camp ? p.id : p.level ? `rival${p.i}` : p.hall && p !== hall.all[0] && p !== hall ? `hall${hall.all.indexOf(p)}` : p.id;
-  const state = () => ({ found: [...found], scrolls: [...got], pos: pos.toArray().map(v => +v.toFixed(1)), yaw: +yaw.toFixed(3), flying, ...(scars ? { scars: scars.keep() } : {}), ...(gps?.goal && !gps.goal.event ? { gps: keyOf(gps.goal) } : {}) }), save = () => { if (stood) return; try { localStorage.setItem(KEY, JSON.stringify(state())); } catch {} };
+  const state = () => ({ found: [...found], scrolls: [...got], pos: pos.toArray().map(v => +v.toFixed(1)), yaw: +yaw.toFixed(3), flying, ...(scars ? { scars: scars.keep() } : {}), ...(gps?.goal && !gps.goal.event ? { gps: keyOf(gps.goal) } : {}) }), save = () => { if (stood || !holds()) return; try { localStorage.setItem(KEY, JSON.stringify(state())); } catch {} };
 
   // ---------- controls: left thumb moves, right thumb looks
   const stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }, drag = new Map(), hold = { up: false, down: false, boost: false }, joy = { x: 0, y: 0, lx: 0, ly: 0, up: false, down: false, boost: false }, keys = {}; let sinceLook = 9, pinch = 0, zoom = 1, tapUp = false;

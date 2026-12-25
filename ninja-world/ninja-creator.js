@@ -1,4 +1,5 @@
 // The character creator screen. It edits one outfit (see ninja-wardrobe.js), keeps it on this device and dresses the fighter live.
+import { holds } from './saves.js';
 import * as THREE from 'three';
 import { SLOTS, NEEDED, PATTERNS, SKINS, DYES, SHAPES, HAIRS, LOOKS, wearLook, buildHair, defaultOutfit, randomOutfit, loadWardrobe } from './ninja-wardrobe.js';
 const KEY = 'ninja-outfit-v1', FOCUS = { body: [1.02, 5.2], hair: [1.72, 2.7], look: [1.70, 1.9], head: [1.74, 2.9], face: [1.70, 2.0], neck: [1.45, 2.8], top: [1.20, 3.7], shoulder: [1.42, 2.7], arms: [1.20, 3.2], belt: [1.0, 3.0], legs: [.62, 3.7], feet: [.30, 2.4], back: [1.15, 4.6] };
@@ -23,7 +24,7 @@ export function creator({ game, renderer, hero, onOpen, onClose, onBusy, onLoad,
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1 && s.slots) o = { ...defaultOutfit(), ...s }; else if (typeof s?.name === 'string') alias = s.name.slice(0, 16); } catch {}
   // the original ninja wears no outfit, but can have a name
   const saved = () => o || (alias ? { v: 1, name: alias } : null);
-  const save = () => { try { saved() ? localStorage.setItem(KEY, JSON.stringify(saved())) : localStorage.removeItem(KEY); } catch {} };
+  const save = () => { if (holds()) try { saved() ? localStorage.setItem(KEY, JSON.stringify(saved())) : localStorage.removeItem(KEY); } catch {} };
   const ready = () => loading ||= loadWardrobe('wardrobe.glb', { onProgress: e => { onLoad?.(e.loaded); onBusy?.(`Loading the clothes, ${(e.loaded / 1048576).toFixed(1)} MB`); } }).then(w => { W = w; onBusy?.(''); return w; }).catch(e => { loading = null; onBusy?.(''); throw e; });
   const wear = () => { hero.dress(W.build(o)); title.textContent = o.name || 'Ninja'; };
   // every change goes through here, so it can be undone
