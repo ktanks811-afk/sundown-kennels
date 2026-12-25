@@ -111,7 +111,7 @@ export async function makeExplore(G, saved) {
       if (floor <= 0.05 && ground < 0.3) { flying = true; vel.y = 14; }   // no swimming yet: hop up and fly over water
     }
     const sp = vel.length(), n = Math.max(1, Math.ceil(sp * dt / 6)); for (let i = 0; i < n; i++) {
-      const y0 = pos.y, wild = sp > 95; pos.addScaledVector(vel, dt / n); if (pos.y < y0) pos.y = Math.max(pos.y, stand(wild, y0)); if (wild ? world.pushOut(pos, 0.6) : world.shove(pos, 0.6)) vel.multiplyScalar(0.985);   // landing comes first: a fast fall must not end inside the rock. Boulders give way to a fast flier
+      const y0 = pos.y, wild = sp > 95; pos.addScaledVector(vel, dt / n); if (pos.y < y0) { const f = stand(wild, y0); if (pos.y < f) { pos.y = f; vel.y = Math.max(0, vel.y); } } if (wild ? world.pushOut(pos, 0.6) : world.shove(pos, 0.6)) vel.multiplyScalar(0.985);   // landing comes first: a fast fall must not end inside the rock. Boulders give way to a fast flier
       const f = stand(wild), low = flying ? Math.max(f + 0.05, 0.9) : f; if (pos.y < low) { pos.y = low; if (vel.y < 0) vel.y = 0; } else if (!flying && vel.y <= 0 && pos.y - f < 0.9) pos.y = f;
     }
     pos.y = Math.min(pos.y, 2600); const lim = 7600; for (const a of ['x', 'z']) if (Math.abs(pos[a]) > lim) { pos[a] = lim * Math.sign(pos[a]); vel[a] = 0; }
