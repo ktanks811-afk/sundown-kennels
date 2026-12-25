@@ -1,4 +1,5 @@
 // The character creator screen. It edits one outfit (see ninja-wardrobe.js), keeps it on this device and dresses the fighter live.
+import { holds } from './saves.js';
 import * as THREE from 'three';
 import { HONORS, TAKES, honor } from './honors.js';
 import { SLOTS, NEEDED, PATTERNS, SKINS, DYES, SHAPES, HAIRS, LOOKS, wearLook, buildHair, defaultOutfit, randomOutfit, loadWardrobe } from './ninja-wardrobe.js';
@@ -26,7 +27,7 @@ export function creator({ game, renderer, hero, honors, onOpen, onClose, onBusy,
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1 && s.slots) o = { ...defaultOutfit(), ...s }; else if (typeof s?.name === 'string') alias = s.name.slice(0, 16); } catch {}
   // the original ninja wears no outfit, but can have a name
   const saved = () => o || (alias ? { v: 1, name: alias } : null);
-  const save = () => { try { saved() ? localStorage.setItem(KEY, JSON.stringify(saved())) : localStorage.removeItem(KEY); } catch {} };
+  const save = () => { if (holds()) try { saved() ? localStorage.setItem(KEY, JSON.stringify(saved())) : localStorage.removeItem(KEY); } catch {} };
   const ready = () => loading ||= loadWardrobe('wardrobe.glb', { onProgress: e => { onLoad?.(e.loaded); onBusy?.(`Loading the clothes, ${(e.loaded / 1048576).toFixed(1)} MB`); } }).then(w => { W = w; onBusy?.(''); return w; }).catch(e => { loading = null; onBusy?.(''); throw e; });
   // `o` is what the player chose. What is worn leaves out exclusive pieces they do not hold (any more). `trying` is a set they only try on: never saved, never sent
   let trying = null; const worn = () => honors && o ? honors.fit(o) : o, asSet = h => { const q = JSON.parse(JSON.stringify(o)); q.colors = [...h.colors]; q.slots = Object.fromEntries(Object.entries(h.slots).map(([s, n]) => [s, { n }])); q.regal = { id: h.id }; return q; };

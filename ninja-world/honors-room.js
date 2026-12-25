@@ -5,11 +5,12 @@
 //   refresh()            asks the server for the place on the leaderboard and the Gang; the server checks both again before anybody else sees them (api/online.js)
 import { HONORS, bossOf, fit, honor, placeIn, plainRegal } from './honors.js';
 import { call } from './account.js';
+import { holds } from './saves.js';
 const KEY = 'ninja-honors-v1', OLD = 20000, EVERY = 300000;
 export function makeHonors(G) {
   let kept = {}, asked = 0, seen = 0, told = ''; try { kept = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
   // by the name of the account, so that two players on one phone do not share what they hold
-  const session = () => G.account?.session() || null, who = () => G.account ? session()?.name || '' : kept.last || '', mine = () => { const w = `@${who()}`; return kept[w] && typeof kept[w] === 'object' ? kept[w] : kept[w] = {}; }, store = () => { if (G.account) kept.last = who(); try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch {} };
+  const session = () => G.account?.session() || null, who = () => G.account ? session()?.name || '' : kept.last || '', mine = () => { const w = `@${who()}`; return kept[w] && typeof kept[w] === 'object' ? kept[w] : kept[w] = {}; }, store = () => { if (!holds()) return; if (G.account) kept.last = who(); try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch {} };
   const held = () => who() ? mine().held || {} : {}, titans = () => (G.explore?.titans.list.map(t => t.done) || (G.titansKept || []).map(t => t?.[0])).filter(n => n > 0).length;
   const COUNT = { level: () => G.power ? G.training.level : 0, kos: () => G.grind.total, titans, crowns: () => G.kings.won.size, waves: () => (G.online?.waves.best || G.wavesKept)?.waves || 0, souls: () => G.kin.souls.length, boss: () => held().size || 0, place: () => held().place || 0 };
   const now = h => COUNT[h.kind]?.() || 0, has = id => { const h = honor(id), n = h && now(h); return !!h && (G.grind.all || (h.kind === 'place' ? n > 0 && n <= h.need : n >= h.need)); };
