@@ -4,6 +4,7 @@
 //   fight.demon = makeDemon(G, fight, say)    the fight asks it in press, take, update, reset, knockout and stop, see ninja-fight.js
 //   demon.begin(foe)       a new fight: may it come out here;   demon.view(camAt, look, dt) every frame, true while it moves the camera;   demon.lens(camera) last of all
 //   fighter.demon          { mode, power, speed, tough } while it is out. mode: seize (the takeover), rage, mind (the fight for control), tamed;  demon.inside: the fight stands in the mind
+//   G.demon.inBlade        the weapon it lives in instead of the body, or ''; put() moves it into the bound weapon, leave() takes it back. demon.blade is that half of it, see demon-blade.js
 // Bodies are in demon-body.js, moves in demon-moves.js, the mouth and the eyes in demon-mind.js.
 import * as THREE from 'three';
 import { loadNinja } from './ninja-fighter.js';
@@ -17,19 +18,22 @@ import { RACES, raceOf } from './races.js';
 import { DemonBody, BONE } from './demon-body.js';
 import { teachDemon, TURN } from './demon-moves.js';
 import { makeMind } from './demon-mind.js';
+import { makeBlade } from './demon-blade.js';
+import { GIFTS } from './bond.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), { clamp } = THREE.MathUtils, smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }, ease = t => 1 - (1 - clamp(t, 0, 1)) ** 3, R = Math.random, a = V(), b = V(), c = V(), $ = id => document.getElementById(id);
 
 // ---------- how it grows
 export const STAGES = [1, 4, 9, 18, 32], NAMES = ['', 'Whisper', 'Hunger', 'Frenzy', 'Ruin', 'Devourer'];
 export function makeGrowth(G, kept) {
   const kinds = L => { const seen = new Set(); return L.filter(q => !seen.has(`${q.race}.${q.el}`) && seen.add(`${q.race}.${q.el}`)); };      // the same soul twice feeds it once
-  const S = { wins: 0, lost: 0 }, take = d => { for (const n in S) S[n] = Math.max(S[n], Math.min(9999, Math.round(+d?.[n]) || 0)); }; take(kept);
+  let home = ''; const S = { wins: 0, lost: 0 }, take = d => { if (!home && typeof d?.home === 'string' && d.home in GIFTS) home = d.home; for (const n in S) S[n] = Math.max(S[n], Math.min(9999, Math.round(+d?.[n]) || 0)); }; take(kept);
   const api = {
     get points() { return kinds(G.kin.souls).reduce((n, q) => n + ((G.kin.soulLevel?.(q) || 1) >= 5 ? 2 : 1), 0) + S.wins; }, get wins() { return S.wins; }, get lost() { return S.lost; },
     get stage() { const p = api.points, s = STAGES.filter(n => p >= n).length; return G.grind?.all ? 5 : s; }, get name() { return NAMES[api.stage]; }, get next() { return STAGES[api.stage] || 0; },
     // the colours of the souls inside it, the newest first
     get colors() { const L = [...new Set([...G.kin.souls].reverse().map(q => raceOf(q.race).glow[0]))]; if (L.length < 2 && G.grind?.all) for (const r of RACES) if (!L.includes(r.glow[0])) L.push(r.glow[0]); return L.length ? L : ['#ff3b6b']; },
-    won() { S.wins++; G.save(); }, fell() { S.lost++; G.save(); }, keep: () => ({ demon: { ...S } }), join(s) { take(s?.demon); },
+    get inBlade() { return home && home === G.bond?.id && api.stage > 0 ? home : ''; }, put() { if (!G.bond.id || !api.stage) return false; home = G.bond.id; G.save(); G.armory.refresh(); return true; }, leave() { home = ''; G.save(); G.armory.refresh(); },
+    won() { S.wins++; G.save(); }, fell() { S.lost++; G.save(); }, keep: () => ({ demon: { ...S, home } }), join(s) { take(s?.demon); },
   };
   return api;
 }
@@ -39,6 +43,10 @@ const LINES = {
   start: ['You smell that? Fear.', 'Wake up. I am hungry.', '{who} is still screaming in here.', 'Another one. Good.', 'I had a dream. You were not in it.'], hurt: ['Let me out.', 'You are losing. I do not lose.', 'That hurt. Give me your hands.', 'I would have caught that.'], low: ['We are dying. Open the door.', 'You can not. I can.', 'Is this how you want to go?'],
   hit: ['More.', 'Harder.', 'Yes. Again.', 'Break something.'], bone: ['I heard that. Do it again.', 'Crack another one.'], full: ['Let me in.', 'Now. Let me in.', 'Say yes.'], wait: ['Why do you make me wait?', 'I can feel your heart. It is mine.', 'I am right behind your eyes.'], refuse: ['You do not get to die.'],
   seize: ['My turn.', 'Mine now.', 'Finally.'], grip: ['Stop that.', 'Lie still.', 'You gave it to me!', 'No. NO.'], mind: ['Then come and take it.', 'You came down here? Good.', 'This is my house.'], win: ['Fine. Use me.', 'This time.', 'You hit like I do.'], lose: ['Sit down.', 'Now watch.'], spent: ['We will do that again.', 'You liked it.'], ko: ['Feed me.', 'Eat. Eat it all.'], sleep: ['I will be here.'],
+}, BLADE = {      // the same, from inside a weapon
+  start: ['Swing me.', 'I like this skin. It is sharp.', 'Hold tight. I bite.', '{who} tasted better than this one.', 'I have teeth now. Look.'], hurt: ['Block with your face. Not with me.', 'They cut you. Now I cut them.', 'You bleed on my handle.'], low: ['Throw me. I will finish it.', 'Do not drop me.', 'Let go. I fight better alone.'],
+  hit: ['Deeper.', 'Again. I can taste it.', 'Do not wipe me clean.'], bone: ['Crunchy.', 'I got a bone. Mine.'], full: ['Let go of me.', 'Open your hand.', 'I am starving. Let go.'], wait: ['Open. Your. Hand.', 'I can chew through your fingers.'], refuse: ['Nobody kills my hand.'], ko: ['Let me lick it.', 'Is there more?'],
+  own: ['Mine!', 'Too slow. I did it.', 'I was hungry.', 'That was me.', 'Teeth first.'], loose: ['Finally!', 'Watch me eat.', 'Run. Please run.'], home: ['Full. Carry me.', 'You may hold me again.'], starved: ['Nothing? Then I eat you.', 'You let me starve.'],
 }, WHISPER = ['kill', 'mine', 'more', 'eat', 'break it', 'open it', 'tear', 'ha ha ha', 'do not look', 'it is warm', 'again', 'let go', 'who are you', 'run'];
 const CSS = `#dvoice{position:fixed;left:50%;bottom:7%;translate:-50% 0;z-index:3;width:max-content;max-width:74%;text-align:center;pointer-events:none;font:900 38px/1.12 Bangers,Impact,sans-serif;color:${BONE};-webkit-text-stroke:5px #05030a;paint-order:stroke fill;opacity:0;transition:opacity .25s}#dvoice.on{opacity:1;transition:none}#dvoice i{display:inline-block;margin:0 .045em;font-style:normal;transform:translateY(var(--y)) rotate(var(--r)) scale(var(--s));animation:dvoice .13s steps(2) infinite alternate;animation-delay:var(--d)}#dvoice.soft{font-size:25px;bottom:auto;top:14%}#dvoice span{display:inline-block;white-space:nowrap;margin:0 .2em}@keyframes dvoice{to{transform:translate(1px,calc(var(--y) - 2px)) rotate(calc(var(--r)*-.5)) scale(var(--s))}}
 .dwhisper{position:fixed;z-index:1;pointer-events:none;font:900 var(--z)/1 Bangers,Impact,sans-serif;color:var(--c);-webkit-text-stroke:5px #05030a;paint-order:stroke fill;animation:dwhisper 1.1s ease-out forwards}@keyframes dwhisper{0%{opacity:0;transform:rotate(var(--r)) scale(1.5)}12%{opacity:.95;transform:rotate(var(--r)) scale(1)}70%{opacity:.7}100%{opacity:0;transform:rotate(var(--r)) translateY(-14px) scale(.94)}}
@@ -61,9 +69,11 @@ export function makeDemon(G, g, say) {
   const me = g.player, mind = makeMind(stage.scene, calm); mind.set({}, 0); let P = null, allowed = false, stageNow = 0, colors = ['#ff3b6b', '#ff3b6b'], hunger = 0, once = false, flesh = null, quiet = 0, voiceT = 0, whisperT = 0, waited = 0, clock = 0, beatT = 0, dark = 0, eyes = 0, roll = 0, zoom = 1, shot = -1, since = 0, used = 0, last = '';
 
   // ---------- its voice: every letter a little out of place
+  const inside = () => !P && !!blade.home;
   const talk = (kind, { force = false, soft = false, time = 0 } = {}) => {
-    if (!force && (quiet > 0 || voiceT > 0)) return; const souls = G.kin.souls.filter(q => q.who), L = LINES[kind].filter(t => t !== last && (souls.length || !t.includes('{'))); last = L[Math.floor(R() * L.length)] || LINES[kind][0]; const t = last.replace('{who}', souls.at(-1)?.who || ''); voice.replaceChildren(...t.split(' ').map(w => { const s = el('span'); s.append(...[...w].map(ch => { const i = el('i', { textContent: ch }); i.style.cssText = `--r:${(R() * 14 - 7).toFixed(1)}deg;--y:${(R() * 6 - 3).toFixed(1)}px;--s:${(0.9 + R() * 0.22).toFixed(2)};--d:${(-R()).toFixed(2)}s`; return i; })); return s; })); voice.classList.toggle('soft', soft || !P || P.mode === 'mind' || P.mode === 'tamed'); voice.classList.add('on'); voiceT = time || 1.3 + t.length * 0.035; quiet = 9; flesh?.say(voiceT * 0.75); sound.play('whisper', { depth: soft ? 0.3 : 1 });
+    if (!force && (quiet > 0 || voiceT > 0)) return; const souls = G.kin.souls.filter(q => q.who), from = inside() && BLADE[kind] || LINES[kind], L = from.filter(t => t !== last && (souls.length || !t.includes('{'))); last = L[Math.floor(R() * L.length)] || from[0]; const t = last.replace('{who}', souls.at(-1)?.who || ''); voice.replaceChildren(...t.split(' ').map(w => { const s = el('span'); s.append(...[...w].map(ch => { const i = el('i', { textContent: ch }); i.style.cssText = `--r:${(R() * 14 - 7).toFixed(1)}deg;--y:${(R() * 6 - 3).toFixed(1)}px;--s:${(0.9 + R() * 0.22).toFixed(2)};--d:${(-R()).toFixed(2)}s`; return i; })); return s; })); voice.classList.toggle('soft', soft || !P || P.mode === 'mind' || P.mode === 'tamed'); voice.classList.add('on'); voiceT = time || 1.3 + t.length * 0.035; quiet = 9; if (inside()) me.n.arms?.maw?.say(voiceT * 0.75); else flesh?.say(voiceT * 0.75); sound.play('whisper', { depth: soft ? 0.3 : 1 });
   };
+  const blade = makeBlade(G, g, { talk, shake: k => shake(k), get stage() { return stageNow; }, get hunger() { return hunger; }, set hunger(v) { hunger = clamp(v, 0, 1); } }), dwells = () => blade.held || blade.out;
   const whisper = () => { const w = el('div', { className: 'dwhisper', textContent: WHISPER[Math.floor(R() * WHISPER.length)] }), left = R() < 0.5; w.style.cssText = `left:${left ? 6 + R() * 26 : 52 + R() * 30}%;top:${20 + R() * 48}%;--z:${Math.round(20 + R() * 34)}px;--r:${(R() * 40 - 20).toFixed(0)}deg;--c:${R() < 0.5 ? BONE : colors[Math.floor(R() * 2)]}`; mad.after(w); setTimeout(() => w.remove(), 1200); if (R() < 0.5) sound.play('whisper', { depth: R() * 0.6 }); };
   const hush = () => { voiceT = 0; voice.classList.remove('on'); for (const w of document.querySelectorAll('.dwhisper')) w.remove(); };
 
@@ -154,35 +164,35 @@ export function makeDemon(G, g, say) {
   };
 
   const demon = {
-    get inside() { return !!P?.foe; }, get out() { return !!P; }, get state() { return P; }, get hunger() { return hunger; }, set hunger(v) { hunger = clamp(v, 0, 1); }, get ready() { return hunger >= 1 && able(); }, get flesh() { return flesh; }, get twin() { return twin; }, prepare, talk, mind,
-    begin(foe) { allowed = !foe.net && !foe.trial && !foe.me && !foe.task && !G.online?.joined; stageNow = allowed ? G.demon.stage : 0; hunger = Math.min(0.4, 0.10 + 0.05 * stageNow); once = false; used = 0; waited = 0; quiet = 3 + R() * 5; if (stageNow) { const L = G.demon.colors; colors = [L[0], L[1] || L[0], ...L.slice(2)]; for (const o of [btn, mad]) o.style.setProperty('--c', colors[0]); $('acts').style.setProperty('--c', colors[0]); prepare(); } btn.hidden = true; },
+    get inside() { return !!P?.foe; }, get out() { return !!P || blade.out; }, blade, get state() { return P; }, get hunger() { return hunger; }, set hunger(v) { hunger = clamp(v, 0, 1); }, get ready() { return hunger >= 1 && able(); }, get flesh() { return flesh; }, get twin() { return twin; }, prepare, talk, mind,
+    begin(foe) { const real = !foe.net && !foe.trial && !foe.me && !foe.task; allowed = real && !blade.home && !G.online?.joined; stageNow = allowed || real && blade.home ? G.demon.stage : 0; blade.begin(real); hunger = Math.min(0.4, 0.10 + 0.05 * stageNow); once = false; used = 0; waited = 0; quiet = 3 + R() * 5; if (stageNow) { const L = G.demon.colors; colors = [L[0], L[1] || L[0], ...L.slice(2)]; for (const o of [btn, mad]) o.style.setProperty('--c', colors[0]); $('acts').style.setProperty('--c', colors[0]); if (allowed) prepare(); } btn.hidden = true; },
     word: k => P && k === 'attack' ? P.mode === 'rage' && !P.lost ? 'Fight it' : P.mode === 'tamed' ? 'Claw' : '' : '',
     // buttons, before the fight sees them. True: used up
     tap(k) {
       if (g.state !== 'fight') return k === 'demon';
-      if (!P) { if (k !== 'demon') return false; if (hunger >= 1 && able()) seize(); else sound.play('empty'); return true; }
+      if (!P) { if (k !== 'demon') return false; if (blade.home) { if (blade.out) blade.back(); else if (hunger >= 1 && blade.can()) blade.loose(); else sound.play('empty'); return true; } if (hunger >= 1 && able()) seize(); else sound.play('empty'); return true; }
       if (P.mode === 'seize') { skip(); return true; } if (P.mode === 'rage') { if (!P.lost && g.state === 'fight' && P.t > 0.25) { P.grip = Math.min(1, P.grip + 0.10 - 0.006 * stageNow); sound.play('heartbeat'); shake(0.35); if (P.grip > 0.45 && !P.told) { P.told = true; talk('grip', { force: true }); } } return true; }
       if (k === 'demon') { if (P.mode === 'tamed' && P.t > 1) sleep(); return true; } return P.mode === 'tamed' ? /^(ult|power|tag|team|fly|up|down)$/.test(k) || k.startsWith('t:') : /^(ult|tag|team|fly|up|down)$/.test(k);
     },
     // what a fighter with a demon's body does with a press; also asked by the computer
     press(f, k) { if (!f.demon) return false; if (f === me && P.mode !== 'tamed') return P.mode !== 'mind'; if (/^(power|t:.*|fly)$/.test(k)) return true; return claw(f, k); },
     // who moves the body: null while the player does
-    drive(f, dt) { if (f.demon) { howl(f, dt); f.stone = f.demon.mode === 'rage' ? 0.2 : f.stone; } if (f !== me || !P) return null; if (P.mode === 'rage') return feral(dt); if (P.over) return O.set(0, 0, 0); return null; },
+    drive(f, dt) { if (!P && blade.home) return blade.drive(f); if (f.demon) { howl(f, dt); f.stone = f.demon.mode === 'rage' ? 0.2 : f.stone; } if (f !== me || !P) return null; if (P.mode === 'rage') return feral(dt); if (P.over) return O.set(0, 0, 0); return null; },
     // hits on a raging body do not stop it
     struck(f, S) { if (!f.demon) return S; if (f === me && P.mode === 'seize') return null; return f === me && P.mode === 'rage' ? { ...S, heavy: false, freeze: Math.min(S.freeze || 0, 0.03) } : S; },
     // the blow that would have ended it: a starving demon does not let its body die. Once in a fight
-    refuse(f) { if (f !== me || once || hunger < 1 || !able()) return false; once = true; f.hp = f.shown = Math.round(0.28 * (f.full || 1000)); g.slowmo(0.3); seize('refuse'); return true; },
+    refuse(f) { if (f === me && !once && hunger >= 0.6 && blade.can()) { once = true; f.hp = f.shown = Math.round(0.28 * (f.full || 1000)); g.slowmo(0.3); f.safe = 0.6; blade.loose(); talk('refuse', { force: true }); return true; } if (f !== me || once || hunger < 1 || !able()) return false; once = true; f.hp = f.shown = Math.round(0.28 * (f.full || 1000)); g.slowmo(0.3); seize('refuse'); return true; },
     note(type, who, d) {
-      if (!stageNow) return; if (type === 'demon') return; if (type === 'damage' && !P) { const k = (1 + 0.08 * stageNow) * (used ? 0.6 : 1); if (who === me) { hunger = Math.min(1, hunger + d / 820 * k); if (d > 30 && R() < 0.35) talk(me.hp < 0.32 * (me.full || 1000) ? 'low' : 'hurt', { soft: true }); } else if (who.side && who.foe === me) { hunger = Math.min(1, hunger + d / 1900 * k); if (me.combo > 5 && R() < 0.12) talk('hit', { soft: true }); } }
+      if (!stageNow) return; if (type === 'demon' || blade.home && !dwells()) return; if (type === 'tied' && who === me) blade.bit(); if (type === 'damage' && !P && !blade.out) { const k = (1 + 0.08 * stageNow) * (used ? 0.6 : 1); if (who === me) { hunger = Math.min(1, hunger + d / 820 * k); if (d > 30 && R() < 0.35) talk(me.hp < 0.32 * (me.full || 1000) ? 'low' : 'hurt', { soft: true }); } else if (who.side && who.foe === me) { hunger = Math.min(1, hunger + d / 1900 * k); if (me.combo > 5 && R() < 0.12) talk('hit', { soft: true }); } }
       if (type === 'combohit' && who === me && !P) talk('bone', { soft: true }); if (type === 'fight') { if (R() < 0.55) { quiet = 0; g.fx.later(1.8, () => talk('start', { soft: true })); } } if (type === 'ko' && who !== me && who.side) { quiet = 0; g.fx.later(0.5, () => talk('ko', { soft: !P })); }
     },
     fell(who) { if (!P?.foe) return false; decide(who !== me); return true; },
-    reset(f) { if (f !== me) return; if (P) sleep({ fast: true }); flesh?.off(); hush(); },
-    end() { if (P) sleep({ fast: true }); },
-    clear() { if (P) sleep({ fast: true }); flesh?.off(); twin?.flesh.off(); hush(); dark = eyes = 0; mind.set({ dark: 0, eyes: 0, inside: 0, shut: 0 }, 0); btn.hidden = true; stageNow = 0; },
+    reset(f) { if (f !== me) return; blade.end({ fast: true }); if (P) sleep({ fast: true }); flesh?.off(); hush(); },
+    end() { blade.end({ fast: true }); if (P) sleep({ fast: true }); },
+    clear() { blade.end({ fast: true }); if (P) sleep({ fast: true }); flesh?.off(); twin?.flesh.off(); hush(); dark = eyes = 0; mind.set({ dark: 0, eyes: 0, inside: 0, shut: 0 }, 0); btn.hidden = true; stageNow = 0; },
     // the time of the fight. True while the takeover has it for itself
     frame(dt) {
-      if (g.state === 'idle') return false; clock += dt; quiet -= dt; if (voiceT > 0 && (voiceT -= dt) <= 0) voice.classList.remove('on'); if (!P) { if (g.state === 'fight' && stageNow) { if (hunger >= 1) { if (!waited) talk('full', { force: true }); waited += dt; if (waited > 9 && quiet <= 0) talk('wait', { soft: true }); if (g.auto?.on && waited > 1.2 && able()) seize(); } } return false; }
+      if (g.state === 'idle') return false; clock += dt; quiet -= dt; if (voiceT > 0 && (voiceT -= dt) <= 0) voice.classList.remove('on'); if (!P) { if (blade.home) blade.frame(dt * (g.slow || 1)); if (g.state === 'fight' && stageNow && (!blade.home || blade.held)) { if (hunger >= 1) { if (!waited) talk('full', { force: true }); waited += dt; if (waited > 9 && quiet <= 0) talk('wait', { soft: true }); if (g.auto?.on && waited > 1.2 && able()) seize(); } } return false; }
       if (P.mode === 'seize') { if (g.state !== 'fight') { sleep({ fast: true }); return false; } g.time += dt; scene(dt); return true; }
       const t = dt * (g.slow || 1); P.t += t; if (g.state !== 'fight') { if (g.state === 'over' && (P.end = (P.end || 0) + dt) > 1.15) sleep(); return false; } if ((beatT -= dt) < 0) { beatT = 0.74; if (P.mode !== 'tamed') sound.play('heartbeat'); }
       if (P.mode === 'rage') {
@@ -194,9 +204,9 @@ export function makeDemon(G, g, say) {
     },
     // everything that is only looked at, and the camera while it has one
     view(camAt, look, dt) {
-      if (P && (g.feast || g.ultra || g.duo)) sleep({ fast: true }); const T = Math.min(dt, 0.05) * (P?.mode === 'seize' ? 1 : g.slow || 1); if (flesh) flesh.step(T); if (P?.foe) twin.flesh.step(T);
+      if (P && (g.feast || g.ultra || g.duo)) sleep({ fast: true }); blade.view(dt); const T = Math.min(dt, 0.05) * (P?.mode === 'seize' ? 1 : g.slow || 1); if (flesh) flesh.step(T); if (P?.foe) twin.flesh.step(T);
       const m = P?.mode, D = m === 'seize' ? smooth(P.t / 0.5) * 0.92 : m === 'rage' ? 0.94 : m === 'mind' ? 1 : m === 'tamed' ? 0 : 0, E = m === 'seize' ? smooth((P.t - TURN.eyes) / 0.7) : m === 'rage' || m === 'mind' ? 1 : 0; dark += clamp(D - dark, -dt * 1.8, dt * 4); eyes += clamp(E - eyes, -dt * 3, dt * 2.5); const inn = m === 'mind' ? smooth(P.t / 0.9) : 0; if (dark > 0 || mind.g.visible) { if (m === 'rage') { mind.g.position.x += (me.pos.x - mind.g.position.x) * (1 - Math.exp(-dt * 2)); mind.g.position.z += (me.pos.z - mind.g.position.z) * (1 - Math.exp(-dt * 2)); } mind.set({ dark, eyes, inside: inn, shut: m === 'mind' ? P.over ? P.shut : P.shut = clamp(P.t / MIND, 0, 1) : 0 }, dt, m === 'mind' ? [me.pos, g.rival.pos] : null); }
-      btn.hidden = !stageNow || !twin || g.hero !== me || m === 'mind' || g.state === 'over' || !!g.practice || !!g.soulmind?.on; if (!btn.hidden) { const k = m === 'tamed' || m === 'rage' ? P.left : hunger; btn.style.setProperty('--k', clamp(k, 0, 1).toFixed(3)); btn.classList.toggle('full', !P && hunger >= 1); } if (m === 'rage') words.hit.style.setProperty('--g', P.grip.toFixed(3));
+      btn.hidden = !stageNow || (blade.home ? !dwells() : !twin) || g.hero !== me || m === 'mind' || g.state === 'over' || !!g.practice || !!g.soulmind?.on; if (!btn.hidden) { const k = m === 'tamed' || m === 'rage' ? P.left : blade.out ? blade.left : hunger; btn.style.setProperty('--k', clamp(k, 0, 1).toFixed(3)); btn.classList.toggle('full', !P && hunger >= 1); } if (m === 'rage') words.hit.style.setProperty('--g', P.grip.toFixed(3));
       roll += ((m === 'rage' && !calm ? 0.055 * Math.sin(clock * 1.9) + 0.02 * Math.sin(clock * 5.3) : m === 'mind' && !calm ? 0.025 * Math.sin(clock * 0.9) : m === 'seize' && !calm ? P.roll || 0 : 0) - roll) * (1 - Math.exp(-dt * (m === 'seize' ? 14 : 4))); zoom += ((m === 'rage' && !calm ? 1.07 + 0.05 * Math.sin(clock * 8.5) * Math.exp(-(clock * 1.35 % 1) * 4) : m === 'seize' ? P.zoom || 1 : 1) - zoom) * (1 - Math.exp(-dt * 10));
       if (m !== 'seize') return false; const t = P.t, k = t < TURN.snap ? 0 : t < TURN.maw ? 1 : t < TURN.arms ? 2 : t < TURN.eyes ? 3 : t < TURN.roar ? 4 : 5; if (k !== shot) { shot = k; since = 0; } since += dt; const s = calm ? 0 : since, p = me.pos, j = () => calm ? 0 : (R() - 0.5) * 0.035;
       if (k === 0) { camAt.copy(p).addScaledVector(dir, 2.7 - 0.7 * s).addScaledVector(side, 0.9).setY(0.75); look.copy(p).setY(0.95); P.roll = 0.05; P.zoom = 1; }                                       // bent over, the camera creeping in

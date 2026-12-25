@@ -13,7 +13,7 @@ const put = (x, y, z, rx = 0, ry = 0, rz = 0, s = 1) => new THREE.Matrix4().comp
 
 // where things grow on each weapon: y of the hilt, how thick it is there, and the line along the back [y, z] from the first to the last
 const curve = (y0, y1, z, n = 6) => Array.from({ length: n }, (_, i) => { const y = y0 + (y1 - y0) * i / (n - 1); return [y, z(y)]; }), BLADE = u => -0.075 * u * u - 0.022;
-const SPOT = {
+export const SPOT = {
   katana: { hilt: 0.10, r: 0.030, back: curve(0.22, 0.86, y => BLADE((y - 0.11) / 0.88)) }, twin: { hilt: 0.075, r: 0.024, back: curve(0.16, 0.48, y => { const u = (y - 0.075) / 0.525; return -0.020 + 0.05 * u * u - 0.026 * Math.sin(u * Math.PI); }, 5), k: 0.8 },
   great: { hilt: 0.15, r: 0.060, back: curve(0.32, 1.18, () => -0.088, 7), k: 1.45 }, naginata: { hilt: 0.93, r: 0.028, back: curve(1.00, 1.32, y => -0.020 - 0.11 * ((y - 0.925) / 0.515) ** 2, 5), k: 0.95 },
   staff: { hilt: 0.72, r: 0.026, back: curve(0.28, 0.62, () => -0.016, 5) }, club: { hilt: 0.14, r: 0.032, back: curve(0.32, 0.94, y => -0.034 - 0.05 * THREE.MathUtils.smoothstep(y, 0.13, 0.85), 5), k: 1.3 },

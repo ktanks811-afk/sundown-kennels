@@ -4,7 +4,7 @@
 //   G.bond.bind('katana')        ties the ninja to a weapon they own; false when it cannot be paid. The first bond is free, a change costs AGAIN coins
 //   G.bond.stage, .id, .part     the bond now: 0 to 5, which weapon, how far to the next stage (0 to 1)
 //   G.bond.feed(120)             damage dealt with that weapon. Returns the new stage when one is reached, or 0
-//   G.bond.line                  'katana3f', weapon, stage and mood, what other players get to know; readBond() reads it
+//   G.bond.line                  'katana3fd4', weapon, stage, mood and how grown the demon in it is (demon-blade.js), what other players get to know; readBond() reads it
 // Only one weapon is bound at a time. The others sleep and keep what they had. Saved in ninja-game-v1 as bond.
 // Every stage makes its blows stronger too (POWER); awake it hits 30% harder and its ninja takes a fifth less.
 // It eats every soul with its ninja: what grows on it is in graft.js.
@@ -27,7 +27,7 @@ export const GIFTS = {
 export const STAGES = [null, { name: 'Bound', text: 'Its gift is half again as strong' }, { name: 'Blood mark', text: 'It glows and hits 10% harder' }, { name: 'Awakening', text: 'Enough hits wake it in a fight' }, { name: 'True name', text: 'Its special costs a third less' }, { name: 'One body', text: 'Awake, heavy hits strike twice. In a form it grows into your arm' }];
 export const TRUE = { katana: 'Last moon', twin: 'Two hungers', great: 'Mountain oath', naginata: 'Sky thread', staff: 'Old friend', club: 'Grave bell', sickle: 'Red leash', chucks: 'Quick prayer', ki: 'First dawn', living: 'Own blood', shuriken: 'Fallen star' };
 const ripe = xp => NEED.filter(n => xp >= n).length, V = () => new THREE.Vector3();
-export const readBond = v => { const m = /^([a-z]{2,8})([1-5])([fhs]?)$/.exec(v || ''); return m && m[1] in GIFTS ? { id: m[1], stage: +m[2], mood: m[3] } : null; };
+export const readBond = v => { const m = /^([a-z]{2,8})([1-5])([fhs]?)(?:d([1-5]))?$/.exec(v || ''); return m && m[1] in GIFTS ? { id: m[1], stage: +m[2], mood: m[3], demon: +m[4] || 0 } : null; };
 export const MOODS = { f: { name: 'Fed', text: 'Hits harder', at: 0.8 }, '': { name: 'Content', text: 'Calm in your hand', at: 0.45 }, h: { name: 'Restless', text: 'Wants blood: its first cut bites hard', at: 0.22 }, s: { name: 'Stubborn', text: 'You left it on the shelf', at: 0 } };
 const moodAt = v => v >= MOODS.f.at ? 'f' : v >= MOODS[''].at ? '' : v >= MOODS.h.at ? 'h' : 's', SULK = 8;
 
@@ -42,7 +42,7 @@ export function hush(f, t = 10) { if (!bound(f) || oneBody(f)) return false; f.q
 // the other half of a fused weapon brings its gift along, see fuse.js
 const bound2 = f => f.weapon && f.n?.arms?.id === f.weapon.id ? f.n.arms.fused : null;
 const might = f => (tie(f) ? 1.5 : 1) * (f.woken > 0 ? 1.3 : 1), second = f => bound2(f)?.base, holds = (f, id) => f.weapon?.id === id || second(f) === id;
-export const bondReset = f => { Object.assign(f, { keen: 0, gash: 0, gashT: 0, gashK: 1, crack: 0, crackK: 0, wake: 0, woken: 0, quiet: 0, bites: 0, thrum: 0.4, merged: false }); if (f.n.arms) f.n.arms.awake = f.n.arms.quiet = f.n.arms.restless = false; };
+export const bondReset = f => { Object.assign(f, { keen: 0, gash: 0, gashT: 0, gashK: 1, crack: 0, crackK: 0, wake: 0, woken: 0, quiet: 0, bites: 0, fang: 0, thrum: 0.4, merged: false }); if (f.n.arms) f.n.arms.awake = f.n.arms.quiet = f.n.arms.restless = false; };
 export const reachOf = f => f.woken > 0 && tie(f) ? 1.25 : 1;
 export const ready = f => { if (holds(f, 'katana')) f.keen = 2.5; };      // it got out of the way: the next cut answers
 export function sharpen(from, to, dmg, S, cut) {
@@ -50,7 +50,7 @@ export function sharpen(from, to, dmg, S, cut) {
   if (holds(from, 'katana') && from.keen > 0) { from.keen = 0; dmg *= 1 + 0.5 * k; from.game.fx.flash(to.chest(V()), '#ffffff', 0.9); }
   if (holds(from, 'naginata') && Math.hypot(from.pos.x - to.pos.x, from.pos.z - to.pos.z) > 1.6) dmg *= 1 + 0.2 * k;
   if (holds(from, 'chucks')) dmg *= 1 + Math.min(0.3, 0.03 * from.combo) * k; if (holds(from, 'ki')) dmg *= 1 + 0.22 * k * from.energy; if (holds(from, 'shuriken') && aloft(to)) dmg *= 1 + 0.25 * k;
-  dmg *= POWER[tie(from)]; if (tie(from)) { const m = mood(from); dmg *= m === 'f' ? 1.08 : m === 'h' ? 1.35 : m === 's' ? 0.9 : 1; } if (oneBody(from)) dmg *= 1.08; if (from.woken > 0) dmg *= 1.3; return dmg;
+  dmg *= POWER[tie(from)]; if (from.fang > 0) dmg *= 1.35; if (tie(from) && from.bond.demon && !from.game.net) dmg *= 1 + 0.02 * from.bond.demon; if (tie(from)) { const m = mood(from); dmg *= m === 'f' ? 1.08 : m === 'h' ? 1.35 : m === 's' ? 0.9 : 1; } if (oneBody(from)) dmg *= 1.08; if (from.woken > 0) dmg *= 1.3; return dmg;
 }
 export const through = (from, cut, k) => cut && holds(from, 'great') ? Math.max(k, Math.min(0.75, 0.35 * might(from))) : k;
 export function struck(from, to, dmg, S, cut, guard) {
@@ -83,7 +83,7 @@ export function makeBond(G, kept) {
   const A = G.armory, xp = {}, feel = {}, CALM = 0.6; let on = '', free = true;
   const read = s => { if (!s || typeof s !== 'object') return; for (const id in GIFTS) { const n = Math.round(+s.xp?.[id]) || 0; if (n > 0) xp[id] = Math.max(xp[id] || 0, n); const m = s.feel?.[id]; if (Number.isFinite(m) && !(id in feel)) feel[id] = Math.min(1, Math.max(0, m)); } if (s.free === false) free = false; if (!on && s.on in GIFTS && A.owned.has(s.on)) on = s.on; };
   const api = {
-    get id() { return on; }, get stage() { return on ? ripe(xp[on] || 0) : 0; }, get price() { return free ? 0 : AGAIN; }, get line() { return on ? on + api.stage + api.mood : ''; }, get mood() { return on ? moodAt(feel[on] ?? CALM) : ''; }, get color() { return hue(G.power)[0]; },
+    get id() { return on; }, get stage() { return on ? ripe(xp[on] || 0) : 0; }, get price() { return free ? 0 : AGAIN; }, get line() { return on ? on + api.stage + api.mood + (G.demon?.inBlade ? `d${G.demon.stage}` : '') : ''; }, get mood() { return on ? moodAt(feel[on] ?? CALM) : ''; }, get color() { return hue(G.power)[0]; },
     of: id => id === on || xp[id] > 0 ? ripe(xp[id] || 0) : 0, get part() { return api.partOf(on); }, partOf(id) { const n = xp[id] || 0, s = ripe(n); return s >= 5 ? 1 : (n - NEED[s - 1]) / (NEED[s] - NEED[s - 1]); },
     can: id => id in GIFTS && id !== on && A.owned.has(id) && A.coins >= api.price,
     bind(id) { if (!api.can(id) || !free && !A.pay(AGAIN)) return false; free = false; on = id; feel[id] = Math.max(feel[id] ?? 0, CALM); A.use(id); G.save(); A.refresh(); return true; },
@@ -102,5 +102,5 @@ export function makeBond(G, kept) {
   // a soul went into its ninja: the weapon bites too, and changes shape the moment the body does
   const bite = (n, strain) => { const { fx, sound } = G, W = n.arms; if (!on || !W?.tie || !W.model) return; W.graft.gulp(strain); const p = W.tip(V()).lerp(n.bone('RightHand', V()), 0.45), c = W.hue; sound.play('gush'); sound.play('heartbeat'); fx.boom(p, [c, '#ffffff'], 1.2); fx.spray(p, ['#d4102c', c, '#2a0b14'], { n: 30, speed: 3.4, size: 0.05, gravity: 6, life: 0.8 }); };
   G.onMutate = (n, strain) => { if (n === G.hero) bite(n, strain); }; G.onEaten = () => { api.ate(); const f = G.duel?.fight?.player; if (f?.bond && G.duel.on) f.bond = A.arms.bond(); };
-  read(kept); A.arms.bond = () => on ? { id: on, stage: api.stage, hue: api.color, mood: api.mood } : null; return api;
+  read(kept); A.arms.bond = () => on ? { id: on, stage: api.stage, hue: api.color, mood: api.mood, demon: G.demon?.inBlade ? G.demon.stage : 0 } : null; return api;
 }
