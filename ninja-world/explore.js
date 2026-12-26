@@ -4,6 +4,8 @@ import { emoteEnd, LYING } from './emotes.js';
 import { erupt, seal } from './race-arts.js';
 import { rivalLook } from './lineage.js';
 import * as THREE from 'three';
+import { gfx } from './gfx.js';
+import { makeThin } from './thin.js';
 import { loadWorld, BIOMES } from './world.js';
 import { buildPlaces } from './places.js';
 import { buildHall } from './hall.js';
@@ -297,7 +299,7 @@ export async function makeExplore(G, saved) {
     view: { get yaw() { return yaw; }, set yaw(v) { yaw = v; }, get pitch() { return pitch; }, set pitch(v) { pitch = v; }, get facing() { return facing; }, set facing(v) { facing = v; }, get flying() { return flying; }, set flying(v) { flying = v; }, get idle() { return sinceLook; }, get zoom() { return zoom; } } });
   hall.more([...rings, shop, ...camps.list, ...titans.list]);
   // craters, trenches, felled woods and broken towers. Everything above was built on untouched land; only now what was saved is broken again
-  const light = makeLight({ renderer, scene, world, stage, base, hide: [lines], small: touch }); let sunny = 1;
+  const thin = makeThin([world.land.plants, world.land.far, world.land.grass]), light = makeLight({ renderer, scene, world, stage, base, hide: [lines], small: touch }); let sunny = 1;
   scars = makeScars(G, { fallen: light.cap, world, scene, camera, pos, fx: events.fx, pieces, puff, smash, dust: (x, z) => DUST[world.biomeAt(x, z)], shakeBy(v) { if (!calm) shake = Math.max(shake, v); }, changed: () => save(), busyAt: (x, z, r) => !!events.now && Math.hypot(events.now.x - x, events.now.z - z) < r * 1.6 + 45 || !!grounds?.near(x, z, r + 14),
     keepers: [...rings.map(r => [r.x, r.z, 16]), ...camps.list.map(c => [c.x, c.z, 34]), ...hall.all.map(d => [d.x, d.z, 60]), [shop.x, shop.z, 34], ...titans.list.map(t => [t.x, t.z, 62]), ...places.scrolls.map(s => [s.o.position.x, s.o.position.z, 8])] });
   // the sky, the rocks and the water answer to whoever powers up (omen.js)
@@ -358,13 +360,13 @@ export async function makeExplore(G, saved) {
       stride.step(dt);
       crowd.step(dt, camera, play || market.on || G.story?.racing ? 'away' : dueling ? crowd.fight ? 'duel' : 'away' : beast.on || titans.on || busyScreen() ? 'busy' : 'free');
       G.online?.step(dt, base, camera, !!dueling || busyScreen());
-      G.dojo.flash(dt, camera); notice(dt); collect(dt); events.step(dt, camera, !!dueling || busyScreen() || titans.on || !!G.story?.racing); scars.step(dt); grounds.step(dt); hall.update(dt); shop.update(dt, camera.position); sky.step(dt, camera, market.on || hall.inside(pos) || shop.inside(pos)); if (market.on) Object.assign(world.light, { sun: Math.max(0.85, world.light.sun), amb: Math.max(0.95, world.light.amb) }); omen.step(dt, !!dueling, !market.on && !play && !hall.inside(pos)); world.update(dt, camera); stride.under(camera); places.update(dt, camera); stage.outdoors(world, dueling ? G.duel.fight.hero.pos : market.on || play ? hero.object.position : seat, sunny = damp(sunny, light.shadeAt(pos.x, pos.y, pos.z), 9, dt));
+      G.dojo.flash(dt, camera); notice(dt); collect(dt); events.step(dt, camera, !!dueling || busyScreen() || titans.on || !!G.story?.racing); scars.step(dt); grounds.step(dt); hall.update(dt); shop.update(dt, camera.position); sky.step(dt, camera, market.on || hall.inside(pos) || shop.inside(pos)); if (market.on) Object.assign(world.light, { sun: Math.max(0.85, world.light.sun), amb: Math.max(0.95, world.light.amb) }); omen.step(dt, !!dueling, !market.on && !play && !hall.inside(pos)); world.update(dt, camera); thin(camera); stride.under(camera); places.update(dt, camera); stage.outdoors(world, dueling ? G.duel.fight.hero.pos : market.on || play ? hero.object.position : seat, sunny = damp(sunny, light.shadeAt(pos.x, pos.y, pos.z), 9, dt));
       if (!beast.on) beast.idle(dt);
       if ((saveT -= dt) < 0 && !dueling) { saveT = 5; save(); }
     },
     // the land first, then the fighters over it with the same depth, seen from the same spot measured from the stage's origin
     draw() {
-      light.quality = G.lens.quality; light.indoors = market.on || !!hall.inside(pos) || !!shop.inside(pos); light.before(camera); renderer.render(scene, camera); near.projectionMatrix.copy(camera.projectionMatrix); near.projectionMatrixInverse.copy(camera.projectionMatrixInverse); near.position.copy(camera.position).sub(base); near.quaternion.copy(camera.quaternion);
+      light.quality = Math.min(gfx.level, G.lens.quality + (G.lens.quality > 1)); light.indoors = market.on || !!hall.inside(pos) || !!shop.inside(pos); light.before(camera); renderer.render(scene, camera); near.projectionMatrix.copy(camera.projectionMatrix); near.projectionMatrixInverse.copy(camera.projectionMatrixInverse); near.position.copy(camera.position).sub(base); near.quaternion.copy(camera.quaternion);
       renderer.autoClear = false; light.onStage(); renderer.render(stage.scene, near); light.off(); G.online?.draw(renderer, camera); renderer.autoClear = true;
     },
   };

@@ -21,6 +21,7 @@ import { POSES } from './poses.js';
 import { TITLES } from './bounty.js';
 import { finalName, trioOf } from './final.js';
 import { makeDna } from './dna.js';
+import { CHOICES, gfx } from './gfx.js';
 const $ = id => document.getElementById(id), el = (t, p = {}, ...kids) => { const e = Object.assign(document.createElement(t), p); e.append(...kids.filter(k => k !== null && k !== false && k !== undefined)); return e; };
 const MINCHO = '"Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP","Noto Serif JP",serif';
 const ICON = {
@@ -46,7 +47,7 @@ const CSS = `#origins{display:none;position:fixed;inset:0;pointer-events:none;--
 .oline{display:flex;align-items:center;gap:12px;min-height:44px}.oline h3{flex:1;margin:0;font:400 25px/1 Bangers,Impact,sans-serif;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.oline .mats{display:flex;align-items:center;gap:5px;font-weight:700}.oline button,.oset button{border-radius:3px;transform:skewX(-9deg);background:#2b2735;min-height:44px}.oline .go{background:#ffd23f}
 .ofact{padding:6px 12px;background:linear-gradient(90deg,var(--c,var(--a)) 0 4px,#2b2735 4px);transform:skewX(-7deg)}.ofact b{display:block;font:400 25px/1 Bangers,Impact,sans-serif;letter-spacing:.02em;white-space:nowrap}.ofact span{font-size:15px;color:#cfc4f5;white-space:nowrap}
 .otitles{display:flex;gap:4px}.otitles i{flex:1;height:15px;background:#07060b;transform:skewX(-20deg);overflow:hidden}.otitles u{display:block;height:100%;background:#ffd23f}
-.oset{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.oset button{padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.oset button[aria-pressed=true]{background:#fff;color:#0d0b14}.oset .go{background:linear-gradient(90deg,var(--a) 0 6px,#07060b 6px);color:#fff}
+.oset{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.oset.five{grid-template-columns:repeat(5,minmax(0,1fr))}.oset button{padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.oset button[aria-pressed=true]{background:#fff;color:#0d0b14}.oset .go{background:linear-gradient(90deg,var(--a) 0 6px,#07060b 6px);color:#fff}
 #orgo{position:relative;overflow:hidden;pointer-events:auto;background:linear-gradient(100deg,var(--glow),color-mix(in srgb,var(--glow) 40%,#0d0b14))!important;font:400 25px/1 Bangers,Impact,sans-serif!important;letter-spacing:.04em;padding:0 22px!important;min-height:50px!important;border-color:#fff!important;-webkit-text-stroke:5px #0d0b14;paint-order:stroke fill}body.nopower #orgo{display:none}
 body:not(.nopower) :is(#hskills,#hpose,#hfuse,#hult,#acct,#import),body.raced #hrace{display:none!important}
 @container(max-width:780px){#orbox{padding-left:38px;gap:7px}#ortabs{gap:4px}#ortabs button{padding:0 5px;font-size:16px}#ortabs #orout{flex-basis:42px}.otile{padding:4px 7px;gap:6px}.otile b{font-size:16px}#orname{font-size:42px}}
@@ -120,6 +121,7 @@ export function makeOrigins(G, { toWorld, press }) {
     const L = [b('sound', quiet, tap('#side .mute'), quiet === 'Sound on'), b('blood', G.gore?.on ? 'Blood on' : 'Blood off', () => { G.gore.on = !G.gore.on; sound.play(G.gore.on ? 'cut' : 'down'); G.save(); paint(); }, !!G.gore?.on), b('bare', K.state.bare ? 'Race hidden' : 'Race shown', () => { K.state.bare = !K.state.bare; K.wear(); G.save(); sound.play('dodge'); paint(); }, !K.state.bare)];
     const hard = ['Easy', 'Normal', 'Hard'].map((t, i) => b(`d${i}`, t, () => { G.difficulty = i; G.save(); sound.play('dodge'); paint(); }, G.difficulty === i)), app = !$('install').hidden;
     return [el('div', { className: 'oset' }, ...L, ...hard, ...(G.layout.fits ? [b('controls', 'Controls', () => G.layout.show())] : []), b('account', word('#acct'), tap('#acct', false)), b('save', 'Bring my save', tap('#import', false))),
+      line_(el('h3', { textContent: 'Graphics' })), el('div', { className: 'oset five' }, ...CHOICES.map(([k, t]) => b(`gfx-${k}`, t, () => { gfx.choose(k); G.pacer.reset(); sound.play('dodge'); paint(); }, gfx.choice === k))),
       el('div', { className: 'oset' }, b('bounties', 'Bounties', tap('#hboard', false)), b('skills', 'Powers', () => G.skills.show()), app ? b('app', 'Get the app', tap('#install', false)) : b('forms', 'All forms', () => G.pickForm()), b('story', 'Story', () => press('hstory'), undefined, true), b('training', 'Dojo training', () => press('drills'), undefined, true), b('shop', 'Weapon shop', () => press('toshop'), undefined, true), b('practice', 'Practice fight', () => press('fight'), undefined, true), ...(getComputedStyle($('wnet')).display === 'none' ? [] : [b('online', 'Play online', () => press('online'), undefined, true)]), b('map', 'World map', () => press('enter', () => $('mini').click()), undefined, true))];
   };
 
