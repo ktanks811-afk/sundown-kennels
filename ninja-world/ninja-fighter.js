@@ -24,6 +24,8 @@ import { regalia } from './regalia.js';
 import { formWith, teachForm } from './soul.js';
 import { suitMaterial, WEAR } from './ninja-wardrobe.js';
 import { calm, Flex } from './flow.js';
+import { Limbs } from './limbs.js';
+import { gfx } from './gfx.js';
 import { Physique } from './physique.js';
 import { frameOf } from './strain.js';
 import { Drape, FOLDS, LOOK, SHINE, TEXTILE, swung } from './cloth.js';
@@ -252,15 +254,17 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     if (cloths[0].fresh || headPos.distanceTo(lag) > 1.5) { lag.copy(headPos); lagV.set(0, 0, 0); cloths.forEach(c => { c.fresh = true; }); }
     bank = Math.min(bank + dt, 0.05); const h = 1 / 120, n = Math.floor(bank / h); bank -= n * h;
     const flow = current === 'Run' ? 2.4 : current === 'Fly' ? 2.8 : 1;
+    // the two halves of a cape are one sheet: they may gather, but never cross or tear apart
+    const sheet = (h, k) => { if (k !== 1 || !gfx.level || !(cape || cloths[0].drape && cloths[1].drape)) return; const [L, Q] = cloths, wide = 0.13 * object.scale.x; for (let i = 1; i < L.p.length; i++) { v2.copy(Q.p[i]).sub(L.p[i]); const d = v2.length() || 1e-4, want = Math.min(wide * (1.15 + 0.22 * i), Math.max(wide * (0.55 + 0.10 * i), d)); if (want !== d) { v2.multiplyScalar((d - want) / d * 0.5 * Math.min(1, h * 60)); L.p[i].add(v2); Q.p[i].sub(v2); } } };
     cloths.forEach((c, k) => {
       const drape = c.drape || (cape && k < 2), parent = c.bones[0].parent; parent.getWorldQuaternion(rootQ); c.bones[0].getWorldPosition(rootPos); const loose = k < 2 || c.drape; c.wind = (loose ? (drape ? 3.4 : 11) : 0.9) * flow * (1 + power * (drape ? 1.6 : 0.6)); c.gravity = loose ? (drape ? 9 - 4 * power : 5.5 - 3.5 * power) : 9;
       for (let i = 0; i < Math.max(n, c.fresh ? 1 : 0); i++) c.step(h, time + i * h + k * 1.7, rootPos, rootQ, forward, caps);
-      c.apply(rootPos, rootQ);
+      if (n) sheet(n * h, k); c.apply(rootPos, rootQ);
     });
     for (let i = 0; i < n; i++) { v1.copy(headPos).sub(lag).multiplyScalar(420).addScaledVector(lagV, -19); lagV.addScaledVector(v1, h); lag.addScaledVector(lagV, h); }
     // world offset back into the hair's own space
     v1.copy(lag).sub(headPos).clampLength(0, 0.11); head.getWorldQuaternion(q1); sway.value.copy(v1.applyQuaternion(q1.invert()).applyQuaternion(bindQ)).multiplyScalar(0.9);
-    if (outfit) drape.update(dt, power, flow);
+    if (outfit) drape.update(dt, power, flow, forward, caps);
     const m = info[current], t = actions[current].time, on = !!m.trail && t >= m.trail[0] && t <= m.trail[1];
     if (m.edge && api.arms) api.arms.edge(m.edge, pi, po);
     const limb = m.parts ? (m.parts.find(p => t <= p[1] + 0.012) || m.parts.at(-1))[2] : m.limb; if (limb) { limbs[limb][0].getWorldPosition(pi); limbs[limb][1].getWorldPosition(po); pi.lerp(po, limb.endsWith('Hand') ? 0.55 : 0.30); if (limb !== swinging) { if (trail.pts[0]) trail.pts[0].live = false; swinging = limb; } }
@@ -270,7 +274,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   let swinging = null; let current = null, starts = 0, time = 0, power = 0, target = 0, travelled = 0, slid = 0, queued = 0, hitDone = 0;
   const rootAt = (r, t) => { if (!r) return 0; const x = Math.min(t * 60, r.length - 1), i = Math.floor(x); return r[i] + ((r[i + 1] ?? r[i]) - r[i]) * (x - i); };
   const nextInChain = () => { const go = api.route?.(); if (go && actions[go]) return go; const i = CHAIN.indexOf(current); return i < 0 || i === CHAIN.length - 1 ? CHAIN[0] : CHAIN[i + 1]; };
-  const api = { headBind: fx.bones.Head,
+  const api = { headBind: fx.bones.Head, limbs: null,
     object, model, rig, drape, mixer, actions, animations, moves: info, clips: Object.keys(actions).filter(k => !info[k].phase), giant: 1, size(k) { grown = (form?.grow || 1) * k; object.scale.setScalar(size * tall * grown * build.tall); }, reach: 14, color: glow, aura: fx, rest: 'Idle', travel: true, onHit: null, onStage: null, speed: 1, route: null, flex,   // onStage(stage, form): gather, strain, burst, finish, done, down
    
     // counts every start of a move, so that the same move twice in a row can be told apart
@@ -334,7 +338,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
       const at = rootAt(m.root, actions[current].time), sx = rootAt(m.side, actions[current].time);
       if (api.travel && m.root) object.translateZ((at - travelled) * object.scale.z);
       if (api.travel && m.side) object.translateX((sx - slid) * object.scale.x);
-      travelled = at; slid = sx; object.updateWorldMatrix(true, true); if (build.step(dt)) object.scale.setScalar(size * tall * grown * build.tall); build.shape(!!m.loop && !/^(Fly|KnockOut)/.test(current), current === 'Run'); flex.apply(dt, !!m.loop || m.cancel !== undefined && !m.phase && !/^(Knock|Launch|Juggle|GetUp|Slip|Hop|Backflip)/.test(current)); secondary(dt);
+      travelled = at; slid = sx; object.updateWorldMatrix(true, true); if (build.step(dt)) object.scale.setScalar(size * tall * grown * build.tall); build.shape(!!m.loop && !/^(Fly|KnockOut)/.test(current), current === 'Run'); flex.apply(dt, !!m.loop || m.cancel !== undefined && !m.phase && !/^(Knock|Launch|Juggle|GetUp|Slip|Hop|Backflip)/.test(current)); if (gfx.level) api.limbs?.apply(dt); secondary(dt);
       for (const H = m.hits || (m.hit === undefined ? [] : [m.hit]), was = current; was === current && hitDone < H.length && actions[current].time >= H[hitDone];) { hitDone++; api.beat = hitDone; api.beats = H.length; if (api.onHit) api.onHit({ move: current, position: (m.limb || m.edge ? po : object.getWorldPosition(v2)).clone() }); }
       for (const k of ['torn', 'dusty']) battle[k].value += (hurt[k] - battle[k].value) * (1 - Math.exp(-dt * (hurt[k] > battle[k].value ? 9 : 1.6)));
       power += (target - power) * (1 - Math.exp(-dt * 5));
@@ -413,6 +417,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     settle = info[name].phase ? (info[name].phase === 'Burst' ? 20 : 12) : info[name].loop ? 10 : /^(Hurt|Stagger|Knock|Launch|Juggle|Guard)/.test(name) ? 26 : 19;                       // ease into stances, react fast to attacks
     if (!first) blend = 'start';
   }
+  api.limbs = new Limbs(api);
   start('Idle'); api.update(0);
   return api;
 }

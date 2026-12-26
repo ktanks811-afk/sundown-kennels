@@ -1,7 +1,6 @@
 // What things are made of: how rough they are, how much metal is in them and how wet, lit the way real materials are (GGX for the sun, the sky as a mirror), with the hard steps of the anime look laid over it.
 //   GU, GLEAM                 the sky and the sun as every material sees them, and the shader code. A material adds GU to its uniforms and GLEAM to its fragment shader
 //   shineOf(N, V, base, metal, rough, lit)      in a shader: the light that bounces off. N and V in world directions, lit: 0 in shadow
-//   relief3(p)                                small bumps from the place in the world, for rock, bark, roofs and leaves
 //   skyFrom(world), skyHome()                 takes the light of the open world, or that of the dojo
 import * as THREE from 'three';
 const C = c => ({ value: new THREE.Color(c) }), HOME = { hi: '#8fa6d8', hor: '#ffd9b4', low: '#5a3a44', sun: '#fff0da', dir: new THREE.Vector3(-0.45, 0.80, 0.42).normalize() };

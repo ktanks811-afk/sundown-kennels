@@ -7,6 +7,8 @@
 // kinds: tunnel, stones, swim, surf, bolt, shadow, fire, leap, serpent, crows, swing, comet
 import * as THREE from 'three';
 import { Kit, propMaterial, xf } from './kit.js';
+import { Arcs } from './swarm.js';
+import { gfx } from './gfx.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), R = Math.random, TAU = Math.PI * 2, UP = V(0, 1, 0), Z = V(0, 0, 1), clamp = THREE.MathUtils.clamp, ease = (k, dt) => 1 - Math.exp(-k * dt);
 const STONE = ['#8f8a86', '#a59c8a', '#7f8a74', '#b5502f', '#c9964f', '#8f9cb8', '#5c414a', '#8c9c90', '#a8a0a4', '#5d5496', '#7a8468'];
 export const HIDES = new Set(['tunnel', 'shadow', 'crows', 'comet']), KINDS = ['tunnel', 'stones', 'swim', 'surf', 'bolt', 'shadow', 'fire', 'leap', 'serpent', 'crows', 'swing', 'comet'];
@@ -28,7 +30,7 @@ export function makeStrideFx({ world, scene, puff, hoop, pieces, sky, dust, touc
   const flames = new Swarm(scene, new THREE.ConeGeometry(0.62, 1.9, 14, 9, true).translate(0, 0.9, 0), new THREE.ShaderMaterial({ uniforms: { t: T }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec3 p,c;varying float s;void main(){p=position;c=instanceColor;s=instanceMatrix[3].x+instanceMatrix[3].z;vec3 q=position;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(q,1.);}', fragmentShader: 'uniform float t;varying vec3 p,c;varying float s;void main(){float a=atan(p.z,p.x),h=p.y/1.9,e=.62+.20*sin(a*3.+t*11.+s)+.16*sin(a*5.-t*17.+s*2.)+.08*sin(h*20.-t*30.);if(h>e)discard;float k=h/e;vec3 o=mix(vec3(1.,.95,.62),mix(vec3(1.,.55,.10),c,.45),smoothstep(.10,.50,k));o=mix(o,vec3(.86,.16,.05),smoothstep(.66,.98,k));gl_FragColor=vec4(o,.92*(1.-smoothstep(.75,1.,k)*.6));\n#include <colorspace_fragment>\n}' }), N(90)), drops = new Swarm(scene, new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.86, emissive: '#5a6a72' }), N(220)), all = [rocks, spikes, sparks, rods, flames, drops];
   const upright = (a = 0, x = 0) => new THREE.Euler(x, a, 0, 'YXZ'), c1 = new THREE.Color(), stoneAt = (x, z) => '#' + c1.set(R() < 0.6 ? STONE[world.biomeAt(x, z)] || STONE[1] : dust(x, z)).multiplyScalar(0.75 + R() * 0.4).getHexString(), toward = (from, to) => new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, to.clone().sub(from).normalize())), wave = (at, k) => { const w = world.uniforms.waves.value; let i = w.findIndex(q => q.w <= 0); if (i < 0) i = 0; w[i].set(at.x, at.z, 0, k); };
   // a crooked line of light from a to b
-  const bolt = (a, b, color, life = 0.16, wide = 1) => { const n = Math.max(2, Math.min(7, Math.round(a.distanceTo(b) / 3))), p = a.clone(), q = V(), far = a.distanceTo(b); for (let i = 1; i <= n; i++) { q.lerpVectors(a, b, i / n); if (i < n) q.add(V(R() - 0.5, R() - 0.5, R() - 0.5).multiplyScalar(far * 0.22)); const l = p.distanceTo(q); rods.add((p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2, i % 2 ? '#ffffff' : color, { s: 1.6 * wide, long: l / 1.6 / wide, life, turn: toward(p, q) }); p.copy(q); } };
+  const arcs = new Arcs(scene, 1200), bolt = (a, b, color, life = 0.16, wide = 1) => arcs.strike(a, b, color, { life: life * 1.4, width: 0.10 * wide, jag: 0.42, forks: gfx.pick(0, 1, 2, 3), detail: gfx.pick(3, 4, 4, 5), times: 2, depth: 1 });
 
   // ---------- shapes that are built once and lent out
   const pool = {}, borrow = (name, make) => { const L = pool[name] ||= []; let o = L.find(o => !o.used); if (!o) { o = make(); L.push(o); scene.add(o.g); } o.used = true; o.g.visible = true; return o; }, giveBack = o => { o.used = false; o.g.visible = false; };
@@ -107,8 +109,8 @@ export function makeStrideFx({ world, scene, puff, hoop, pieces, sky, dust, touc
   const DEEP = ['#0f6f8c', '#0a4a6e', '#2fa7b8'].map(c => new THREE.Color(c));
   return {
     guise, bolt, wave, spice(race, dt, s, colors) { salt += dt * 18 * many; if (salt > 3) salt = 3; while (salt > 1) { salt--; SPICE[race]?.(s.pos, colors, clock); } }, burst(race, at, colors) { BURST[race]?.(at.clone(), colors); },
-    step(dt, eye) { clock += dt; for (const s of all) s.step(dt, eye); },
+    step(dt, eye) { clock += dt; arcs.step(dt); for (const s of all) s.step(dt, eye); },
     under(camera) { const y = camera.position.y, on = y < -0.15; roof.visible = fish.visible = on; if (on) shoal(camera.position); if (!on) return false; roof.position.set(camera.position.x, -0.05, camera.position.z); const U = world.uniforms, k = U.amb.value, d = clamp(-y / 30, 0, 0.6); for (const [n, i] of [['hor', 0], ['mid', 1], ['top', 2]]) U[n].value.copy(DEEP[i]).multiplyScalar((1 - d) * k); U.haze.value = 0.011; world.fog.density = 0.011; world.fog.color.copy(U.hor.value); return true; },
-    clear() { for (const s of all) s.clear(); },
+    clear() { arcs.clear(); for (const s of all) s.clear(); },
   };
 }

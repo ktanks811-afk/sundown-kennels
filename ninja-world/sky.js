@@ -9,6 +9,8 @@
 import * as THREE from 'three';
 import { Kit, propMaterial, rng } from './kit.js';
 import { Pieces, Craters } from './wreck.js';
+import { Shatter } from './fracture.js';
+import { gfx } from './gfx.js';
 import { setClothFloor } from './ninja-fighter.js';
 import { Roam } from './roam.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), Z = V(0, 0, 1), clamp = THREE.MathUtils.clamp, R = Math.random, ease = (k, dt) => 1 - Math.exp(-k * dt), smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -19,7 +21,7 @@ export class Sky {
   constructor(g) { this.g = g; this.at = V(); this.on = false; this.allowed = false; this.env = this.home = null; this.group = new THREE.Group(); this.input = { rise: 0 }; this.lens = V(0, 1e5, 0); this.riders = []; this.clear(); }
   // stage: the scene both fighters stand in. riders: points that must stay where they are when the origin moves, such as the camera's
   build(scene, earth, riders = []) {
-    this.scene = scene; this.earth = earth; this.riders = riders; scene.add(this.group); this.pieces = new Pieces(this.group, 170, () => -1e5); this.craters = new Craters(this.group, 8); this.rock = propMaterial(); this.wall = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false }); this.scars = [];
+    this.scene = scene; this.earth = earth; this.riders = riders; scene.add(this.group); this.pieces = new Pieces(this.group, 170, () => -1e5); this.craters = new Craters(this.group, 8); this.crack = new Shatter(this.group, 6); this.rock = propMaterial(); this.wall = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false }); this.scars = [];
     const N = this.N = 84, m = this.lines = new THREE.InstancedMesh(new THREE.BoxGeometry(0.035, 0.035, 1), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0, depthWrite: false, fog: false }), N); m.frustumCulled = false; m.renderOrder = 8; m.visible = false; scene.add(m); this.lp = Array.from({ length: N }, () => V((R() - 0.5) * 26, (R() - 0.5) * 18, (R() - 0.5) * 60)); this.wind = V(0, 0, 1);
     const D = this.puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.86, fog: false }), 72); D.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(72 * 3).fill(1), 3); D.frustumCulled = false; D.count = 0; this.group.add(D); this.pp = Array.from({ length: 72 }, () => ({ p: V(), v: V(), t: 9, life: 1, s: 1 })); this.pn = 0;
     // the tail of light behind somebody flying fast
@@ -38,7 +40,7 @@ export class Sky {
   roam(o) { this.free = this.wander ||= new Roam(this); this.on = true; this.air(true); this.free.begin(o); }
   end() {
     const g = this.g; this.left = this.on; this.free?.end(); this.free = null; this.on = false; this.flight = this.glide = null; this.wide = this.rush = this.follow = 0; this.air(false); for (const f of [g.hero, g.rival]) if (f) { this.settle(f); f.lift = 0; } if (!this.scene) return;
-    for (const o of this.scars) { this.group.remove(o); o.geometry.dispose(); } this.scars.length = 0; for (const i of this.isles) { this.group.remove(i.o); i.o.geometry.dispose(); } this.isles = []; this.craters.clear(); this.lines.visible = false; for (const t of this.tails) t.visible = false; for (const p of this.pp) p.t = 9; for (const p of this.pieces.p) p.t = 9; this.home?.mend?.();
+    for (const o of this.scars) { this.group.remove(o); o.geometry.dispose(); } this.scars.length = 0; for (const i of this.isles) { this.group.remove(i.o); i.o.geometry.dispose(); } this.isles = []; this.craters.clear(); this.crack.clear(); this.lines.visible = false; for (const t of this.tails) t.visible = false; for (const p of this.pp) p.t = 9; for (const p of this.pieces.p) p.t = 9; this.home?.mend?.();
   }
   settle(f) { f.grounded = false; f.float = f.spin = f.chained = f.dropV = 0; f.hover = 0; f.hoverT = 0; f.burst = 0; f.tilt = f.bank = 0; f.last = null; f.trailed = 0; const o = f.n.object; o.rotation.x = o.rotation.z = 0; o.rotation.order = 'YXZ'; if (f.base !== undefined) { f.n.model.position.y = f.base; f.base = undefined; } }
   // effects learn whether there is ground below
@@ -93,7 +95,7 @@ export class Sky {
     }
   }
   dropRocks() { for (const i of this.isles) this.shatter(i, null, 0.5); }
-  shatter(i, dir, k = 1) { const n = this.isles.indexOf(i); if (n < 0) return; this.isles.splice(n, 1); this.group.remove(i.o); i.o.geometry.dispose(); const T = this.place.tones || ['#b5502f', '#d8cfc4', '#8fae4e']; this.pieces.burst(i.o.position.clone(), T, { n: Math.round(46 * k), size: i.r * 0.17, speed: 13, up: 9, dir, life: 2.4 }); this.puff(i.o.position, Math.round(14 * k), i.r * 0.42, 15, T[1]); }
+  shatter(i, dir, k = 1) { const n = this.isles.indexOf(i); if (n < 0) return; this.isles.splice(n, 1); this.group.remove(i.o); i.o.geometry.dispose(); const T = this.place.tones || ['#b5502f', '#d8cfc4', '#8fae4e']; const real = gfx.level > 0, s = i.r / 0.95; if (real) this.crack.go(a.copy(i.o.position).setY(i.o.position.y - s * 1.0), { shape: 'rock', scale: [s * 2.1, s * 1.75, s * 2.1], tones: [T[0], T[2]], dir, speed: 9 * (0.6 + 0.4 * k), up: 5, life: 3, floor: null, from: dir ? dir.clone().multiplyScalar(-s).setY(s) : null, yaw: i.o.rotation.y, spin: 3 }); this.pieces.burst(i.o.position.clone(), T, { n: Math.round((real ? 24 : 46) * k), size: i.r * 0.17, speed: 13, up: 9, dir, life: 2.4 }); this.puff(i.o.position, Math.round(14 * k), i.r * 0.42, 15, T[1]); }
   puff(p, n, size, speed, tone = '#ffffff') { const C = new THREE.Color(tone).lerp(new THREE.Color('#ffffff'), 0.45); for (let j = 0; j < n; j++) { const i = this.pn++ % 72, q = this.pp[i]; q.p.copy(p); q.v.set(R() - 0.5, R() - 0.4, R() - 0.5).normalize().multiplyScalar(speed * (0.4 + R())); q.t = 0; q.life = 0.8 + R() * 0.7; q.s = size * (0.5 + R() * 0.7); this.puffs.setColorAt(i, C); } this.puffs.instanceColor.needsUpdate = true; this.puffs.count = 72; }
 
   // ---------- being knocked away
@@ -213,7 +215,7 @@ export class Sky {
 
   // ---------- rocks, dust, tails and lines of wind
   draw(dt) {
-    const lens = this.riders[0]; this.pieces.eye = this.on && lens ? this.lens.copy(lens).add(this.at) : null; this.pieces.step(dt); this.craters.step(dt); const g = this.g, t = g.time; for (const i of this.isles) { i.t += dt; const u = smooth(i.t / 1.3); i.o.position.y = i.low + (i.p.y - i.low) * u + 0.5 * Math.sin(t * 0.7 + i.bob) * u; i.o.rotation.y += dt * 0.03; const cam = this.riders[0]; i.o.visible = !cam || a.copy(i.o.position).sub(this.at).distanceTo(cam) > i.r + 2; }
+    const lens = this.riders[0]; this.pieces.eye = this.on && lens ? this.lens.copy(lens).add(this.at) : null; this.pieces.step(dt); this.crack.step(dt); this.craters.step(dt); const g = this.g, t = g.time; for (const i of this.isles) { i.t += dt; const u = smooth(i.t / 1.3); i.o.position.y = i.low + (i.p.y - i.low) * u + 0.5 * Math.sin(t * 0.7 + i.bob) * u; i.o.rotation.y += dt * 0.03; const cam = this.riders[0]; i.o.visible = !cam || a.copy(i.o.position).sub(this.at).distanceTo(cam) > i.r + 2; }
     if (this.puffs.count) { let any = false; this.pp.forEach((p, i) => { p.t += dt; const u = p.t / p.life; if (u < 1) { any = true; p.p.addScaledVector(p.v, dt); p.v.multiplyScalar(Math.exp(-dt * 2.6)); } this.puffs.setMatrixAt(i, M.compose(p.p, Q.identity(), S.setScalar(u < 1 ? p.s * (0.3 + 0.9 * Math.sqrt(u)) * (1 - u ** 3) * clamp((p.p.distanceTo(this.lens) - 3) / 9, 0, 1) + 1e-4 : 0))); }); this.puffs.instanceMatrix.needsUpdate = true; if (!any) this.puffs.count = 0; }
     const F = this.flight, fast = this.on ? this.rush : 0; this.rush = 0; this.blow = (this.blow || 0) + ((this.on ? fast ? 1 : 0.16 : 0) - (this.blow || 0)) * ease(7, dt); const L = this.lines, cam = this.riders[0]; L.visible = this.blow > 0.02 && !!cam && !g.calm; if (L.visible) { L.material.opacity = 0.62 * this.blow; if (!fast) this.wind.lerp(a.set(0.8, 0, 0.6), ease(2, dt)).normalize(); Q.setFromUnitVectors(Z, this.wind); S.set(1, 1, 1.5 + 15 * this.blow); const sp = 14 + 190 * this.blow; this.lp.forEach((p, i) => { p.z -= sp * dt; if (p.z < -32) { p.z += 64; p.x = (R() - 0.5) * 28; p.y = (R() - 0.5) * 20; if (Math.hypot(p.x, p.y) < 3) p.x += 5 * Math.sign(p.x || 1); } L.setMatrixAt(i, M.compose(a.copy(p).applyQuaternion(Q).add(cam), Q, S)); }); L.instanceMatrix.needsUpdate = true; }
     if (this.free && !F) return this.free.streaks(dt);

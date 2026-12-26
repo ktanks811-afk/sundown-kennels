@@ -56,7 +56,7 @@ export class Fighter {
     const n = this.n; Object.assign(this, { hp: this.full || HP, shown: this.full || HP, energy: 0.45 + (this.build?.start || 0), winded: false, still: 0, hurtAt: 0, combo: 0, comboT: 0, net: null, seen: -1, guess: null, hold: 0, busy: 0, pace: 1, safe: 0, freeze: 0, cool: 0, want: null, level, wasDown: false, launcher: false, dead: false, chip: 0, rest: 0, blocks: 0, away: 0, spark: 0, struck: false, casting: null, reel: 0, dazed: 0, into: 0, risen: false, fed: 0, dashed: 0, stone: 0, links: 0, waits: null });
     this.ult = this.ultWant = 0; T.techReset(this); this.dirt = 0; n.batter(0, 0, true); n.powerDown(); n.show(true); n.rest = 'Idle'; n.play('Idle'); n.speed = 1; n.travel = true; n.object.position.set(0, 0, z); n.object.rotation.y = z < 0 ? 0 : Math.PI;
     n.onHit = h => this.strike(h); n.onStage = (s, f) => { this.stage?.(s, f); this.game.stage(this, s, f); };
-    n.route = () => comboNext(this); n.flex.still(); n.flex.look = null; Object.assign(this, { clean: false, book: null, page: 0, paged: false, ending: false, sure: false, doom: 0, stomped: false, tempo: 1, glide: V() });
+    n.route = () => comboNext(this); n.flex.still(); n.flex.look = null; if (n.limbs) n.limbs.ground = n.limbs.target = null; Object.assign(this, { clean: false, book: null, page: 0, paged: false, ending: false, sure: false, doom: 0, stomped: false, tempo: 1, glide: V() });
     trickReset(this); bondReset(this); clanReset(this);
     this.game.wild?.reset(this);
     this.game.finals.reset(this);
@@ -228,7 +228,7 @@ export class Fighter {
   beatTime(dt, pace) { const to = this.freeze ? 0.04 : 1; this.tempo += (to - this.tempo) * (1 - Math.exp(-dt * (this.freeze ? 75 : 34))); return this.tempo * pace; }
 
   update(dt, move, guard, charge) {
-    trickTick(this, dt); bondLive(this, dt); if (this.doom > 0) { this.doom -= dt; guard = charge = false; move = null; } this.n.flex.look = this.foe.away || this.foe.dead ? null : this.foe.n.bone('Head', this.gaze ||= V());
+    trickTick(this, dt); bondLive(this, dt); if (this.doom > 0) { this.doom -= dt; guard = charge = false; move = null; } this.n.flex.look = this.foe.away || this.foe.dead ? null : this.foe.n.bone('Head', this.gaze ||= V()); if (this.n.limbs) this.n.limbs.target = this.foe.away || this.foe.dead ? null : this.foe.chest(this.heart ||= V());
     { const D = this.game.demon?.drive(this, dt); if (D) { move = D; guard = charge = false; } }      // the demon has the body
     this.tatter();    const n = this.n, g = this.game, foe = this.foe, cur = n.current, st = this.stats; this.move = move; if (g.team?.hold(this, dt)) return; if (g.sky.hold(this, dt)) return void g.wild?.follow(this, dt); if (T.techTick(this, dt)) return; if (g.net && this.dazed > 0) guard = charge = false;
     if (g.wild?.step(this, dt, move)) return;

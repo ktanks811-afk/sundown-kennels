@@ -2,6 +2,8 @@
 // A form has its own name, colours, hairstyle, aura, effects and gear, and its own four-part transformation:
 // Gather, Strain, Burst, Finish. Ten of each exist and no two forms share more than two of their four parts.
 import * as THREE from 'three';
+import { Arcs } from './swarm.js';
+import { gfx } from './gfx.js';
 import { raceForm, isRaceId, readId } from './races.js';
 import { buildGear, Shell, idol } from './race-gear.js';
 import { regalia } from './rare-gear.js';
@@ -258,7 +260,7 @@ export class FormFX {
     this.bits = new THREE.Points(this.bitsGeo, bitsMaterial(tint(f, 1))); this.bits.frustumCulled = false; this.bits.renderOrder = 7; this.root.add(this.bits);
     this.bits.onBeforeRender = r => { this.bits.material.uniforms.scale.value = r.domElement.height * 1.6; };
     this.sigil = new THREE.Mesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), sigilMaterial(f)); this.sigil.position.y = 0.012; this.sigil.scale.setScalar(f.sigil.size); this.sigil.renderOrder = 1; this.root.add(this.sigil);
-    if (f.bolts) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(f.bolts * 8 * 18), 3)); this.bolts = new THREE.Mesh(g, glowMat(c2, 0.95)); this.bolts.frustumCulled = false; this.bolts.renderOrder = 8; this.bolts.userData = { next: 0 }; this.root.add(this.bolts); }
+    if (f.bolts) { this.bolts = new Arcs(this.root, 40 * f.bolts + 40); this.bolts.next = 0; }
     const at = (bone, x, y, z, obj, tick) => { const B = this.bones[bone], h = new THREE.Group(); h.quaternion.copy(B.bind).invert(); h.position.copy(new THREE.Vector3(x, y, z).applyQuaternion(h.quaternion)); h.add(obj); B.bone.add(h); obj.scale.setScalar(1e-3); this.gear.push({ obj: h, inner: obj, tick }); };
     this.ctx = { flow: this.flow, colors: f.glow }; if (f.gear) buildGear(f.gear, at, this.ctx); this.reskin();
     if (f.horns) for (let p = 0; p < f.horns.pairs; p++) for (const s of [1, -1]) {
@@ -318,12 +320,7 @@ export class FormFX {
     }
     this.gear.forEach((g, i) => { const k = pop(L.gear * 1.6 - Math.min(0.6, i * 0.07)); g.obj.visible = k > 0.002; if (!g.obj.visible) return; g.inner.scale.setScalar(Math.max(k, 1e-3)); g.tick?.(t, dt, 1 - Math.min(1, L.gear)); });
     if (this.bolts) {
-      this.bolts.visible = L.aura > 0.3; const u = this.bolts.userData; u.next -= dt;
-      if (u.next < 0) {
-        u.next = 0.11 + 0.10 * Math.random(); const P = this.bolts.geometry.attributes.position; let k = 0; const a = new THREE.Vector3(), b2 = new THREE.Vector3(), n = new THREE.Vector3();
-        for (let q = 0; q < f.bolts; q++) { const h = Math.random() * 6.28, R = 0.35 + 0.3 * Math.random(); a.set(Math.cos(h) * R, 0.1 + 0.9 * Math.random(), Math.sin(h) * R); const len = 6; for (let j = 0; j < 8; j++) { b2.copy(a); if (j < len) b2.add(n.set((Math.random() - 0.5) * 0.30, 0.10 + Math.random() * 0.14, (Math.random() - 0.5) * 0.30)); const z = 0.012 * (1 - j / 9); for (const [p, x] of [[a, -z], [a, z], [b2, z], [a, -z], [b2, z], [b2, -z]]) P.setXYZ(k++, p.x + x, p.y, p.z + x); a.copy(b2); } }
-        P.needsUpdate = true;
-      }
+      const B = this.bolts; B.step(dt); B.next -= dt; if (B.next < 0 && L.aura > 0.3) { B.next = 0.10 + 0.10 * Math.random(); const a = new THREE.Vector3(), b = new THREE.Vector3(); for (let q = 0; q < f.bolts; q++) { const h = Math.random() * 6.28, w = h + (Math.random() - 0.5) * 1.8, R = 0.33 + 0.25 * Math.random(); a.set(Math.cos(h) * R, 0.1 + 0.9 * Math.random(), Math.sin(h) * R); b.set(Math.cos(w) * R * 1.25, a.y + 0.35 + 0.7 * Math.random(), Math.sin(w) * R * 1.25); B.strike(a, b, f.glow[1], { life: 0.17, width: 0.011, jag: 0.6, forks: gfx.pick(0, 0, 1, 2), detail: gfx.pick(2, 3, 3, 3), depth: 1 }); } }
     }
     this.waves = this.waves.filter(v => { v.t += dt * pace; const u = v.t / 0.75; v.g.visible = u > 0 && u < 1; if (v.g.visible) { v.tick(u); v.g.children.forEach((m, i) => { m.material.opacity = v.base[i] * (1 - u) ** 1.3; }); } if (u < 1) return true; v.g.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); v.g.removeFromParent(); return false; });
   }
