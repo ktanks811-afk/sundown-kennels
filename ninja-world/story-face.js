@@ -34,7 +34,7 @@ const HALF = `vec2 q=vec2(p.x,p.y-ey);float n=fb(p.xy*46.,90.)-.5;float edge=-.0
 
 export class Face {
   constructor(n, W, { skin = '#d9a178', half = false } = {}) {
-    this.n = n; this.t = Math.random() * 9; this.k = this.want = 0; this.w = this.wide = 0.5; this.sm = this.grin = 0; this.yaw = this.nod = this.toYaw = this.toNod = 0; this.nextBlink = 1 + Math.random() * 3; this.parts = [];
+    n.visage?.hush(true); this.n = n; this.t = Math.random() * 9; this.k = this.want = 0; this.w = this.wide = 0.5; this.sm = this.grin = 0; this.yaw = this.nod = this.toYaw = this.toNod = 0; this.nextBlink = 1 + Math.random() * 3; this.parts = [];
     const sk = n.model.getObjectByProperty('isSkinnedMesh', true).skeleton, hang = name => { const i = sk.bones.findIndex(b => b.name === name), g = new THREE.Group(); sk.boneInverses[i].decompose(g.position, g.quaternion, g.scale); sk.bones[i].add(g); this.parts.push(g); return g; };
     this.head = sk.bones.find(b => b.name === 'Head'); const g = this.g = hang('Head'), E = spots(W), my = E.y - 0.0735, put = (geo, mat, order) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.frustumCulled = false; m.userData.layer = true; g.add(m); return m; };
     this.mouth = put(patch(W, 'mouth', 0, my, 0.074, 0.052, 0.0022), shade(MOUTH, { a: '#1a0d18', open: 0, wide: 0.5, smile: 0, fang: half ? 1 : 0 }, { add: false, side: THREE.FrontSide }), 3);
@@ -58,6 +58,6 @@ export class Face {
     U.open.value = this.k; U.wide.value = this.w; U.smile.value = this.sm; if ((this.nextBlink -= dt) < 0) { if (this.nextBlink < -0.11) this.nextBlink = Math.random() < 0.2 ? 0.14 : 1.6 + Math.random() * 3.2; } const shut = this.nextBlink < 0; this.lids.visible = shut; if (this.flesh) { const F = this.flesh.material.uniforms; F.t.value = this.t; F.lid.value = shut ? 0.08 : 1; }
     if (Math.abs(this.yaw) + Math.abs(this.nod) > 0.002) { const h = this.head; this.was = h.quaternion.clone(); h.parent.getWorldQuaternion(q1); this.n.object.getWorldQuaternion(q2); e1.set(this.nod, this.yaw, 0, 'YXZ'); q3.setFromEuler(e1).premultiply(q2).multiply(q2.invert()); h.quaternion.premultiply(q1).premultiply(q3).premultiply(h.parent.getWorldQuaternion(q1).invert()); }
   }
-  off() { this.ease(); for (const g of this.parts) { g.removeFromParent(); g.traverse(o => { if (![...moulds.values()].includes(o.geometry)) o.geometry?.dispose(); o.material?.dispose?.(); }); } this.parts = []; }
+  off() { this.ease(); if (this.parts.length) this.n.visage?.hush(false); for (const g of this.parts) { g.removeFromParent(); g.traverse(o => { if (![...moulds.values()].includes(o.geometry)) o.geometry?.dispose(); o.material?.dispose?.(); }); } this.parts = []; }
 }
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q3 = new THREE.Quaternion(), e1 = new THREE.Euler();
