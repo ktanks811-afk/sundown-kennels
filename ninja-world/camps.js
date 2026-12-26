@@ -6,6 +6,7 @@
 import { rivalLook } from './lineage.js';
 import * as THREE from 'three';
 import { Kit, propMaterial, xf } from './kit.js';
+import { shade } from './shade.js';
 import { loadNinja, FORMS, RIVAL } from './ninja-fighter.js';
 import { Arms } from './ninja-arms.js';
 import { teach } from './poses.js';
@@ -29,7 +30,7 @@ function build(world, c) {
   for (const s of [-1, 1]) { const x = Math.sin(Math.PI + s * 0.34) * 12.1, z = Math.cos(Math.PI + s * 0.34) * 12.1; k.cyl(0.18, 0.24, 4.6, 7, dark, x, 0, z); k.box(0.08, 1.9, 1.15, c.cloth, x + s * 0.62, 2.4, z, Math.PI / 2); k.ball(0.26, '#f3ead6', x + s * 0.62, 3.5, z - 0.08, { s: [1, 1, 0.35] }); for (const q of [-1, 1]) k.ball(0.06, '#1d1426', x + s * 0.62 + q * 0.1, 3.53, z - 0.17); k.cyl(0.02, 0.2, 0.4, 5, '#f3ead6', x, 4.6, z); }
   for (const [x, z, s] of [[9.6, -3.4, 0.8], [10.3, -2.5, 0.65], [9.9, -2.9, 0.6]]) k.box(s, s, s, '#a5713f', x, s === 0.6 ? 0.8 : 0, z, x); k.cyl(0.38, 0.38, 0.95, 9, '#8a5636', -9.9, 0, -2.4); k.cyl(0.4, 0.4, 0.1, 9, '#3a2a34', -9.9, 0.65, -2.4);
   for (let i = 0; i < 7; i++) { const w = i / 7 * 6.28; k.add(new THREE.DodecahedronGeometry(0.2, 0), '#6f6a70', xf(Math.sin(w) * 0.78, 0.08, 9.6 + Math.cos(w) * 0.78, w)); } for (let i = 0; i < 4; i++) k.add(new THREE.CylinderGeometry(0.09, 0.11, 1.1, 6), '#4a2f24', xf(0, 0.25, 9.6, i * 0.8, 1, 1.1));
-  const m = new THREE.Mesh(k.geometry(), propMaterial()); m.position.set(c.x, c.y, c.z); m.geometry.computeBoundingSphere(); world.group.add(m); world.solid(c.x, c.z, 12.3, c.y - depth, c.y); world.clearings.push({ x: c.x, z: c.z, r: 13 }); return m;
+  const m = new THREE.Mesh(shade('camp', k.geometry()), propMaterial()); m.position.set(c.x, c.y, c.z); m.geometry.computeBoundingSphere(); world.group.add(m); world.solid(c.x, c.z, 12.3, c.y - depth, c.y); world.clearings.push({ x: c.x, z: c.z, r: 13 }); return m;
 }
 
 export function makeCamps(G, world, rings, hall, shop, kept) {

@@ -2,6 +2,8 @@
 // Walking up to the counter opens the shop screen, which is in market.js.
 import * as THREE from 'three';
 import { Kit, propMaterial, xf } from './kit.js';
+import { tiled } from './houses.js';
+import { shade } from './shade.js';
 import { display } from './armory.js';
 const W = 14, D = 10, H = 8, RED = '#a82a34', DARK = '#241a2e', WOOD = '#5b3b34', STONE = '#6d6878', GOLD = '#ffcf4a', GLOW = '#ff8a2c';   // half width, half depth, wall height
 
@@ -26,11 +28,11 @@ export function buildShop(world, hall) {
   k.cyl(1.9, 2.5, 3, 8, STONE, -11, 0, -6); k.cyl(1.1, 1.9, 1.6, 8, '#575264', -11, 3, -6); k.cyl(0.95, 1.1, 12, 8, '#575264', -11, 4.6, -6); k.cyl(1.35, 1.35, 0.6, 8, DARK, -11, 16.2, -6); k.box(1.7, 1.3, 0.3, GLOW, -9.0, 0.9, -5.0, 0.95, { tint: -1 }); k.box(2.1, 0.3, 0.7, DARK, -8.9, 2.2, -4.95, 0.95); k.box(2.1, 0.3, 0.9, DARK, -8.9, 0.6, -4.95, 0.95);
   k.cyl(0.55, 0.7, 0.8, 7, WOOD, -8.6, 0, -1); k.box(1.7, 0.45, 0.6, '#4d5568', -8.6, 0.8, -1); k.box(0.9, 0.2, 0.44, '#8d99b0', -8.6, 1.25, -1); k.cyl(0.62, 0.55, 1.3, 9, '#8a5a3c', -11.4, 0, 0.6); k.cyl(0.56, 0.56, 0.05, 9, '#35506e', -11.4, 1.31, 0.6);
   // two roofs, one over the other, the sign with crossed blades, and banners by the stairs
-  k.roof(W * 2 + 11, D * 2 + 11, 6, '#8f2f3a', 0, H + 0.9, 0, 0, { tint: 0 }); k.box(13, 2.6, 9, '#3b2c46', 0, H + 3.2, 0); k.roof(19, 15, 6, '#8f2f3a', 0, H + 6, 0, 0, { tint: 0 }); k.box(6, 0.7, 0.7, GOLD, 0, H + 11.6, 0);
+  tiled(k, W * 2 + 11, D * 2 + 11, 6, '#8f2f3a', 0, H + 0.9, 0, 0, { tint: 0, cols: 16, rows: 5 }); k.box(13, 2.6, 9, '#3b2c46', 0, H + 3.2, 0); tiled(k, 19, 15, 6, '#8f2f3a', 0, H + 6, 0, 0, { tint: 0, cols: 10, rows: 5 }); k.box(6, 0.7, 0.7, GOLD, 0, H + 11.6, 0);
   const at = (a, b, c, rz) => xf(a, b, c, 0, 1, 0, rz), add = (w, h, d, color, m) => k.add(new THREE.BoxGeometry(w, h, d), color, m); k.add(new THREE.CylinderGeometry(2.7, 2.7, 0.4, 28).rotateX(Math.PI / 2), DARK, at(0, H + 2.2, D + 1.6, 0)); k.add(new THREE.CylinderGeometry(2.3, 2.3, 0.5, 28).rotateX(Math.PI / 2), RED, at(0, H + 2.2, D + 1.6, 0));
   for (const s of [-1, 1]) { const g = s * 0.75, up = d => [Math.sin(-g) * d, H + 2.2 + Math.cos(g) * d]; let [a, b] = up(0.9); add(0.46, 5.2, 0.16, '#e9f2ff', at(a, b, D + 2 + s * 0.12, g)); [a, b] = up(-1.8); add(1.5, 0.3, 0.3, GOLD, at(a, b, D + 2 + s * 0.12, g)); [a, b] = up(-2.6); add(0.34, 1.4, 0.24, DARK, at(a, b, D + 2 + s * 0.12, g)); }
   for (const s of [-1, 1]) { k.cyl(0.18, 0.22, 8, 6, DARK, s * 9, -2.6, D + 9); k.box(0.16, 5.4, 2.1, DARK, s * 9, -0.2, D + 10.1); k.box(0.2, 1.1, 1.1, GOLD, s * 9, 3.2, D + 10.1); for (let i = -2; i <= 2; i++) if (i) k.box(2.3, 1.5, 0.12, i % 2 ? '#2c2352' : '#3a2f6b', i * 2.5, H - 2.4, D + 0.1); }
-  const m = new THREE.Mesh(k.geometry(), mat); m.position.set(x, y, z); m.geometry.computeBoundingSphere(); world.group.add(m); world.clearings.push({ x, z: z + 4, r: 27 });
+  const m = new THREE.Mesh(shade('shop', k.geometry()), mat); m.position.set(x, y, z); m.geometry.computeBoundingSphere(); world.group.add(m); world.clearings.push({ x, z: z + 4, r: 27 });
   // solid parts, as upright cylinders: floor, roof, stairs, walls, posts, forge and counter
   world.roofs.add(m, () => y + H + 1);
   const post = (a, b, r, y0, y1) => world.solid(x + a, z + b, r, y + y0, y + y1); for (let a = -W; a <= W; a += 3.5) for (let b = -D; b <= D; b += 3.33) { post(a, b, 2.7, -deep, 0); post(a, b, 2.7, H + 0.6, H + 1.4 + 5 * (1 - Math.max(Math.abs(a) / (W + 6), Math.abs(b) / (D + 6))) + (Math.abs(a) < 6 && Math.abs(b) < 5 ? 5 : 0)); }

@@ -5,6 +5,8 @@
 //   hall.host(d, on)                a duel between two players begins or ends in dojo d: the dummies make room
 import * as THREE from 'three';
 import { Kit, propMaterial } from './kit.js';
+import { tiled } from './houses.js';
+import { shade } from './shade.js';
 const W = 17, D = 13, H = 9, RED = '#c8362f', DARK = '#3a2630', WOOD = '#7a4f38', CREAM = '#f3e3c2', GOLD = '#ffcf4a';   // half width, half depth, wall height
 // where the others stand: the place they are close to, their name and the colour of the roof. The order is part of the online talk: only add at the end
 const MORE = [['harbor', 'Tidebell dojo', '#2f8f86'], ['blossom', 'Blossom dojo', '#c8577f'], ['oasis', 'Mirage dojo', '#c98a2f'], ['monastery', 'Frostfang dojo', '#5f7fc0'], ['watch', 'Lonewind dojo', '#7a4fa8']];
@@ -44,9 +46,9 @@ function raise(world, best, mat, { name, roof }) {
   k.box(W * 2 + 1, 1.1, 1.1, RED, 0, H - 1, D); k.box(W * 2, 0.5, 0.7, DARK, 0, H - 0.4, 0);
   k.box(5.2, 5.4, 0.2, '#fffaf0', 0, 2.4, -D + 0.4); k.box(5.8, 0.4, 0.5, DARK, 0, 7.8, -D + 0.5); k.box(5.8, 0.4, 0.5, DARK, 0, 2.2, -D + 0.5); k.add(new THREE.RingGeometry(1.2, 1.7, 28), RED, new THREE.Matrix4().makeTranslation(0, 5.1, -D + 0.56)); k.add(new THREE.CircleGeometry(0.55, 20), RED, new THREE.Matrix4().makeTranslation(0, 5.1, -D + 0.56));
   for (const s of [-1, 1]) { k.box(0.24, 3.4, 0.24, DARK, s * 13, 0, -D + 2); k.box(3.6, 0.24, 0.24, DARK, s * 11.6, 1.6, -D + 2); k.box(3.6, 0.24, 0.24, DARK, s * 11.6, 2.9, -D + 2); k.box(0.24, 3.4, 0.24, DARK, s * 10.2, 0, -D + 2); for (let i = 0; i < 4; i++) k.cyl(0.09, 0.09, 4, 5, '#b98a4a', s * (10.6 + i * 0.7), 0.1, -D + 2.3); for (const j of [-6, 6]) { k.cyl(0.05, 0.05, 1.4, 4, DARK, s * 9, H - 1.8, j); k.ball(0.85, '#ffb050', s * 9, H - 2.4, j, { tint: -1, s: [1, 1.2, 1] }); } }
-  k.roof(W * 2 + 12, D * 2 + 12, 8, roof, 0, H + 0.9, 0, 0, { tint: 0 }); k.box(9, 0.8, 0.8, GOLD, 0, H + 8.2, 0);
+  tiled(k, W * 2 + 12, D * 2 + 12, 8, roof, 0, H + 0.9, 0, 0, { tint: 0, cols: 18, rows: 6 }); k.box(9, 0.8, 0.8, GOLD, 0, H + 8.2, 0);
   k.box(9, 2.4, 0.4, DARK, 0, H - 0.2, D + 1); k.box(8.4, 1.8, 0.5, GOLD, 0, H + 0.1, D + 1); for (const s of [-1, 1]) { k.cyl(0.18, 0.22, 7, 6, DARK, s * 9.6, -2.6, D + 9); k.box(0.16, 4.6, 1.9, RED, s * 9.6, 0, D + 10); }
-  const m = new THREE.Mesh(k.geometry(), mat); m.position.set(x, y, z); m.geometry.computeBoundingSphere(); world.group.add(m); { const c = { x, z: z + 4, r: 30 }; world.clearings.push(c); world.regrow(c); }
+  const m = new THREE.Mesh(shade('hall', k.geometry()), mat); m.position.set(x, y, z); m.geometry.computeBoundingSphere(); world.group.add(m); { const c = { x, z: z + 4, r: 30 }; world.clearings.push(c); world.regrow(c); }
   // solid parts, as upright cylinders: floor, stairs, walls, roof
   world.roofs.add(m, () => y + H + 1);
   const post = (a, b, r, y0, y1) => world.solid(x + a, z + b, r, y + y0, y + y1); for (let a = -W; a <= W; a += 3.4) for (let b = -D; b <= D; b += 3.25) { post(a, b, 2.7, -deep, 0); post(a, b, 2.7, H + 0.6, H + 1.4 + 6.6 * (1 - Math.max(Math.abs(a) / (W + 6), Math.abs(b) / (D + 6)))); }

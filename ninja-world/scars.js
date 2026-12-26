@@ -78,7 +78,7 @@ export function makeScars(G, W) {
   const awayFrom = (s, x, z) => { const bx = s.x2 - s.x, bz = s.z2 - s.z, l = bx * bx + bz * bz, k = l ? clamp(((x - s.x) * bx + (z - s.z) * bz) / l, 0, 1) : 0, dx = x - s.x - bx * k, dz = z - s.z - bz * k; return Math.atan2(dx + bx * 0.0012 * s.r, dz + bz * 0.0012 * s.r); };
 
   // ---------- trees that topple in a wave, before the plants are planted anew
-  const TREES = ['round', 'pine', 'palm', 'bamboo', 'dead'], CAP = 110, stand = {}; for (const n of TREES) { const m = stand[n] = new THREE.InstancedMesh(L.small[n], L.plantMat, CAP); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3).fill(1), 3); m.frustumCulled = false; m.count = 0; scene.add(m); }
+  const TREES = ['round', 'pine', 'firn', 'palm', 'bamboo', 'dead'], CAP = 110, stand = {}; for (const n of TREES) { const m = stand[n] = new THREE.InstancedMesh(L.fine[n], L.plantMat, CAP); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3).fill(1), 3); m.frustumCulled = false; m.count = 0; scene.add(m); }
   const mow = (x, z, r) => { const g = L.grass, c = g.cell; if (g.at === 'off' || Math.hypot(x - camera.position.x, z - camera.position.z) > r + 100) return; for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) g.cache.delete(i * 4096 + j); g.at = null; };
   const fell = (s, x, z, reach, pace = 150) => {
     mow(x, z, s.r * 1.8);
