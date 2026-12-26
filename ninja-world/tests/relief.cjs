@@ -19,6 +19,6 @@ if(PART!==2&&await ev(()=>!!W.land.rough)){
  await boot();await begin();const h2=await ev(()=>{const L=W.land;let hash=0;for(let n=0;n<L.N*L.N;n++)hash=Math.imul(hash^Math.round(L.H[n]*1000),16777619)+L.rough[n]|0;return hash});ok('the same land after a restart',h2===r.hash);
 }
 // the same views before and after
-if(PART!==1)await p.addStyleTag({content:'body *:not(canvas):not(:has(canvas)){visibility:hidden!important}'});
+if(PART!==1)await p.evaluate(()=>{__g.G.renderer.domElement.id||='land';const s=document.createElement('style');s.textContent=`body *{visibility:hidden!important}#${__g.G.renderer.domElement.id}{visibility:visible!important}`;document.head.append(s)});
 if(PART!==1)for(const[n,x,z,up,yaw,pitch]of JSON.parse(process.env.VIEWS||'[["plains",900,750,14,2.2,-0.12],["desert",2700,2700,22,2.6,-0.16],["snow",-1500,-3500,45,0.6,-0.18],["badlands",2600,650,26,1.2,-0.15],["forest",-3000,2000,38,0.8,-0.25],["cinder",3200,-1900,40,2.9,-0.15],["above",-200,1700,190,1.2,-0.42],["meadow",-300,2700,30,0.4,-0.2],["ridge",-1300,-2900,120,2.9,-0.3]]')){await ev(([x,z,up,yaw,pitch])=>{X.flying=true;X.pos.set(x,W.heightAt(x,z)+up,z);X.vel.set(0,0,0);X.setLook(yaw,pitch)},[x,z,up,yaw,pitch]);await run(3);await ev(([x,z,up])=>{X.pos.set(x,W.heightAt(x,z)+up,z);X.vel.set(0,0,0)},[x,z,up]);await run(2);await shot('relief-'+n)}
 console.log(bad?`${bad} failed`:'all ok')};
