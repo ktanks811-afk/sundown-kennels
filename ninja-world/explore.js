@@ -297,11 +297,13 @@ export async function makeExplore(G, saved) {
   hall.more([...rings, shop, ...camps.list, ...titans.list]);
   // craters, trenches, felled woods and broken towers. Everything above was built on untouched land; only now what was saved is broken again
   scars = makeScars(G, { world, scene, camera, pos, fx: events.fx, pieces, puff, smash, dust: (x, z) => DUST[world.biomeAt(x, z)], shakeBy(v) { if (!calm) shake = Math.max(shake, v); }, changed: () => save(), busyAt: (x, z, r) => !!events.now && Math.hypot(events.now.x - x, events.now.z - z) < r * 1.6 + 45 || !!grounds?.near(x, z, r + 14),
-    keepers: [...rings.map(r => [r.x, r.z, 16]), ...camps.list.map(c => [c.x, c.z, 34]), ...hall.all.map(d => [d.x, d.z, 60]), [shop.x, shop.z, 34], ...titans.list.map(t => [t.x, t.z, 62]), ...places.scrolls.map(s => [s.o.position.x, s.o.position.z, 8])] }); scars.read(store.scars);
+    keepers: [...rings.map(r => [r.x, r.z, 16]), ...camps.list.map(c => [c.x, c.z, 34]), ...hall.all.map(d => [d.x, d.z, 60]), [shop.x, shop.z, 34], ...titans.list.map(t => [t.x, t.z, 62]), ...places.scrolls.map(s => [s.o.position.x, s.o.position.z, 8])] });
   // the sky, the rocks and the water answer to whoever powers up (omen.js)
   const omen = makeOmen(G, { world, scene, sky, pos, base, puff, hoop, dust: (x, z) => DUST[world.biomeAt(x, z)], shakeBy(v) { if (!calm) shake = Math.max(shake, v); } }); omen.eye = camera.position;
   // everybody else who lives here and wants a fight (fighters.js)
   const crowd = makeCrowd(G, { world, scene, sky, omen, pos, vel, base, camps, taken: [...rings, ...camps.list, ...hall.all, shop, ...titans.list, ...P.filter(p => p.id === 'arena')], puff, hoop, banner, smash, pieces, versus, roam, view: () => camera, usable: () => usable() && !titans.on && !beast.on, yaw: () => yaw, facing: () => facing, flying: () => flying, shakeBy(v) { if (!calm) shake = Math.max(shake, v); } });
+  // everybody has a place now, all found on the smooth land: here come the hills, ridges and bumps (relief.js), and then the saved scars
+  scars.roughen([...crowd.spots.map(s => [s.x, s.z, 27, 26]), ...P.filter(p => p.id === 'blossom').map(p => [p.x, p.z, 290, 60])]); scars.read(store.scars);
   // where players duel each other: a ring anywhere on open ground, or a dojo (grounds.js)
   grounds = makeGrounds(G, { world, scene, pos, rings, hall, taken: () => [...rings, ...camps.list, ...hall.all, shop, ...titans.list, ...(events.now ? [events.now] : [])], puff, smash });
   const marks = $('marks').getContext('2d'), healB = $('heal'), mapScars = () => { const w = marks.canvas.width; marks.setTransform(1, 0, 0, 1, 0, 0); marks.clearRect(0, 0, w, w); marks.setTransform(w / S, 0, 0, w / S, w / 2, w / 2); scars.paint(marks, 34); crowd.map(marks); healB.hidden = !scars.count || !!G.online?.joined; healB.textContent = 'Heal the land'; };

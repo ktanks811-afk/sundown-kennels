@@ -5,6 +5,7 @@
 //   scars.drag(width, deep, colors)         a line that is being drawn: to(x, z) and end()
 //   scars.topple(giant, dir)                a rock tower or an ancient tree falls;  scars.wound(giant, force, dir) only when it has had enough
 //   scars.keep() / scars.read(list)         for the save;  scars.heal() makes the land whole again;  scars.paint(ctx, least) draws them on a map, in world units
+//   scars.roughen(keep)                     the noise of relief.js, once at the start
 //   scars.step(dt)                          every frame
 // The height map itself is changed, so world.heightAt, floorAt and near follow without knowing about it. Ground that something was built on is never dug up: `guard`.
 //   scars.server(net)                       net: { land, send(message) } while on a server, null when off it: there everybody has the same land, and the player's own waits untouched
@@ -13,6 +14,7 @@
 import * as THREE from 'three';
 import { Kit } from './kit.js';
 import { Shape } from './surface.js';
+import { relief } from './relief.js';
 export const MAX = 44, TOWERS = 26;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, R = Math.random, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, UP = V(0, 1, 0), Z = V(0, 0, 1);
 const toSeg = (s, x, z) => { const bx = s.x2 - s.x, bz = s.z2 - s.z, l = bx * bx + bz * bz, k = l ? clamp(((x - s.x) * bx + (z - s.z) * bz) / l, 0, 1) : 0; return Math.hypot(x - s.x - bx * k, z - s.z - bz * k); };
@@ -69,6 +71,7 @@ export function makeScars(G, W) {
     // lowest and highest ground in every square, for skipping what is out of sight
     for (let l = 0; l < L.LEVELS; l++) { const n = 128 >> l, k = N / n, B = L.bounds[l]; for (let j = Math.floor(l0 / k); j <= Math.floor(l1 / k); j++) for (let i = Math.floor(k0 / k); i <= Math.floor(k1 / k); i++) { let lo = 1e9, up = -1e9; if (!l) for (let p = -1; p <= k; p++) for (let q = -1; q <= k; q++) { const h = T(i * k + q, j * k + p); lo = Math.min(lo, h); up = Math.max(up, h); } else for (const o of [0, 1, n * 2, n * 2 + 1]) { const q = (j * 2 * n * 2 + i * 2 + o) * 2; lo = Math.min(lo, L.bounds[l - 1][q]); up = Math.max(up, L.bounds[l - 1][q + 1]); } B[(j * n + i) * 2] = lo; B[(j * n + i) * 2 + 1] = up; } }
   };
+  const regrowAll = () => { for (const s of [L.plants, L.far, L.grass]) { s.cache.clear(); s.at = null; } };
   const regrow = s => world.regrow({ x: (s.x + s.x2) / 2, z: (s.z + s.z2) / 2, r: Math.max(41, Math.hypot(s.x2 - s.x, s.z2 - s.z) / 2 + s.r * 2.6) });
   // plants ask this: gone in the hole itself, blown over around it, pointing away from it
   L.fallen = (x, z) => { let best = null, low = 9; for (const s of list) { if (s.young) continue; const far = s.r * 2.6; if (x < Math.min(s.x, s.x2) - far || x > Math.max(s.x, s.x2) + far || z < Math.min(s.z, s.z2) - far || z > Math.max(s.z, s.z2) + far) continue; const q = toSeg(s, x, z) / s.r + 0.16 * Math.sin(x * 0.13 + z * 0.17); if (q < 2.3 && q < low) { low = q; best = s; } } return best && { gone: low < 1.15, away: awayFrom(best, x, z) }; };
@@ -183,6 +186,9 @@ export function makeScars(G, W) {
       if (m.k === 'fire') fire({ from: v(m.p), dir: v(m.d), size: m.r, colors: m.c, kind: m.kind, flat: m.flat }); if (m.k === 'impact') impact(v(m.p), m.r, m.c, m); if (m.k === 'topple' && L.giants[m.i]) topple(L.giants[m.i], v(m.d));
     },
     list, broken, giants: L.giants, part, after, heightBefore: H00, guard, get count() { return list.length + broken.size; }, get moving() { return runs.length + falls.length + later.length + felled.length > 0; },
+    // once, before anything is read: the noise of relief.js goes onto the untouched land. keep: more places that stay as they are
+    // the feet of rock towers and great trees reach further out than what they are counted with
+    roughen(keep) { const feet = L.giants.map(g => [g.x, g.z, Math.hypot(g.m.elements[0], g.m.elements[2]) * (g.n === 'ancient' ? 0.2 : /ice|gem/.test(g.n) ? 0.35 : 1.15), 16]); relief(L, H0, L.biomes, guard, [...keep, ...feet]); L.rTex.needsUpdate = true; carve([-HALF, -HALF, HALF, HALF]); regrowAll(); },
     fire(o) { const run = fire(o); if (run && net) tell('fire', { p: r1(o.from), d: [o.dir.x, o.dir.y, o.dir.z], r: o.size, c: o.colors.slice(0, 2), kind: o.kind || 'beam', flat: !!o.flat }); return run; },
     impact(at, r, colors, more = {}) { const q = impact(at, r, colors, more); if (net) tell('impact', { p: r1(at), r, c: (colors || ['#ffb050', '#ffffff']).slice(0, 2), deep: more.deep ?? 0.5, quiet: !!more.quiet }); return q; },
     topple(g, dir) { const q = topple(g, dir); if (q && net) tell('topple', { i: g.id, d: [dir.x, 0, dir.z] }); return q; },

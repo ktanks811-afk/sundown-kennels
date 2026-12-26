@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { Kit, propMaterial, rng, xf } from './kit.js';
 import { Shape, Roofs } from './surface.js';
+import { tile, TILE, FINE, SLOPE } from './relief.js';
 
 const image = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Could not load ' + src)); i.src = src; });
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
@@ -30,13 +31,17 @@ export async function loadWorld(onProgress = () => {}) {
   const nTex = new THREE.DataTexture(nd, N, N); Object.assign(nTex, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
   const gTex = new THREE.Texture(gi); Object.assign(gTex, { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: 8, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true });
 
+  // small bumps from relief.js: how high they are at each spot (0 until everything in the world has found its place), times one repeating square of noise
+  const rough = new Uint8Array(N * N), fine = tile(), rTex = new THREE.DataTexture(rough, N, N, THREE.RedFormat), fTex = new THREE.DataTexture(fine, 256, 256); Object.assign(rTex, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, unpackAlignment: 1, needsUpdate: true }); Object.assign(fTex, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
+  const roughAt = (x, z) => { const u = clamp((x + HALF) / CELL - 0.5, 0, N - 1.001), v = clamp((z + HALF) / CELL - 0.5, 0, N - 1.001), i = u | 0, j = v | 0, f = u - i, g = v - j, n = j * N + i; return ((rough[n] * (1 - f) + rough[n + 1] * f) * (1 - g) + (rough[n + N] * (1 - f) + rough[n + N + 1] * f) * g) / 255 * FINE; };
+  const fineAt = (x, z) => { const u = x / TILE * 256 - 0.5, v = z / TILE * 256 - 0.5, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, q = (a, b) => fine[((j + b & 255) * 256 + (i + a & 255)) * 4]; return ((q(0, 0) * (1 - f) + q(1, 0) * f) * (1 - g) + (q(0, 1) * (1 - f) + q(1, 1) * f) * g) / 127.5 - 1; };
   const bumps = (x, z) => Math.sin(x * 0.093 + Math.sin(z * 0.061) * 1.7) * Math.sin(z * 0.087 + Math.sin(x * 0.053) * 1.9);
   const texel = (i, j) => H[clamp(j, 0, N - 1) * N + clamp(i, 0, N - 1)], cellOf = v => clamp(Math.floor((v + HALF) / CELL), 0, N - 1);
   const heightAt = (x, z) => {
     const u = (x + HALF) / CELL - 0.5, v = (z + HALF) / CELL - 0.5, i = Math.round(u), j = Math.round(v), f = u - i, g = v - j;
     const a = 0.5 * (0.5 - f) ** 2, b = 0.75 - f * f, c = 0.5 * (0.5 + f) ** 2; let h = 0;
     for (let k = -1; k < 2; k++) h += (k < 0 ? 0.5 * (0.5 - g) ** 2 : k ? 0.5 * (0.5 + g) ** 2 : 0.75 - g * g) * (a * texel(i - 1, j + k) + b * texel(i, j + k) + c * texel(i + 1, j + k));
-    return h + 0.5 * bumps(x, z) * clamp((h - 3) / 12, 0, 1);
+    const r = roughAt(x, z); return h + 0.5 * bumps(x, z) * clamp((h - 3) / 12, 0, 1) + (r && r * fineAt(x, z));
   };
   const rawBiome = (x, z) => B[cellOf(z) * N + cellOf(x)], biomeAt = (x, z) => Math.abs(x) > HALF || Math.abs(z) > HALF ? 0 : rawBiome(x, z) & 15, slopeAt = (x, z) => SL[cellOf(z) * N + cellOf(x)], burntAt = (x, z) => nd[(cellOf(z) * N + cellOf(x)) * 4 + 2] / 255;
 
@@ -59,7 +64,7 @@ export async function loadWorld(onProgress = () => {}) {
 
   // ---------- shared shading
   const sunDir = new THREE.Vector3(...info.sun), group = new THREE.Group();
-  const U = { time: { value: 0 }, sunDir: { value: sunDir }, hor: { value: MOOD[1][0].clone() }, mid: { value: MOOD[1][1].clone() }, top: { value: MOOD[1][2].clone() }, sunCol: { value: MOOD[1][3].clone() }, haze: { value: 0.000165 }, hMap: { value: hTex }, nMap: { value: nTex }, gMap: { value: gTex }, eye: { value: 100 }, shade: { value: new THREE.Vector4(0, 0, 1, 0) }, amb: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, omen: { value: new THREE.Vector4(1, 1, 1, 0) }, waves: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
+  const U = { time: { value: 0 }, sunDir: { value: sunDir }, hor: { value: MOOD[1][0].clone() }, mid: { value: MOOD[1][1].clone() }, top: { value: MOOD[1][2].clone() }, sunCol: { value: MOOD[1][3].clone() }, haze: { value: 0.000165 }, hMap: { value: hTex }, nMap: { value: nTex }, gMap: { value: gTex }, rMap: { value: rTex }, fMap: { value: fTex }, eye: { value: 100 }, shade: { value: new THREE.Vector4(0, 0, 1, 0) }, amb: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, omen: { value: new THREE.Vector4(1, 1, 1, 0) }, waves: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
     // the newest scars still glow: from (x, z) to (x, z), then width and strength, then colour. part: a strip of sea pushed aside, from, to, and its half width
     hot: { value: [0, 1, 2].map(() => new THREE.Vector4(1e6, 1e6, 1e6, 1e6)) }, hotK: { value: [0, 1, 2].map(() => new THREE.Vector2(1, 0)) }, hotC: { value: [0, 1, 2].map(() => new THREE.Color('#ff7a2c')) }, part: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) }, partW: { value: 0 } };
   const common = `precision highp float;precision highp sampler2D;uniform float time,haze,eye,amb,night,stars;uniform vec3 sunDir,hor,mid,top,sunCol;uniform sampler2D nMap,gMap;uniform vec4 shade;const float S=${S.toFixed(1)};
@@ -74,14 +79,16 @@ export async function loadWorld(onProgress = () => {}) {
   for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) { const a = j * (Q + 1) + i, b = a + 1, c = a + Q + 1, d = c + 1; pi.push(a, c, b, b, c, d); }
   patch.setAttribute('position', new THREE.Float32BufferAttribute(pv, 3)); patch.setIndex(pi); const pa = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 4), 4); pa.setUsage(THREE.DynamicDrawUsage); patch.setAttribute('at', pa);
   const landMat = new THREE.ShaderMaterial({ uniforms: U,
-    vertexShader: `precision highp float;precision highp sampler2D;uniform sampler2D hMap;uniform float eye;attribute vec4 at;varying vec3 w;
+    vertexShader: `precision highp float;precision highp sampler2D;uniform sampler2D hMap,rMap,fMap;uniform float eye;attribute vec4 at;varying vec3 w;
       float tx(ivec2 p){return texelFetch(hMap,clamp(p,ivec2(0),ivec2(${N - 1})),0).r;}
       float land(vec2 p){vec2 u=(p+${HALF.toFixed(1)})/${CELL.toFixed(4)}-.5,i=floor(u+.5),f=u-i;ivec2 c=ivec2(i);vec3 a=vec3(.5*(.5-f.x)*(.5-f.x),.75-f.x*f.x,.5*(.5+f.x)*(.5+f.x)),b=vec3(.5*(.5-f.y)*(.5-f.y),.75-f.y*f.y,.5*(.5+f.y)*(.5+f.y));
         float h=b.x*dot(a,vec3(tx(c+ivec2(-1,-1)),tx(c+ivec2(0,-1)),tx(c+ivec2(1,-1))))+b.y*dot(a,vec3(tx(c+ivec2(-1,0)),tx(c),tx(c+ivec2(1,0))))+b.z*dot(a,vec3(tx(c+ivec2(-1,1)),tx(c+ivec2(0,1)),tx(c+ivec2(1,1))));
         return h+.5*sin(p.x*.093+sin(p.y*.061)*1.7)*sin(p.y*.087+sin(p.x*.053)*1.9)*clamp((h-3.)/12.,0.,1.);}
+      // far away the bumps are read from a smaller copy of the tile, as the grid there is too wide for them. It hangs on the distance alone, so neighbouring squares agree
+      float bump(vec2 p){float d=length(vec3(p-cameraPosition.xz,eye));return textureLod(rMap,p/${S.toFixed(1)}+.5,0.).r*${FINE.toFixed(1)}*(textureLod(fMap,p/${TILE.toFixed(1)},max(0.,log2(max(d,1.)/190.))).r*2.-1.);}
       void main(){vec2 g=position.xz;float s=at.z/${Q.toFixed(1)};vec2 p=at.xy+g*s;float d=length(vec3(p-cameraPosition.xz,eye)),k=clamp((d-at.w*.72)/(at.w*.26),0.,1.);
-        g-=fract(g*.5)*2.*k;p=at.xy+g*s;w=vec3(p.x,land(p),p.y);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-    fragmentShader: common + `uniform vec4 hot[3];uniform vec2 hotK[3];uniform vec3 hotC[3];varying vec3 w;void main(){vec2 uv=w.xz/S+.5;vec3 c=texture2D(gMap,uv).rgb;vec4 q=texture2D(nMap,uv);vec3 n;n.xz=q.rg*2.-1.;n.y=sqrt(max(.02,1.-dot(n.xz,n.xz)));
+        g-=fract(g*.5)*2.*k;p=at.xy+g*s;w=vec3(p.x,land(p)+bump(p),p.y);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+    fragmentShader: common + `uniform sampler2D rMap,fMap;uniform vec4 hot[3];uniform vec2 hotK[3];uniform vec3 hotC[3];varying vec3 w;void main(){vec2 uv=w.xz/S+.5;vec3 c=texture2D(gMap,uv).rgb;vec4 q=texture2D(nMap,uv);vec3 n;n.xz=q.rg*2.-1.;n.y=sqrt(max(.02,1.-dot(n.xz,n.xz)));
       float d=distance(w,cameraPosition),near=1.-smoothstep(60.,420.,d),close=1.-smoothstep(12.,90.,d),flat_=smoothstep(.72,.86,n.y);
       float a=ns(w.xz*.11)+.5*ns(w.xz*.31),b=ns(w.xz*1.7+a*3.);c*=1.+near*flat_*(.16*smoothstep(.72,.78,a)-.13*smoothstep(.52,.46,a));c*=1.+close*flat_*(.13*step(.70,b)-.10*step(b,.26));
       float cliff=1.-smoothstep(.62,.80,n.y),st=ns(vec2(w.y*.34+2.*ns(w.xz*.06),dot(w.xz,vec2(.013))))+.35*ns(vec2(w.y*1.3,dot(w.xz,vec2(.21,.17))));c*=1.+(1.-smoothstep(400.,2200.,d))*cliff*(.20*smoothstep(.66,.72,st)-.24*smoothstep(.42,.36,st));
@@ -90,6 +97,9 @@ export async function loadWorld(onProgress = () => {}) {
         vec3 g=vec3(dot(c,vec3(.4,.45,.15)));c=mix(c,mix(c,g,.35)*vec3(.80,.62,.50),torn);c=mix(c,vec3(.125,.088,.092)+g*.15,burnt*.88);c*=1.-.42*deep;c*=1.+.35*smoothstep(.30,.36,bk)*(1.-smoothstep(.42,.50,bk));c*=1.-torn*(1.-burnt)*.22*step(.62,e2);
         float cr=abs(ns(w.xz*.13+e1*2.)-.5),c2=abs(ns(w.xz*.55+e2*1.6)-.5),fine=1.-smoothstep(90.,320.,d);float line=max(smoothstep(.045,.012,cr),smoothstep(.06,.015,c2)*fine*.8)*torn;c*=1.-.62*line;
         for(int i=0;i<3;i++){float k=hotK[i].y;if(k>.005){float f=(1.-smoothstep(.35,1.05,toSeg(w.xz,hot[i])/hotK[i].x))*k;float g2=line*f*(.75+.25*sin(time*3.+w.x*.2+w.z*.13))+deep*f*f*.22*smoothstep(.45,.8,e2);emberC+=mix(hotC[i],vec3(1.,.93,.7),line*f*f*.6)*g2;ember+=g2;}}}
+      // the noise of relief.js: big patches of warmer and cooler ground, and light and shade on the small bumps
+      float ro=texture2D(rMap,uv).r*${FINE.toFixed(1)},p1=texture2D(fMap,w.xz/2900.+.37).a,p2=texture2D(fMap,w.zx/610.).a,pt=p1*.55+p2*.45+(ns(w.xz*.05)-.5)*.05,on=smoothstep(0.,.45,ro),hi=max(c.r,max(c.g,c.b)),sat=smoothstep(.12,.45,1.-min(c.r,min(c.g,c.b))/max(hi,.01));c*=1.+on*(mix(vec3(-.05,-.02,.02),vec3(.24,.10,-.12),sat)*(.5*smoothstep(.53,.55,pt)+.5*smoothstep(.60,.62,pt))-vec3(.24,.12,.06)*(.5*smoothstep(.47,.45,pt)+.5*smoothstep(.40,.38,pt)));
+      vec2 g1=texture2D(fMap,w.xz/${TILE.toFixed(1)}).gb*2.-1.,g2=texture2D(fMap,w.zx/137.).bg*2.-1.;n.xz-=(g1+g2*.4*near)*1.3*ro*${SLOPE.toFixed(2)};n=normalize(n);
       float l=dot(n,sunDir),r=.34*smoothstep(-.02,.06,l)+.36*smoothstep(.30,.38,l)+.24*smoothstep(.62,.72,l);
       vec3 lit=mix(vec3(.50,.50,.62),mix(vec3(1.),hor,.25),.35)*.62*amb*mix(vec3(1.),vec3(.72,.86,1.35),night)+sunCol*r*.74;c*=lit;
       float sd=length(w.xz-shade.xy)/shade.z;c*=1.-shade.w*(1.-smoothstep(.75,1.,sd));
@@ -263,5 +273,5 @@ export async function loadWorld(onProgress = () => {}) {
     sun.color.copy(U.sunCol.value); U.sunCol.value.multiplyScalar(light.sun * (1 - 0.6 * om)); if (flash > 0.01) for (const n of ['hor', 'mid', 'top']) U[n].value.addScalar(flash * 0.22);
     U.amb.value = light.amb * (1 - 0.45 * om); U.night.value = night; U.haze.value = HAZE * (1 + 1.5 * storm); fog.density = U.haze.value; fog.color.copy(U.hor.value); hemi.color.set('#f4f1ff').lerp(U.hor.value, 0.35 * (1 - night)).lerp(BLUE, night * 0.6); hemi.intensity = 1.7 * light.amb * (1 - 0.4 * om); sun.intensity = 2.6 * light.sun * (1 - 0.5 * om);
   };
-  return { group, info, light, clearings, near, heightAt, floorAt, pushOut, footing, shove, inside, towerAt, roofs, biomeAt, slopeAt, solid, unsolid, regrow, setBump(f) { bump = f; }, smash, update, land: { N, CELL, HALF, LEVELS, LEAF, H, nd, SL, hTex, nTex, bounds, texel, solids, small, big, giants, giantMat: bigMat, plantMat: plants.mesh.round.material, plants, grass, far, clamp, set fallen(f) { fallen = f; } }, uniforms: U, fog, sunDir, hemi, sun, size: S, common, resetMood: () => { mood = null; }, debug: () => ({ patches: count, plants: Object.fromEntries(plants.names.map(n => [n, plants.mesh[n].count])), far: far.mesh.clump.count, grass: grass.mesh.tuft.count, giants: Object.fromEntries(Object.entries(put).map(([k, v]) => [k, v.length])) }) };
+  return { group, info, light, clearings, near, heightAt, floorAt, pushOut, footing, shove, inside, towerAt, roofs, biomeAt, slopeAt, solid, unsolid, regrow, setBump(f) { bump = f; }, smash, update, land: { N, CELL, HALF, LEVELS, LEAF, rough, rTex, biomes: B, H, nd, SL, hTex, nTex, bounds, texel, solids, small, big, giants, giantMat: bigMat, plantMat: plants.mesh.round.material, plants, grass, far, clamp, set fallen(f) { fallen = f; } }, uniforms: U, fog, sunDir, hemi, sun, size: S, common, resetMood: () => { mood = null; }, debug: () => ({ patches: count, plants: Object.fromEntries(plants.names.map(n => [n, plants.mesh[n].count])), far: far.mesh.clump.count, grass: grass.mesh.tuft.count, giants: Object.fromEntries(Object.entries(put).map(([k, v]) => [k, v.length])) }) };
 }
