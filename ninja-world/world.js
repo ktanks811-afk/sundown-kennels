@@ -195,7 +195,7 @@ export async function loadWorld(onProgress = () => {}) {
   const LOOK = new THREE.Vector3(), D = new THREE.Matrix4(), TC = new THREE.Color(), UP = { time: U.time };
   // Fills a circle around the camera, one square at a time, but only the squares it looks at. The shapes come in up to three sizes of work: each entry of kinds is { shapes, reach, cap }, where reach(name)
   // says up to how many squares away it is used; the last one takes the rest. It is filled anew when the camera has left its square, or has turned far enough
-  const TURN = 0.24; class Scatter {
+  const TURN = 0.16; class Scatter {
     constructor(kinds, cell, radius, gen, mat) {
       Object.assign(this, { cell, radius, gen, cache: new Map(), at: null, gone: [], wait: 0, all: [], yaw: 9, wide: 9 }); this.names = Object.keys(kinds.at(-1).shapes);
       const put = (geo, cap) => { const m = new THREE.InstancedMesh(geo, mat, cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.frustumCulled = false; m.count = 0; m.visible = false; group.add(m); this.all.push(m); return m; };
