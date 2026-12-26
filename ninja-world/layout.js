@@ -10,7 +10,7 @@ const $ = id => document.getElementById(id), KNOWN = o => o && typeof o === 'obj
 const act = k => `#acts [data-k="${k}"]`;
 const ITEMS = {
   f: { stick: '#stick', up: '#air [data-k=up]', fly: '#air [data-k=fly]', down: '#air [data-k=down]', guard: '#acts [data-h=guard]', charge: '#acts [data-h=charge]', ...Object.fromEntries(['attack', 'heavy', 'shot', 'dodge', 'vanish', 'special', 'power', 'ult', 't:0', 't:1', 't:2', 't:swap', 'demon', 'bone'].map(k => [k, act(k)])), auto: '#auto', tag: '#tagb', duo: '#duob', swapt: '#swapt', bite: '#bite', turned: '#turned', swap: '#swap' },
-  w: { stick: '#wpad', boost: '#boost', up: '#up', down: '#down', strike: '#strike', cast: '#cast', form: '#form', beast: '#beast', radio: '#dial', map: '#mini', lock: '#lockon', swap: '#swap' },
+  w: { stick: '#wpad', boost: '#boost', up: '#up', down: '#down', strike: '#strike', cast: '#cast', form: '#form', beast: '#beast', soul: '#soulgo', radio: '#dial', map: '#mini', lock: '#lockon', swap: '#swap' },
 };
 // what else is on the screen: it stays, and no button may lie on it. In a free fight the red lock button stands where Leave is in the others
 const FIXED = { f: ['#quit'], w: ['#wtop', '#wboard', '#callout'] }, SHOWN = { f: ['#quit', '#hud'], w: ['#wtop', '#where', '#wboard', '#callout'] };

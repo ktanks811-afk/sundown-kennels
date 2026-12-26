@@ -1,6 +1,6 @@
 // Game controllers (Xbox, PlayStation, Switch and others that report the standard layout). Polled once a frame, before the game steps.
 //   In a fight:    left stick move, X attack, Y heavy, A dodge, B shot, LB guard, RB vanish, LT charge, RT special, d-pad up power, d-pad left or right next weapon, down next item, View the ultimate, Start pause, right stick press the other weapon, in a tag team fight d-pad left swaps and right stick press attacks together, left stick press takes off or lands, right stick up and down in the air, and with LB held X, Y and B use the three powers and A lets the fight run by itself (auto.js)
-//   In the world:  left stick move, right stick look, A jump and up, B down, RT or RB boost, X attack, Y special, LB or d-pad up power, d-pad left or right next weapon, d-pad down next song, View map, Start top buttons and the radio
+//   In the world:  left stick move, right stick look, A jump and up, B down, RT or RB boost, X attack, Y special, LB held the soul move, d-pad up power, d-pad left or right next weapon, d-pad down next song, View map, Start top buttons and the radio
 //   Free fights:   left stick press in the world locks on. In the fight hold it for full speed; LB and left stick press lets go
 //   Everywhere else: stick or d-pad picks a button, A presses it, B goes back, right stick scrolls or turns the ninja
 import { shut } from './duel.js';
@@ -26,13 +26,13 @@ body.pad :is(#pad,#wpad,#keys,#moves,#swap,#swapt),body.pad :is(#pad,#wpad,#keys
 
 export function makePad(G, { dojo, first, world }) {
   const { view, sound } = G; document.head.append(Object.assign(document.createElement('style'), { textContent: CSS }));
-  let index = -1, was = [], stale = new Set(), screen = '', step = '', picked = null, at = null, chosen = false, top = false, wait = 0, going = '', lock = null;
+  let index = -1, was = [], stale = new Set(), screen = '', step = '', picked = null, at = null, chosen = false, top = false, wait = 0, going = '', lock = null, lbHeld = false;
   const using = on => { if (document.body.classList.contains('pad') === on) return; document.body.classList.toggle('pad', on); if (on) awake(); else { lock?.release().catch(() => {}); lock = null; } };
   // a phone goes to sleep when nobody touches it, and a controller does not count as touching
   const awake = () => { if (document.hidden || lock && !lock.released) return; navigator.wakeLock?.request('screen').then(l => { lock = l; }).catch(() => {}); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden && document.body.classList.contains('pad')) awake(); });
   addEventListener('pointerdown', () => { using(false); still(); }, true);
-  const still = () => { const e = world(), d = G.duel; if (e) Object.assign(e.pad, { x: 0, y: 0, lx: 0, ly: 0, up: false, down: false, boost: false }); if (d) Object.assign(d.pad, { x: 0, y: 0, rise: 0, guard: false, charge: false }); };
+  const still = () => { const e = world(), d = G.duel; if (lbHeld) { lbHeld = false; e?.stride.release(); } if (e) Object.assign(e.pad, { x: 0, y: 0, lx: 0, ly: 0, up: false, down: false, boost: false }); if (d) Object.assign(d.pad, { x: 0, y: 0, rise: 0, guard: false, charge: false }); };
   addEventListener('gamepaddisconnected', e => { if (e.gamepad.index !== index) return; index = -1; was = []; still(); using(false); G.duel?.pause(); });
 
   const pressed = b => !!b && (b.pressed || b.value > 0.5), tilt = (p, i) => { let x = p.axes[i] || 0, y = p.axes[i + 1] || 0; const l = Math.hypot(x, y); if (l < 0.2) return [0, 0]; const k = Math.min(1, (l - 0.2) / 0.75) / l; return [x * k, y * k]; };
@@ -74,7 +74,7 @@ export function makePad(G, { dojo, first, world }) {
       if (screen === 'scene') { G.story.steer(...(x || y ? [x, y] : [(down(RIGHT) ? 1 : 0) - (down(LEFT) ? 1 : 0), (down(DOWN) ? 1 : 0) - (down(UP) ? 1 : 0)])); if (hit(A) || hit(X)) G.story.press(); if (hit(B) || hit(START)) G.story.skip(); }
       else if (screen === 'fight') { for (const i in FIGHT) if (hit(+i)) d.fight.press(down(LB) && (+i === RT && d.fight.soulmind?.ready ? 'bite' : TECH[i]) || FIGHT[i]); const pair = !!d.fight.team; if (pair) for (const i in TEAM) if (hit(+i)) d.fight.press(TEAM[i]); if (hit(R3) && !pair) d.fight.press('t:swap'); if (d.foe?.free && hit(L3) && down(LB)) return void (e.crowd.lock(), was = now); d.pad.boost = !!d.foe?.free && down(L3); Object.assign(d.pad, { x, y: -y, rise: -ly, guard: down(LB), charge: down(LT) }); if (!down(LB)) { if (hit(LEFT) && !pair || hit(RIGHT)) d.swap(); if (hit(DOWN)) d.swapTool(); } if (hit(START)) d.pause(); }
       else if (screen === 'world') {
-        Object.assign(e.pad, { x, y, lx, ly, up: down(A), down: down(B) || down(LT), boost: down(RT) || down(RB) }); if (hit(A)) e.tap(); if (hit(R3)) e.ACT.beast(); if (hit(L3)) e.crowd.lock(); if (hit(X)) e.ACT.strike(); if (hit(Y)) e.ACT.cast(); if (hit(LB) || hit(UP)) e.ACT.form(); if (hit(LEFT) || hit(RIGHT)) e.ACT.swap(); if (hit(DOWN)) G.radio.next(); if (hit(VIEW)) e.atlas(); if (hit(START)) top = true;
+        Object.assign(e.pad, { x, y, lx, ly, up: down(A), down: down(B) || down(LT), boost: down(RT) || down(RB) }); if (hit(A)) e.tap(); if (hit(R3)) e.ACT.beast(); if (hit(L3)) e.crowd.lock(); if (hit(X)) e.ACT.strike(); if (hit(Y)) e.ACT.cast(); if (hit(LB)) { if (e.stride.natures().length) { e.stride.press(); lbHeld = true; } else e.ACT.form(); } if (lbHeld && !down(LB)) { lbHeld = false; e.stride.release(); } if (hit(UP)) e.ACT.form(); if (hit(LEFT) || hit(RIGHT)) e.ACT.swap(); if (hit(DOWN)) G.radio.next(); if (hit(VIEW)) e.atlas(); if (hit(START)) top = true;
       } else {
         settle(fresh); const way = down(UP) ? 'up' : down(DOWN) ? 'down' : down(LEFT) ? 'left' : down(RIGHT) ? 'right' : Math.hypot(x, y) < 0.45 ? '' : Math.abs(x) > Math.abs(y) ? (x < 0 ? 'left' : 'right') : y < 0 ? 'up' : 'down';
         if (!way) going = ''; else if (going !== 'held') { if (way !== going) { going = way; wait = 0.36; go(way); } else if ((wait -= dt) <= 0) { wait = 0.12; go(way); } }
