@@ -4,6 +4,7 @@
 //   crowd.step(dt, camera, mode)      mode: 'free', 'busy' (a menu is open), 'duel' or 'away' (nobody is shown)
 //   crowd.struck()                    the player hits out: somebody close takes it as a challenge, and true comes back
 //   crowd.lock()                      locks on to the one in the middle of the picture: a fight all over the map begins at once (roam.js); during it, lets go again
+//   crowd.ambush(reach)               a soul move ends among them (stride.js)
 //   crowd.blast(reach)                a special in the open: weak ones are blown away, strong ones want a fight
 //   crowd.paint(ctx), crowd.map(ctx)  on the small map and the big one
 // Who they are is in cast.js, the drawing of the many in figures.js. The closest ones are full ninjas; all others are figures.
@@ -241,6 +242,11 @@ export function makeCrowd(G, W) {
 
   const out = ids => { for (const id of ids) gone.set(id, [(gone.get(id)?.[0] || 0) + 1, net.now() + 150000]); net.send({ k: 'out', ids }); };
   const blow = (f, p) => { f.role = 'blown'; f.wait = 2.2; f.spin = 0; f.v = V(f.at.x - p.x, 0, f.at.z - p.z).normalize().multiplyScalar(24 + roll(f.seed, 1) * 14).setY(15 + roll(f.seed, 2) * 9); play(f, 'KnockOut'); spark(f.at, f.glow[0], true); };
+  // weak ones fly off, and count as beaten
+  const sweep = weak => {
+    const m = mine(); for (const f of weak) { if (f.mate) { f.mate.mate = null; f.mate.role = 'train'; f.mate.sky = false; f.mate.lean = 0; f.mate = null; } blow(f, pos); kos++; const roam = { tier: f.tier, rank: f.rank, race: f.race, breed: f.breed, el: f.el, size: 1 }, pay = payOf(roam, m), worth = Math.round(pay.worth[1] / 2); A().earn(Math.round(pay.purse[1] / 2)); const up = G.grind ? G.grind.ko({ race: f.race, breed: f.breed, el: f.el, level: f.level, worth }) : G.training.add(worth); if (up) banner(`Level ${up}!`, G.training.form.name); for (const n of G.kin.news()) banner(...n); }
+      if (net && weak.length) { net.send({ k: 'blow', ids: weak.map(f => f.id).slice(0, 20) }); out(weak.map(f => f.id).slice(0, 20)); } if (weak.length) { sound.play('ko'); banner(weak.length > 1 ? `${weak.length} blown away!` : `${weak[0].name} blown away!`, ''); }
+  };
   const api = {
     get bouts() { return near2; }, lifeOf, skip(s) { ahead += s; }, peace: false,      // for tests: skip, only offline, and peace, none of these fights
     server(n) { if (!n && !net) return; for (const k of [...rounds.keys()]) if (k !== 'me') scatter(k); for (const s of spots) if (s.folk && fight?.s !== s) forget(s); for (const L of flown.values()) L.forEach(leaveOut); flown.clear(); roamers.forEach((f, i) => { if (f) leaveOut(f); roamers[i] = null; }); gone.clear(); net = n; if (n) for (const [id, turn, until] of n.gone) gone.set(id, [turn, until]); scan = 0; },
@@ -268,8 +274,12 @@ export function makeCrowd(G, W) {
     struck() { if (!nearest || nearest.far > (nearest.sky ? 12 : 4.6)) return false; call(nearest); return true; },
     blast(reach) {
       if (!figs || fight) return; const y = W.facing(), m = mine(), hit = [...all()].filter(f => { const dx = f.at.x - pos.x, dz = f.at.z - pos.z, d = Math.hypot(dx, dz); return !f.dead && f.role !== 'blown' && d < reach && Math.abs(f.at.y - pos.y) < 14 && (d < 5 || (dx * Math.sin(y) + dz * Math.cos(y)) / d > 0.8); }), weak = hit.filter(f => f.rank <= m - 4 && f.tier < 2), strong = hit.filter(f => !weak.includes(f)).sort((a, b) => b.rank - a.rank)[0];
-      for (const f of weak) { if (f.mate) { f.mate.mate = null; f.mate.role = 'train'; f.mate.sky = false; f.mate.lean = 0; f.mate = null; } blow(f, pos); kos++; const roam = { tier: f.tier, rank: f.rank, race: f.race, breed: f.breed, el: f.el, size: 1 }, pay = payOf(roam, m), worth = Math.round(pay.worth[1] / 2); A().earn(Math.round(pay.purse[1] / 2)); const up = G.grind ? G.grind.ko({ race: f.race, breed: f.breed, el: f.el, level: f.level, worth }) : G.training.add(worth); if (up) banner(`Level ${up}!`, G.training.form.name); for (const n of G.kin.news()) banner(...n); }
-      if (net && weak.length) { net.send({ k: 'blow', ids: weak.map(f => f.id).slice(0, 20) }); out(weak.map(f => f.id).slice(0, 20)); } if (weak.length) { sound.play('ko'); banner(weak.length > 1 ? `${weak.length} blown away!` : `${weak[0].name} blown away!`, ''); } if (strong) setTimeout(() => { if (!strong.dead && !fight && strong.far < 60) call(strong); }, 700);
+      sweep(weak); if (strong) setTimeout(() => { if (!strong.dead && !fight && strong.far < 60) call(strong); }, 700);
+    },
+    // somebody breaks out right under them (stride.js): the weak fly off, the strongest of the others starts the fight hurt
+    ambush(reach) {
+      if (!figs || fight || going) return false; const m = mine(), hit = [...all()].filter(f => !f.dead && f.role !== 'blown' && !taken2(f) && Math.hypot(f.at.x - pos.x, f.at.z - pos.z) < reach && Math.abs(f.at.y - pos.y) < 9), weak = hit.filter(f => f.rank <= m - 4 && f.tier < 2), f = hit.filter(f => !weak.includes(f)).sort((a, b) => a.at.distanceTo(pos) - b.at.distanceTo(pos))[0]; sweep(weak);
+      if (f) { spark(f.at, f.glow[0], true); play(f, 'KnockOut'); setTimeout(() => { if (f.dead || fight || f.far > 60) return; f.hurt = { hp: Math.max(0.12, (f.hurt && clock - f.hurt.t < 45 ? f.hurt.hp : 1) - 0.18), t: clock }; duel1(f); }, 420); } return hit.length > 0;
     },
     lock, get target() { return target; }, duel1,
     leave() { nearest = target = null; btn.hidden = aimB.hidden = aim.hidden = true; for (const f of all()) free(f); root.visible = false; cool = 25; },

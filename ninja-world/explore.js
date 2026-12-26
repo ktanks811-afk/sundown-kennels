@@ -19,6 +19,7 @@ import { makeCamps } from './camps.js';
 import { makeEvents, ICON } from './events.js';
 import { makeSky, DUSK } from './weather.js';
 import { makeBeastForm } from './beast-form.js';
+import { makeStride } from './stride.js';
 import { makeTitans, TITAN_SIGN } from './titans.js';
 import { Pieces, Craters, lookOf } from './wreck.js';
 import { makeScars } from './scars.js';
@@ -31,7 +32,7 @@ const $ = id => document.getElementById(id), FISTS = { id: 'fists' }, KEY = 'nin
 export async function makeExplore(G, saved) {
   const A = G.armory, { hero, sound, fx, stage, view, camera: near, renderer, touch, calm } = G, canvas = renderer.domElement, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.8, 30000);
   const world = await loadWorld(), sky = makeSky({ world, scene, sound, calm }); scene.add(world.group); scene.fog = world.fog; await G.breathe(); const places = buildPlaces(world, scene); await G.breathe(); const rings = buildRivals(world), hall = buildHall(world), shop = buildShop(world, hall), market = makeMarket(G), camps = makeCamps(G, world, rings, hall, shop, G.campsKept), S = world.size, P = world.info.places;
-  let emoting = '', front = 0, brow = 1.9, active = false, play = null, stood = null; const duel = () => G.duel?.on, busyScreen = () => market.on || !!play || !!document.querySelector('dialog[open]') || $('atlas').classList.contains('on'), usable = () => active && !duel() && !busyScreen();
+  let stride = null, emoting = '', front = 0, brow = 1.9, active = false, play = null, stood = null; const duel = () => G.duel?.on, busyScreen = () => market.on || !!play || !!document.querySelector('dialog[open]') || $('atlas').classList.contains('on'), usable = () => active && !duel() && !busyScreen();
 
   // ---------- what the player has found is kept on this device
   let store = {}; try { store = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {} if (saved?.found) store = saved;
@@ -56,9 +57,9 @@ export async function makeExplore(G, saved) {
   const dropStick = () => { stick.id = null; stick.x = stick.y = 0; knob.style.transform = ''; pad.style.cssText = ''; }, release = e => { if (e.pointerId === stick.id) dropStick(); drag.delete(e.pointerId); pinch = 0; }; for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(n, release);
   canvas.addEventListener('wheel', e => { if (!usable()) return; e.preventDefault(); zoom = clamp(zoom * Math.exp(e.deltaY * 0.001), 0.5, 2.6); }, { passive: false });
   for (const n of ['up', 'down', 'boost']) { const b = $(n), on = v => e => { e.preventDefault(); if (v && n === 'up' && !hold.up) tapUp = true; hold[n] = v; b.classList.toggle('on', v); }; b.addEventListener('pointerdown', e => { try { b.setPointerCapture(e.pointerId); } catch {} on(true)(e); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, on(false)); }
-  const letGo = () => { dropStick(); drag.clear(); pinch = 0; tapUp = false; Object.assign(joy, { x: 0, y: 0, lx: 0, ly: 0, up: false, down: false, boost: false }); for (const k in keys) keys[k] = false; for (const k in hold) { hold[k] = false; $(k).classList.remove('on'); } };
+  const letGo = () => { stride?.stop(); dropStick(); drag.clear(); pinch = 0; tapUp = false; Object.assign(joy, { x: 0, y: 0, lx: 0, ly: 0, up: false, down: false, boost: false }); for (const k in keys) keys[k] = false; for (const k in hold) { hold[k] = false; $(k).classList.remove('on'); } };
   for (const n of ['strike', 'cast', 'form']) { const b = $(n); b.addEventListener('pointerdown', e => { e.preventDefault(); ACT[n](); }); b.addEventListener('click', e => { if (e.detail === 0) ACT[n](); }); }
-  addEventListener('keydown', e => { if (!active || duel() || e.repeat || e.metaKey || e.ctrlKey && e.code !== 'ControlLeft' || document.querySelector('dialog[open]')) return; if (e.code === 'KeyM') { $('atlas').classList.contains('on') ? shutMap() : atlas(); return; } if (e.code === 'Escape') shutMap(); if (busyScreen()) return; if (e.code === 'Space') { e.preventDefault(); tapUp = true; } const a = { KeyJ: 'strike', KeyU: 'cast', KeyP: 'form', KeyQ: 'swap', KeyB: 'beast', KeyL: 'lock' }[e.code]; if (a) ACT[a](); keys[e.code] = true; }); addEventListener('keyup', e => { keys[e.code] = false; }); addEventListener('blur', letGo);
+  addEventListener('keydown', e => { if (!active || duel() || e.repeat || e.metaKey || e.ctrlKey && e.code !== 'ControlLeft' || document.querySelector('dialog[open]')) return; if (e.code === 'KeyM') { $('atlas').classList.contains('on') ? shutMap() : atlas(); return; } if (e.code === 'Escape') shutMap(); if (busyScreen()) return; if (e.code === 'Space') { e.preventDefault(); tapUp = true; } const a = { KeyJ: 'strike', KeyU: 'cast', KeyP: 'form', KeyQ: 'swap', KeyB: 'beast', KeyL: 'lock' }[e.code]; if (a) ACT[a](); if (e.code === 'KeyF') stride.press(); keys[e.code] = true; }); addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyF') stride.release(); }); addEventListener('blur', letGo);
   pad.classList.toggle('off', !touch);
 
   // ---------- speed lines, rings and dust
@@ -72,7 +73,7 @@ export async function makeExplore(G, saved) {
   const puff = (x, y, z, s, v, c) => { const i = dn++ % NP, d = DP[i]; d.p.set(x, y, z); d.v.set((Math.random() - 0.5) * v, Math.random() * v * 0.6, (Math.random() - 0.5) * v); d.t = 0; d.s = s; dust.setColorAt(i, DC.set(c)); dust.instanceColor.needsUpdate = true; };
 
   // ---------- the ninja. The body stays near the stage's origin at `seat`, and `base` says where that origin lies in the world, so cloth and effects never lose precision.
-  const Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0), seat = new THREE.Vector3(), base = new THREE.Vector3(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.Vector3(), dir = new THREE.Vector3(), eye = new THREE.Vector3(), slip = new THREE.Vector3(), slide = new THREE.Vector3(); let dist = 9, speed = 0, boosting = false, wake = 0, far = 0, shake = 0, tip = 0, clock = 0, acting = false, casting = 0, leaping = false, aside = 0;
+  const Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0), seat = new THREE.Vector3(), base = new THREE.Vector3(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.Vector3(), dir = new THREE.Vector3(), eye = new THREE.Vector3(), slip = new THREE.Vector3(), slide = new THREE.Vector3(); let flips = 0, dist = 9, speed = 0, boosting = false, wake = 0, far = 0, shake = 0, tip = 0, clock = 0, acting = false, casting = 0, leaping = false, aside = 0;
   const resting = () => !!emoting && hero.current === emoting && emoteEnd(emoting) === Infinity, busy = () => hero.transforming || acting && !hero.moves[hero.current].loop && !resting(), act = n => { if (busy() || resting()) return; acting = leaping = false; hero.rest = n; if (hero.current !== n) hero.play(n); };
   // the last blow of a special flies on, or tears the ground open, in the direction the player looks (scars.js). A level 1 form leaves a hole of 16 m, the last ones over 50
   const might = (n, level) => { const f = n.form, p = f ? f.race ? 0.35 + 0.65 * Math.min(1, f.rank / 30) : Math.min(1, f.level / 300) : level / 1200; return 15 + 38 * p ** 0.65; }, tints = n => [...(n.form?.glow || G.glow || ['#ffb050', '#ffffff'])];
@@ -99,6 +100,7 @@ export async function makeExplore(G, saved) {
     sinceLook += dt; if (sinceLook > 0.9 && ix) yaw -= ix * Math.abs(ix) * dt * (flying ? 0.95 : 1.25);
     const tilt = Math.abs(pitch + 0.10) < 0.12 ? 0 : pitch + 0.10 - 0.12 * Math.sign(pitch + 0.10); fwd.set(Math.sin(yaw), 0, Math.cos(yaw)); side.set(-Math.cos(yaw), 0, Math.sin(yaw));
     const ridden = titans.ride(dt, { ix, iy, up, down, fast, jump: tapUp }); if (ridden) { boosting = false; leaping = false; tapUp = false; lean = roll = 0; speed = vel.length(); far = 99; act(ridden); return; }
+    const run = stride.ride(dt, { ix, iy, up, down, fast, tilt, fwd, side }); if (run) { boosting = false; if (!run.flip) leaping = false; tapUp = false; flying = !!run.high; speed = vel.length(); far = run.far; lean = damp(lean, run.lean, 14, dt); roll = damp(roll, run.roll, 7, dt); if (!run.flip && !(flips > clock)) act(run.clip); return; }
     const stand = (wild, y = pos.y) => wild ? world.floorAt(pos.x, pos.z, y) : world.footing(pos.x, pos.z, y), floor = Math.max(0, stand(false)), ground = pos.y - floor;
     if (flying) {
       const top = fast ? 270 : 78; want.set(0, 0, 0).addScaledVector(fwd, iy * Math.cos(tilt)).addScaledVector(side, ix); want.y = iy * Math.sin(tilt); want.multiplyScalar(top); if (up) want.y += fast ? 130 : 48; if (down) want.y -= fast ? 170 : 58;
@@ -137,14 +139,14 @@ export async function makeExplore(G, saved) {
     const k = aura.material.uniforms.k; k.value = damp(k.value, boosting && speed > 30 ? 1 : 0, 7, dt); aura.visible = k.value > 0.02; if (aura.visible) { aura.material.uniforms.c.value.copy(hero.color); aura.position.copy(pos).y += 1; aura.quaternion.setFromUnitVectors(Z, dir.copy(vel).normalize()); }
     world.uniforms.shade.value.set(pos.x, pos.z, 0.9 + far * 0.03, clamp(0.5 - far * 0.008, 0, 0.5));
   };
-  const ground = () => { const g = Math.max(0.6, world.heightAt(camera.position.x, camera.position.z) + 0.9); if (camera.position.y < g) camera.position.y = g; const t = world.towerAt(camera.position.x, camera.position.z, pos.y) + 0.9; if (camera.position.y < t && t - camera.position.y < dist + 3) camera.position.y = t; world.pushOut(camera.position, 0.4); hall.keep(camera.position, pos); shop.keep(camera.position, pos); };
+  const ground = () => { const deep = stride.deep, g = Math.max(deep ? -44 : 0.6, world.heightAt(camera.position.x, camera.position.z) + 0.9); if (camera.position.y < g) camera.position.y = g; if (deep && camera.position.y > -0.5) camera.position.y = -0.5; if (stride.ghost) return; const t = world.towerAt(camera.position.x, camera.position.z, pos.y) + 0.9; if (camera.position.y < t && t - camera.position.y < dist + 3) camera.position.y = t; world.pushOut(camera.position, 0.4); hall.keep(camera.position, pos); shop.keep(camera.position, pos); };
   // a rock or a mound between the camera and the player: the camera comes in front of it at once, and drifts back when the view is free
-  let open = 1; const peek = dt => {
+  let open = 1; const peek = dt => { if (stride.ghost) { open = 1; return; }
     const c = camera.position, d = c.distanceTo(eye), n = Math.ceil(d / 0.8); let free = 1; for (let i = 1; i <= n + 1 && free === 1; i++) { V2.copy(eye).lerp(c, i / n); if (world.near(V2.x, V2.z).some(s => s.giant && world.inside(s, V2.x, V2.y - 0.6, V2.z))) free = Math.max(1.6 / d, (i - 1.6) / n); }
     open = free < open ? free : damp(open, free, 3, dt); if (open < 0.999) c.lerpVectors(eye, V2.copy(c), Math.min(1, open));
   };
   const chase = dt => {
-    dist = damp(dist, (flying ? 9 + Math.min(speed, 270) * 0.024 : 6.8) * zoom * (camera.aspect < 0.8 ? 1.12 : 1) * (emoting ? 0.6 : 1), 4, dt); brow = damp(brow, emoting ? 1.25 : 1.9, 4, dt); const fov = (camera.aspect < 0.8 ? 68 : 58) + (calm ? 0 : clamp((speed - 60) / 210, 0, 1) * 18); if (Math.abs(fov - camera.fov) > 0.02) { camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); }
+    dist = damp(dist, (stride.on ? 13 + Math.min(speed, 270) * 0.022 : flying ? 9 + Math.min(speed, 270) * 0.024 : 6.8) * zoom * (camera.aspect < 0.8 ? 1.12 : 1) * (emoting ? 0.6 : 1), 4, dt); brow = damp(brow, emoting ? 1.25 : 1.9, 4, dt); const fov = (camera.aspect < 0.8 ? 68 : 58) + (calm ? 0 : clamp((speed - 60) / 210, 0, 1) * 18); if (Math.abs(fov - camera.fov) > 0.02) { camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); }
     /* beside a dummy the camera swings round, so the player does not hide it */ const cp = Math.cos(pitch), sp = Math.sin(pitch); aside = damp(aside, hall.near(pos, 3.2) ? 0.62 : 0, 3, dt); const cy = yaw + aside; dir.set(Math.sin(cy) * cp, sp, Math.cos(cy) * cp); slide.multiplyScalar(Math.exp(-dt * 7)); eye.copy(pos).add(slide); eye.y += brow; camera.position.copy(eye).addScaledVector(dir, -dist).y += dist * 0.09; ground(); peek(dt);
     camera.lookAt(eye.x + dir.x * 40, eye.y + dir.y * 40, eye.z + dir.z * 40); if (!calm) camera.rotateZ(tip = damp(tip, -roll * 0.32, 5, dt)); shake *= Math.exp(-dt * 6); if (shake > 0.01) { camera.position.x += Math.sin(clock * 71) * shake * 0.2; camera.position.y += Math.sin(clock * 83) * shake * 0.2; }
   };
@@ -260,6 +262,12 @@ export async function makeExplore(G, saved) {
   for (const n of ['strike', 'cast']) { const own = ACT[n]; ACT[n] = () => beast.on ? usable() && beast[n]() : own(); }
   { const { form, swap } = ACT; ACT.form = () => { if (!beast.on) form(); }; ACT.swap = () => { if (!beast.on) swap(); }; ACT.beast = () => beast.toggle(); }
 
+  // ---------- what the souls in the blood do to the way one moves (stride.js)
+  stride = makeStride(G, { world, scene, camera, pos, vel, puff, hoop, pieces, craters, sky, smash, banner, scars: () => scars, dust: (x, z) => DUST[world.biomeAt(x, z)], quiet: quietHere, usable: () => usable() && !dueling, free: () => !titans.on && !beast.on && casting <= 0 && !hero.transforming && !G.story?.on, shakeBy(v) { if (!calm) shake = Math.max(shake, v); }, get facing() { return facing; }, set facing(v) { facing = v; }, ambush: reach => crowd.ambush(reach),
+    begin() { A.solo.end(); acting = leaping = boosting = false; emoting = ''; hero.speed = 1; }, flip() { flips = clock + 0.45; hero.speed = 1; },
+    done(hop2) { flying = !hop2; lean = roll = 0; acting = false; hop = 0; hero.speed = 1; hero.rest = 'Idle'; if (hop2) { leaping = true; hero.play('Backflip'); } } });
+  for (const n of ['strike', 'cast', 'form', 'swap', 'beast', 'lock']) { const own = ACT[n]; if (own) ACT[n] = () => { if (n === 'strike' && stride.on) return stride.finish(); stride.stop(); own(); }; }
+
   // ---------- small round map and the big one
   const mini = new Image(); mini.src = 'mini.jpg'; const mc = $('mini').firstElementChild, mx = mc.getContext('2d'); let mt = 0; const tag = r => G.beaten.has(r.i) ? '#ffd23f' : '#c04dff';
   // the dojo, the shop and the place the GPS leads to stay on the rim when they are further away than the small map shows
@@ -327,14 +335,14 @@ export async function makeExplore(G, saved) {
   if (store.gps) { const p = pins.find(([p]) => keyOf(p) === store.gps)?.[0]; if (p) gps.to(p); }
   if (!goBack(store)) visit(P[0]);
 
-  ACT.lock = () => { if (usable()) crowd.lock(); };
+  ACT.lock = () => { if (usable()) { stride.stop(); crowd.lock(); } };
   // ---------- every frame
   let saveT = 5;
   const size = () => { camera.aspect = view.w / view.h; camera.updateProjectionMatrix(); }; size(); count();
   return {
     land: world.group, crowd, grounds, omen,
     calm: () => !beast.on && usable() && !flying && !dueling && speed < 1 && casting <= 0,
-    get seen() { return [found.size, P.length, got.size, places.scrolls.length]; }, beast, world, light, scars, places, rings, airOf, camps, titans, raid, sparks, sky, versus, hoop, cast, emote, get playing() { return play; }, join, banner, hall, shop, market, gps, trade, puff, scene, camera, pos, vel, stick, hold, pad: joy, atlas, visit, state, save, size, ACT, events, challenge, halt(p) { letGo(); vel.set(0, 0, 0); speed = 0; if (p) { facing = yaw = Math.atan2(p.x - pos.x, p.z - pos.z); pitch = -0.02; } }, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
+    get seen() { return [found.size, P.length, got.size, places.scrolls.length]; }, beast, stride, world, light, scars, places, rings, airOf, camps, titans, raid, sparks, sky, versus, hoop, cast, emote, get playing() { return play; }, join, banner, hall, shop, market, gps, trade, puff, scene, camera, pos, vel, stick, hold, pad: joy, atlas, visit, state, save, size, ACT, events, challenge, halt(p) { letGo(); vel.set(0, 0, 0); speed = 0; if (p) { facing = yaw = Math.atan2(p.x - pos.x, p.z - pos.z); pitch = -0.02; } }, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
     enter() { active = true; document.body.classList.add('world'); hero.show(true); hero.aura.dim = 0.7; if (hero.form) hero.powerDown(); acting = leaping = false; casting = 0; seat.set(0, 0, 0); hero.rest = 'Idle'; hero.play('Idle'); hook(); count(); A.refresh(); worn = null; left = away() < 5; world.resetMood(); },
     exit() { beast.end(true); sky.quiet(); omen.clear(); crowd.leave(); camps.hide(); market.close(); A.solo.end(); if (A.foe?.chain) A.foe.chain.root.position.set(0, 0, 0); G.online?.quit(); if (dueling) G.duel.leave(); events.leave(); titans.leave(); scars.finish(); save(); letGo(); shutMap(); active = false; fx.clear(); document.body.classList.remove('world'); hero.aura.dim = 1; if (hero.form) hero.powerDown(); },
     refresh() { count(); paintBeams(); },
@@ -347,9 +355,10 @@ export async function makeExplore(G, saved) {
       else if (market.on) { market.step(dt, camera); if (market.on) { camera.position.add(base); effects(dt); } }
       else if (beast.on) { ridden(dt); effects(dt); titans.step(dt, busyScreen()); titans.frame(dt, camera); gps.step(dt, { pos, yaw, flying, speed }); drawMini(dt); }
       else { if (busyScreen()) { vel.set(0, 0, 0); speed = 0; } else move(dt); body(dt); chase(dt); effects(dt); titans.step(dt, busyScreen()); titans.frame(dt, camera); if (!titans.on && !G.story?.racing) meet(dt); if (!document.querySelector('dialog[open]')) { if (!titans.on && !G.story?.racing) browse(); gps.step(dt, { pos, yaw, flying, speed }); drawMini(dt); } }
+      stride.step(dt);
       crowd.step(dt, camera, play || market.on || G.story?.racing ? 'away' : dueling ? crowd.fight ? 'duel' : 'away' : beast.on || titans.on || busyScreen() ? 'busy' : 'free');
       G.online?.step(dt, base, camera, !!dueling || busyScreen());
-      G.dojo.flash(dt, camera); notice(dt); collect(dt); events.step(dt, camera, !!dueling || busyScreen() || titans.on || !!G.story?.racing); scars.step(dt); grounds.step(dt); hall.update(dt); shop.update(dt, camera.position); sky.step(dt, camera, market.on || hall.inside(pos) || shop.inside(pos)); if (market.on) Object.assign(world.light, { sun: Math.max(0.85, world.light.sun), amb: Math.max(0.95, world.light.amb) }); omen.step(dt, !!dueling, !market.on && !play && !hall.inside(pos)); world.update(dt, camera); places.update(dt, camera); stage.outdoors(world, dueling ? G.duel.fight.hero.pos : market.on || play ? hero.object.position : seat, sunny = damp(sunny, light.shadeAt(pos.x, pos.y, pos.z), 9, dt));
+      G.dojo.flash(dt, camera); notice(dt); collect(dt); events.step(dt, camera, !!dueling || busyScreen() || titans.on || !!G.story?.racing); scars.step(dt); grounds.step(dt); hall.update(dt); shop.update(dt, camera.position); sky.step(dt, camera, market.on || hall.inside(pos) || shop.inside(pos)); if (market.on) Object.assign(world.light, { sun: Math.max(0.85, world.light.sun), amb: Math.max(0.95, world.light.amb) }); omen.step(dt, !!dueling, !market.on && !play && !hall.inside(pos)); world.update(dt, camera); stride.under(camera); places.update(dt, camera); stage.outdoors(world, dueling ? G.duel.fight.hero.pos : market.on || play ? hero.object.position : seat, sunny = damp(sunny, light.shadeAt(pos.x, pos.y, pos.z), 9, dt));
       if (!beast.on) beast.idle(dt);
       if ((saveT -= dt) < 0 && !dueling) { saveT = 5; save(); }
     },
