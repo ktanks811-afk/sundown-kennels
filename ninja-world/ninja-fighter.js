@@ -15,6 +15,7 @@
 // loadNinja(null, { from: ninja, moves: ninja }) makes another one from what is already loaded, for other players.
 // The character faces +Z, stands on y = 0 and is about 2 units tall.
 import * as THREE from 'three';
+import { GU } from './gleam.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as copyRig } from 'three/addons/utils/SkeletonUtils.js';
 import { FORMS, FormFX, calmAura } from './ninja-forms.js';
@@ -56,7 +57,7 @@ function outline(mesh, width, color, sway, thin, drape) {
 
 // Recolours the outfit by finding the navy, crimson and gold parts of the texture. `mixIn` fades between the old and new set.
 function recolour(shader, u) {
-  Object.assign(shader.uniforms, u);
+  Object.assign(shader.uniforms, GU, u);
   shader.vertexShader = 'varying vec3 vAt,vAtN;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt=position;vAtN=normal;');
   shader.fragmentShader = LOOK + TEXTILE + WEAR + MARKS + 'varying vec3 vAt,vAtN;uniform vec3 cloth0,cloth1,cloth2;uniform float mixIn;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
     { vec3 k = diffuseColor.rgb; float top = max(k.r, max(k.g, k.b)) + 1e-4; vec3 n = k / top;

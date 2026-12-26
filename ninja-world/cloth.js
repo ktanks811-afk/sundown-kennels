@@ -4,6 +4,7 @@
 //   SWING, swung(shader, u)    the same movement in a vertex shader, so the cloth and its ink line stay together
 //   LOOK, FOLDS, SHINE         creases, stitches, weave and metal, drawn in the pixel shader from the place on the body
 import * as THREE from 'three';
+import { GLEAM } from './gleam.js';
 
 // which pieces crease like cloth: 0 is hard armour, 1 is a loose shirt
 const SOFT = { top: 1, legs: 1, belt: .8, neck: .7, arms: .4, feet: .35 };
@@ -69,7 +70,7 @@ export function swung(s, u) {
 }
 
 // ---------- the look. `softK` is how much a pixel creases and `metalK` how much it shines; the colour part of each shader sets them.
-export const LOOK = `float softK=0.,metalK=0.,sheenK=0.;vec3 crease=vec3(0.);
+export const LOOK = GLEAM + `float softK=0.,metalK=0.,sheenK=0.;vec3 crease=vec3(0.);
 float nh(vec3 p){p=fract(p*vec3(.1031,.1137,.0973));p+=dot(p,p.yzx+19.19);return fract((p.x+p.y)*p.z);}
 vec4 folds(vec3 x){vec3 i=floor(x),f=fract(x),u=f*f*(3.-2.*f),d=6.*f*(1.-f);float a=nh(i),b=nh(i+vec3(1,0,0)),c=nh(i+vec3(0,1,0)),e=nh(i+vec3(1,1,0)),g=nh(i+vec3(0,0,1)),h=nh(i+vec3(1,0,1)),j=nh(i+vec3(0,1,1)),k=nh(i+vec3(1));
   float k1=b-a,k2=c-a,k3=g-a,k4=a-b-c+e,k5=a-c-g+j,k6=a-b-g+h,k7=b+c+g-a-e-h-j+k;return vec4(a+k1*u.x+k2*u.y+k3*u.z+k4*u.x*u.y+k5*u.y*u.z+k6*u.z*u.x+k7*u.x*u.y*u.z,d*vec3(k1+k4*u.y+k6*u.z+k7*u.y*u.z,k2+k5*u.z+k4*u.x+k7*u.z*u.x,k3+k6*u.x+k5*u.y+k7*u.x*u.y));}
@@ -94,5 +95,7 @@ export const TEXTILE = `vec3 textile(vec3 c,vec3 p,float hang,float ripple,float
 export const FOLDS = `if(softK>.01){vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1);vec3 g=sign(dt)*(crease.x*r1+crease.y*r2);normal=normalize(abs(dt)*normal-min(.050*softK,.085)*g);}`;
 // last: a hard anime glint on metal, a soft one on silk trim, and light along the upper edge
 export const SHINE = `{vec3 V=normalize(vViewPosition);float hi=dot(normal,normalize(V+vec3(-.45,.85,.25))),e=1.-max(0.,dot(normal,V));
-  float glint=smoothstep(.955,.965,hi)+.42*smoothstep(.80,.815,hi)*(1.-smoothstep(.885,.90,hi));outgoingLight+=metalK*glint*(diffuseColor.rgb*.8+.25)+sheenK*smoothstep(.90,.93,hi)*(diffuseColor.rgb*.45+.04);
+  float glint=smoothstep(.955,.965,hi)+.42*smoothstep(.80,.815,hi)*(1.-smoothstep(.885,.90,hi));if(metalK>.01){vec3 N=normalize((vec4(normal,0.)*viewMatrix).xyz),W=normalize((vec4(V,0.)*viewMatrix).xyz);outgoingLight=outgoingLight*(1.-.55*metalK)+metalK*1.15*shineOf(N,W,diffuseColor.rgb*.85+.10,1.,.30,1.);}
+  outgoingLight+=metalK*.6*glint*(diffuseColor.rgb*.8+.25)+sheenK*smoothstep(.90,.93,hi)*(diffuseColor.rgb*.45+.04);
+  outgoingLight+=softK*.30*(diffuseColor.rgb*.7+.03)*gHi*pow(e,3.)*smoothstep(-.5,.6,normal.y);
   outgoingLight+=diffuseColor.rgb*.55*smoothstep(.60,.66,e)*smoothstep(.05,.45,normal.y*.8-normal.x*.5);}`;
