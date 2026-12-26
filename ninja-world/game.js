@@ -15,7 +15,7 @@ const start = async saved => { try {
   // view.left and view.right are the strips beside the camera cutout: the picture covers them, the buttons stay out.
   const view = { turned: false, w: 1, h: 1, left: 0, right: 0, x: e => view.turned ? e.clientY : e.clientX, y: e => view.turned ? innerWidth - e.clientX : e.clientY };
   const measure = () => { view.turned = touch && innerHeight > innerWidth && innerWidth < 600; view.w = view.turned ? innerHeight : innerWidth; view.h = view.turned ? innerWidth : innerHeight; game.classList.toggle('turned', view.turned); game.style.width = view.w + 'px'; game.style.height = view.h + 'px';
-    const s = getComputedStyle($('edges')); view.left = parseFloat(view.turned ? s.paddingTop : s.paddingLeft) || 0; view.right = parseFloat(view.turned ? s.paddingBottom : s.paddingRight) || 0; game.style.setProperty('--l', view.left + 'px'); game.style.setProperty('--r', view.right + 'px'); }; measure();
+    const s = getComputedStyle($('edges')); view.left = parseFloat(view.turned ? s.paddingTop : s.paddingLeft) || 0; view.right = parseFloat(view.turned ? s.paddingBottom : s.paddingRight) || 0; game.style.setProperty('--l', view.left + 'px'); game.style.setProperty('--r', view.right + 'px'); game.style.setProperty('--t', (parseFloat(view.turned ? s.paddingRight : s.paddingTop) || 0) + 'px'); }; measure();
   // how far each part of the game has come, and its share of the loading bar
   const SHARE = { hero: 30, rival: 16, clothes: 32, world: 16, warm: 6 }, come = {}, loaded = (part, k) => { come[part] = Math.max(come[part] || 0, Math.min(1, k)); $('bar').firstElementChild.style.width = Object.entries(come).reduce((s, [p, k]) => s + SHARE[p] * k, 4) + '%'; };
   const breathe = () => new Promise(r => setTimeout(r, 20));
