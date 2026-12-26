@@ -1,5 +1,6 @@
 // Small helpers for building low-poly props: every part goes into one mesh with painted vertex colours.
 import * as THREE from 'three';
+import { LU, LIGHT, NOISE } from './light.js';
 export const rng = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const C = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
 export const xf = (x = 0, y = 0, z = 0, ry = 0, s = 1, rx = 0, rz = 0) => new THREE.Matrix4().compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), Array.isArray(s) ? S.set(...s) : S.setScalar(s));
@@ -35,11 +36,12 @@ export class Kit {
   }
 }
 // One painted material for all props. far/near make instanced copies grow in and out instead of popping.
-export function propMaterial({ near = 0, far = 0, wind = 0, uniforms = {}, side = THREE.FrontSide } = {}) {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side });
+// tall: it throws its own long shadow in the picture of the whole land (light.js), so it must not stand in it.
+export function propMaterial({ near = 0, far = 0, wind = 0, uniforms = {}, side = THREE.FrontSide, tall = false } = {}) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side }); m.userData.prop = true;
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, uniforms);
-    s.vertexShader = 'attribute float tint;varying float vGlow;uniform float time;\n' + s.vertexShader.replace('#include <color_vertex>', `vGlow = tint < 0. ? 1. : 0.; vColor = vec4(color, 1.);
+    Object.assign(s.uniforms, LU, uniforms);
+    s.vertexShader = 'attribute float tint;varying float vGlow;varying vec3 vAt;uniform float time;uniform vec3 origin;\n' + s.vertexShader.replace('#include <color_vertex>', `vGlow = tint < 0. ? 1. : 0.; vColor = vec4(color, 1.);
       #ifdef USE_INSTANCING_COLOR
       vColor.rgb *= mix(vec3(1.), instanceColor.rgb, max(tint, 0.));
       #endif`).replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -47,8 +49,14 @@ export function propMaterial({ near = 0, far = 0, wind = 0, uniforms = {}, side 
       { vec3 at = instanceMatrix[3].xyz; float d = distance(at.xz, cameraPosition.xz);
         ${far ? `transformed *= 1. - smoothstep(${(far * 0.86).toFixed(1)}, ${far.toFixed(1)}, d);` : ''} ${near ? `transformed *= smoothstep(${(near * 0.86).toFixed(1)}, ${near.toFixed(1)}, d);` : ''}
         ${wind ? `float w = position.y * position.y * ${wind.toFixed(4)}; transformed.x += w * sin(time * 1.7 + at.x * .05 + at.z * .03); transformed.z += w * .6 * sin(time * 1.3 + at.z * .06);` : ''} }
-      #endif`);
-    s.fragmentShader = 'varying float vGlow;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vColor.rgb * 1.15, vGlow);\n#include <opaque_fragment>');
+      #endif`).replace('#include <project_vertex>', `#include <project_vertex>
+      { vec4 q = vec4(transformed, 1.);
+      #ifdef USE_INSTANCING
+      q = instanceMatrix * q;
+      #endif
+      vAt = (modelMatrix * q).xyz + origin; }`);
+    s.fragmentShader = `varying float vGlow;varying vec3 vAt;uniform float time;uniform vec3 sunDir,sunCol;${NOISE}\n${LIGHT}\n` + s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      if (lK.x + lK.y + lK.z > 0.) { vec4 l = landAt(vAt); float s = sunOn(vAt, l, ${tall}); reflectedLight.directDiffuse *= s; float up = dot(normal, mat3(viewMatrix) * vec3(0., 1., 0.)); reflectedLight.directDiffuse += diffuseColor.rgb * sunCol * dance(vAt, clamp(up, 0., 1.), l.a, distance(vAt, cameraPosition + origin)) * s * .5; }`).replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vColor.rgb * 1.15, vGlow);\n#include <opaque_fragment>\ngl_FragColor.a = 1. - vGlow * .7;');
   };
-  m.customProgramCacheKey = () => [near, far, wind].join(); return m;
+  m.customProgramCacheKey = () => [near, far, wind, tall].join(); return m;
 }

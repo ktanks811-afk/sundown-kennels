@@ -17,7 +17,7 @@ export function makeStage() {
       #include <colorspace_fragment>
       }` }));
   const hemi = new THREE.HemisphereLight('#ffe9d2', '#7a4a6a', 1.5), sun = new THREE.DirectionalLight('#fff1dc', 2.5), sunAt = new THREE.Vector3(-2.5, 5, 4);
-  sun.position.copy(sunAt); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.normalBias = 0.03; scene.add(hemi, sun, sun.target);
+  sun.position.copy(sunAt); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.normalBias = 0.03; sun.shadow.radius = 2.5; scene.add(hemi, sun, sun.target);
   const shadowSize = wide => { Object.assign(sun.shadow.camera, wide ? { left: -6, right: 6, top: 6, bottom: -6 } : { left: -2, right: 2, top: 3, bottom: -1.5 }); sun.shadow.camera.updateProjectionMatrix(); }; shadowSize(false);
 
   // canyon floor and rock towers
@@ -52,8 +52,9 @@ export function makeStage() {
       if (fighting) towers.position.copy(ground.position); else towers.position.copy(at); sky.position.copy(at); sun.position.copy(at).add(sunAt); sun.target.position.copy(at);
     },
     // light for the open world, matched to the region
-    outdoors(world, at, duel) {
-      canyon.visible = false; catcher.visible = duel; scene.fog.near = 1e6; scene.fog.far = 2e6; hemi.color.copy(world.hemi.color); hemi.groundColor.copy(world.hemi.groundColor); hemi.intensity = Math.max(0.85, world.hemi.intensity); sun.color.copy(world.sun.color); sun.intensity = Math.max(0.55, world.sun.intensity);
+    outdoors(world, at, shade = 1) {
+      // the land and everything built on it take the fighters' shadow themselves (light.js); shade: how much sun gets to where they stand
+      canyon.visible = false; catcher.visible = false; scene.fog.near = 1e6; scene.fog.far = 2e6; hemi.color.copy(world.hemi.color); hemi.groundColor.copy(world.hemi.groundColor); hemi.intensity = Math.max(0.85, world.hemi.intensity); sun.color.copy(world.sun.color); sun.intensity = Math.max(0.55, world.sun.intensity * (0.30 + 0.70 * shade));
       sun.position.copy(at).addScaledVector(world.sunDir, 7); sun.target.position.copy(at);
     },
   };

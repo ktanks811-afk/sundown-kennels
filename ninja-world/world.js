@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { Kit, propMaterial, rng, xf } from './kit.js';
 import { Shape, Roofs } from './surface.js';
+import { LU, LIGHT, NOISE } from './light.js';
 import { tile, TILE, FINE, SLOPE } from './relief.js';
 
 const image = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Could not load ' + src)); i.src = src; });
@@ -64,12 +65,11 @@ export async function loadWorld(onProgress = () => {}) {
 
   // ---------- shared shading
   const sunDir = new THREE.Vector3(...info.sun), group = new THREE.Group();
-  const U = { time: { value: 0 }, sunDir: { value: sunDir }, hor: { value: MOOD[1][0].clone() }, mid: { value: MOOD[1][1].clone() }, top: { value: MOOD[1][2].clone() }, sunCol: { value: MOOD[1][3].clone() }, haze: { value: 0.000165 }, hMap: { value: hTex }, nMap: { value: nTex }, gMap: { value: gTex }, rMap: { value: rTex }, fMap: { value: fTex }, eye: { value: 100 }, shade: { value: new THREE.Vector4(0, 0, 1, 0) }, amb: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, omen: { value: new THREE.Vector4(1, 1, 1, 0) }, waves: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
+  LU.sunDir.value = sunDir; const U = { ...LU, mirror: { value: null }, mirM: { value: new THREE.Matrix4() }, mirK: { value: 0 }, hor: { value: MOOD[1][0].clone() }, mid: { value: MOOD[1][1].clone() }, top: { value: MOOD[1][2].clone() }, haze: { value: 0.000165 }, hMap: { value: hTex }, nMap: { value: nTex }, gMap: { value: gTex }, rMap: { value: rTex }, fMap: { value: fTex }, eye: { value: 100 }, shade: { value: new THREE.Vector4(0, 0, 1, 0) }, amb: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, omen: { value: new THREE.Vector4(1, 1, 1, 0) }, waves: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
     // the newest scars still glow: from (x, z) to (x, z), then width and strength, then colour. part: a strip of sea pushed aside, from, to, and its half width
     hot: { value: [0, 1, 2].map(() => new THREE.Vector4(1e6, 1e6, 1e6, 1e6)) }, hotK: { value: [0, 1, 2].map(() => new THREE.Vector2(1, 0)) }, hotC: { value: [0, 1, 2].map(() => new THREE.Color('#ff7a2c')) }, part: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) }, partW: { value: 0 } };
   const common = `precision highp float;precision highp sampler2D;uniform float time,haze,eye,amb,night,stars;uniform vec3 sunDir,hor,mid,top,sunCol;uniform sampler2D nMap,gMap;uniform vec4 shade;const float S=${S.toFixed(1)};
-    float hs(vec2 p){p=fract(p*vec2(.1031,.1137));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*37.);}
-    float ns(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
+    ${NOISE}
     float toSeg(vec2 p,vec4 s){vec2 a=p-s.xy,b=s.zw-s.xy;return length(a-b*clamp(dot(a,b)/max(dot(b,b),.001),0.,1.));}
     vec3 fogged(vec3 c,float d){float f=d*haze;return mix(c,hor,1.-exp(-f*f));}`;
 
@@ -88,7 +88,7 @@ export async function loadWorld(onProgress = () => {}) {
       float bump(vec2 p){float d=length(vec3(p-cameraPosition.xz,eye));return textureLod(rMap,p/${S.toFixed(1)}+.5,0.).r*${FINE.toFixed(1)}*(textureLod(fMap,p/${TILE.toFixed(1)},max(0.,log2(max(d,1.)/190.))).r*2.-1.);}
       void main(){vec2 g=position.xz;float s=at.z/${Q.toFixed(1)};vec2 p=at.xy+g*s;float d=length(vec3(p-cameraPosition.xz,eye)),k=clamp((d-at.w*.72)/(at.w*.26),0.,1.);
         g-=fract(g*.5)*2.*k;p=at.xy+g*s;w=vec3(p.x,land(p)+bump(p),p.y);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-    fragmentShader: common + `uniform sampler2D rMap,fMap;uniform vec4 hot[3];uniform vec2 hotK[3];uniform vec3 hotC[3];varying vec3 w;void main(){vec2 uv=w.xz/S+.5;vec3 c=texture2D(gMap,uv).rgb;vec4 q=texture2D(nMap,uv);vec3 n;n.xz=q.rg*2.-1.;n.y=sqrt(max(.02,1.-dot(n.xz,n.xz)));
+    fragmentShader: common + LIGHT + `uniform sampler2D rMap,fMap;uniform vec4 hot[3];uniform vec2 hotK[3];uniform vec3 hotC[3];varying vec3 w;void main(){vec2 uv=w.xz/S+.5;vec3 c=texture2D(gMap,uv).rgb;vec4 q=texture2D(nMap,uv);vec3 n;n.xz=q.rg*2.-1.;n.y=sqrt(max(.02,1.-dot(n.xz,n.xz)));
       float d=distance(w,cameraPosition),near=1.-smoothstep(60.,420.,d),close=1.-smoothstep(12.,90.,d),flat_=smoothstep(.72,.86,n.y);
       float a=ns(w.xz*.11)+.5*ns(w.xz*.31),b=ns(w.xz*1.7+a*3.);c*=1.+near*flat_*(.16*smoothstep(.72,.78,a)-.13*smoothstep(.52,.46,a));c*=1.+close*flat_*(.13*step(.70,b)-.10*step(b,.26));
       float cliff=1.-smoothstep(.62,.80,n.y),st=ns(vec2(w.y*.34+2.*ns(w.xz*.06),dot(w.xz,vec2(.013))))+.35*ns(vec2(w.y*1.3,dot(w.xz,vec2(.21,.17))));c*=1.+(1.-smoothstep(400.,2200.,d))*cliff*(.20*smoothstep(.66,.72,st)-.24*smoothstep(.42,.36,st));
@@ -101,37 +101,46 @@ export async function loadWorld(onProgress = () => {}) {
       float ro=texture2D(rMap,uv).r*${FINE.toFixed(1)},p1=texture2D(fMap,w.xz/2900.+.37).a,p2=texture2D(fMap,w.zx/610.).a,pt=p1*.55+p2*.45+(ns(w.xz*.05)-.5)*.05,on=smoothstep(0.,.45,ro),hi=max(c.r,max(c.g,c.b)),sat=smoothstep(.12,.45,1.-min(c.r,min(c.g,c.b))/max(hi,.01));c*=1.+on*(mix(vec3(-.05,-.02,.02),vec3(.24,.10,-.12),sat)*(.5*smoothstep(.53,.55,pt)+.5*smoothstep(.60,.62,pt))-vec3(.24,.12,.06)*(.5*smoothstep(.47,.45,pt)+.5*smoothstep(.40,.38,pt)));
       vec2 g1=texture2D(fMap,w.xz/${TILE.toFixed(1)}).gb*2.-1.,g2=texture2D(fMap,w.zx/137.).bg*2.-1.;n.xz-=(g1+g2*.4*near)*1.3*ro*${SLOPE.toFixed(2)};n=normalize(n);
       float l=dot(n,sunDir),r=.34*smoothstep(-.02,.06,l)+.36*smoothstep(.30,.38,l)+.24*smoothstep(.62,.72,l);
-      vec3 lit=mix(vec3(.50,.50,.62),mix(vec3(1.),hor,.25),.35)*.62*amb*mix(vec3(1.),vec3(.72,.86,1.35),night)+sunCol*r*.74;c*=lit;
-      float sd=length(w.xz-shade.xy)/shade.z;c*=1.-shade.w*(1.-smoothstep(.75,1.,sd));
+      vec4 ld=landAt(w);float sun_=sunOn(w,ld,false);
+      vec3 lit=mix(1.,ld.g,lK.z)*mix(vec3(.50,.50,.62),mix(vec3(1.),hor,.25),.35)*.62*amb*mix(vec3(1.),vec3(.72,.86,1.35),night)+sunCol*r*.74*sun_;c*=lit;
+      float sd=length(w.xz-shade.xy)/shade.z;c*=1.-shade.w*(1.-.55*lK.y*(1.-night))*(1.-smoothstep(mix(.75,.25,lK.y),1.,sd));c+=(c*.8+.05)*sunCol*dance(w,n.y,1.,d)*(.25+.75*sun_)*1.5;
       c=mix(c,vec3(.02,.20,.30),smoothstep(0.,-14.,w.y)*.7);c=mix(c,vec3(0.),min(.8,ember))+emberC*1.25;
-      gl_FragColor=vec4(fogged(c,d),1.);
+      gl_FragColor=vec4(fogged(c,d),1.-.8*min(1.,ember));
       #include <colorspace_fragment>
       }` });
   const land = new THREE.Mesh(patch, landMat); land.frustumCulled = false; group.add(land);
   // lowest and highest ground in every square, so hidden squares can be skipped
   const bounds = []; for (let l = 0; l < LEVELS; l++) { const n = 128 >> l, a = new Float32Array(n * n * 2); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let lo = 1e9, up = -1e9; if (!l) { const k = N / n; for (let b = -1; b <= k; b++) for (let c = -1; c <= k; c++) { const h = texel(i * k + c, j * k + b); lo = Math.min(lo, h); up = Math.max(up, h); } } else for (const o of [0, 1, n * 2, n * 2 + 1]) { const q = ((j * 2) * n * 2 + i * 2 + o) * 2; lo = Math.min(lo, bounds[l - 1][q]); up = Math.max(up, bounds[l - 1][q + 1]); } a[(j * n + i) * 2] = lo; a[(j * n + i) * 2 + 1] = up; } bounds.push(a); }
   const frustum = new THREE.Frustum(), box = new THREE.Box3(), pm = new THREE.Matrix4(); let count = 0, cx = 0, cz = 0, ey = 0;
-  const pick = (i, j, l) => {
+  // half: for the mirror in the sea, coarser and without what lies under water
+  let half = false, wet = false, put_ = pa.array; const pick = (i, j, l) => {
     const size = LEAF * 2 ** l, x = i * size - HALF, z = j * size - HALF, n = 128 >> l, q = (j * n + i) * 2; box.min.set(x, bounds[l][q] - 1, z); box.max.set(x + size, bounds[l][q + 1] + 1, z + size); if (!frustum.intersectsBox(box)) return;
-    if (bounds[l][q + 1] < -45) return;                       // deep sea floor is never seen
+    if (half ? bounds[l][q + 1] < 0 : bounds[l][q + 1] < -45) { if (!half && Math.hypot(Math.max(x - cx, 0, cx - x - size), Math.max(z - cz, 0, cz - z - size)) < 700 + ey * 25) wet = true; return; }                       // deep sea floor is never seen
     const dx = Math.max(x - cx, 0, cx - x - size), dz = Math.max(z - cz, 0, cz - z - size), d = Math.hypot(dx, dz, ey);
-    if (l === 0 || d > range[l - 1]) { if (count < MAXP) { pa.array.set([x, z, size, range[l]], count * 4); count++; } return; }
+    if (!half && !wet && l < 3 && bounds[l][q] < 0 && d < 420 + ey * 25) wet = true;      // water so near, or seen from so high up, that a mirror in it shows
+    const z_ = half ? 0.4 : 1; if (l === 0 || d > range[l - 1] * z_) { if (count < MAXP) { put_.set([x, z, size, range[l] * z_], count * 4); count++; } return; }
     for (let b = 0; b < 2; b++) for (let a = 0; a < 2; a++) pick(i * 2 + a, j * 2 + b, l - 1);
   };
+
+  // the land in the mirror is a drawing of its own, with its own squares
+  const patch2 = new THREE.InstancedBufferGeometry(), pa2 = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 4), 4); pa2.setUsage(THREE.DynamicDrawUsage); patch2.setAttribute('position', patch.attributes.position); patch2.setIndex(patch.index); patch2.setAttribute('at', pa2); const land2 = new THREE.Mesh(patch2, landMat); land2.frustumCulled = false; land2.visible = false; group.add(land2);
+  const mirrored = (camera, on) => { land.visible = !on; land2.visible = on; sky.position.set(0, 0, 0); if (!on) return; const c = count; frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); count = 0; half = true; put_ = pa2.array; pick(0, 0, LEVELS - 1); patch2.instanceCount = count; pa2.clearUpdateRanges(); pa2.addUpdateRange(0, count * 4); pa2.needsUpdate = true; count = c; half = false; put_ = pa.array; };
 
   // ---------- sea, rivers and lakes share one sheet at height 0
   const sea = new THREE.Mesh(new THREE.CircleGeometry(26000, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: U, transparent: true,
     vertexShader: 'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
-    fragmentShader: common + `uniform vec4 part,omen,waves[4];uniform float partW;varying vec3 w;void main(){float gap=partW>.1?toSeg(w.xz,part)-partW*(.86+.28*ns(w.xz*.08+time*.5)):1e3;if(gap<0.)discard;vec2 uv=w.xz/S+.5;float out_=max(abs(uv.x-.5),abs(uv.y-.5)),dep=out_>.499?40.:40.-texture2D(nMap,uv).a*50.;float d=distance(w,cameraPosition);
+    fragmentShader: common + LIGHT + `uniform sampler2D mirror;uniform highp mat4 mirM;uniform float mirK;uniform vec4 part,omen,waves[4];uniform float partW;varying vec3 w;void main(){float gap=partW>.1?toSeg(w.xz,part)-partW*(.86+.28*ns(w.xz*.08+time*.5)):1e3;if(gap<0.)discard;vec2 uv=w.xz/S+.5;float out_=max(abs(uv.x-.5),abs(uv.y-.5)),dep=out_>.499?40.:40.-texture2D(nMap,uv).a*50.;float d=distance(w,cameraPosition);
       vec2 p=w.xz;float t=time,n1=ns(p*.045+t*.12),n2=ns(p*.11-t*.17+n1*2.),n3=ns(p*.45+vec2(t*.5,-t*.4)+n2);
       float k=smoothstep(0.,30.,dep);vec3 c=mix(vec3(.10,.62,.62),vec3(.012,.17,.40),k)*mix(1.,amb,.8);c=mix(c,c*1.35+.02,smoothstep(.50,.56,n1*.6+n2*.4)*.55);
-      vec3 v=normalize(cameraPosition-w);float fr=pow(1.-max(v.y,0.),4.);c=mix(c,mix(mid,hor,.4),fr*.6);
+      vec3 v=normalize(cameraPosition-w);float fr=pow(1.-max(v.y,0.),4.);float sun_=sunOn(w,landAt(w),false);c*=mix(1.,.62+.38*sun_,1.-fr);
+      // what stands on the shore, the sky and the fighters lie upside down in the water, broken up by the waves: long streaks from afar, whole pictures from near
+      vec3 rf=mix(mid,hor,.4);float rk=fr*.6;if(mirK>0.){vec4 m=mirM*vec4(w,1.);vec2 mu=m.xy/m.w*.5+.5,wob=vec2(n3-.5,(n2-.5)+(n1-.5))*vec2(.022,.055)*smoothstep(2.,40.,d);mu=clamp(mu+wob+vec2(n3-.5)*.012,.002,.998);vec3 q=texture2D(mirror,mu).rgb;rf=q*q*(q*.305+.682)+q*.0125;rk=mix(.15,.78,pow(1.-max(v.y,0.),2.6))*smoothstep(0.,2.5,dep);}c=mix(c,rf,rk);
       float fade=1.-smoothstep(200.,1600.,d);c=mix(c,vec3(1.),fade*.75*smoothstep(.80,.84,n3)*smoothstep(.52,.6,n2));
-      vec3 hv=normalize(v+sunDir);c+=sunCol*.8*smoothstep(.75,.9,hv.y)*smoothstep(.70,.80,n3)*fade*.5;
+      vec3 hv=normalize(v+sunDir);c+=sunCol*.8*smoothstep(.75,.9,hv.y)*smoothstep(.70,.80,n3)*fade*.5*sun_;
       float edge=dep+1.2*sin(t*1.1+n1*8.)+(n2-.5)*3.;float foam=max(1.-smoothstep(1.2,1.8,edge),smoothstep(5.0,5.4,edge)*(1.-smoothstep(6.3,6.8,edge))*.6*smoothstep(.35,.5,n2))*(1.-smoothstep(1500.,4000.,d));foam=max(foam,1.-smoothstep(1.5,4.+5.*n2,gap));c=mix(c,vec3(.93,.98,1.)*mix(1.,amb,.75),foam);
       // rings that run away from somebody who powers up (omen.js)
       for(int i=0;i<4;i++){vec4 q=waves[i];if(q.w<=0.)continue;float r=distance(p,q.xy)+(n2-.5)*2.4,f=r-q.z*(24.+22.*q.w),a=q.w*exp(-q.z*.8)*smoothstep(0.,.12,q.z)*exp(-max(-f,0.)*.09)*step(f,2.);if(a<.01)continue;float s=sin(f*.85);c*=1.-.45*a*smoothstep(-.2,-.9,s);float w=a*smoothstep(.45,.75,s);c=mix(c,mix(vec3(.93,.98,1.),omen.rgb,.35),min(.95,w*1.5));foam=max(foam,w);}
-      c*=mix(vec3(1.),sunCol,.4*(1.-night));gl_FragColor=vec4(fogged(c,d),max(foam*.9,mix(.70,1.,max(smoothstep(0.,9.,dep),fr))));
+      c*=mix(vec3(1.),sunCol,.4*(1.-night));gl_FragColor=vec4(fogged(c,d),max(foam*.9,mix(.44,1.,max(smoothstep(0.,10.,dep),max(fr,rk*.8)))));
       #include <colorspace_fragment>
       }` })); sea.frustumCulled = false; sea.renderOrder = 1; group.add(sea);
 
@@ -149,7 +158,7 @@ export async function loadWorld(onProgress = () => {}) {
       float s=dot(d,sunDir);c=mix(c,sunCol,.35*pow(max(s,0.),18.)*(1.-.5*night));float disc=mix(.9984,.9976,night)+.01*step(stars,.001)*night;c=mix(c,mix(vec3(1.,.99,.93),vec3(.93,.96,1.)-.16*smoothstep(.45,.62,ns(d.xz*90.)),night),smoothstep(disc,disc+.0003,s)*smoothstep(.0,.03,d.y));
       // the sky turns over whoever powers up: dark arms of cloud round an eye of light in the colour of the form
       if(omen.w>.02){vec2 q2=d.xz/(d.y+.22);float r2=length(q2),a2=atan(q2.y,q2.x)+2.6*log(r2+.12)+time*.55,n4=ns(vec2(cos(a2),sin(a2))*2.2+r2*1.3),arm=smoothstep(.38,.62,.5+.32*sin(a2*3.)+(n4-.5)*.9),up=smoothstep(.0,.22,d.y)*omen.w;c*=1.-.72*up*arm;c+=omen.rgb*up*((1.-arm)*.20*smoothstep(3.2,.3,r2)+.75*smoothstep(.34+.1*n4,.05,r2)*omen.w);}
-      gl_FragColor=vec4(c,1.);
+      gl_FragColor=vec4(c,1.-.55*smoothstep(disc-.0004,disc+.0006,s)*smoothstep(.0,.03,d.y)*(1.-cl)-omen.w*.3*smoothstep(.0,.22,d.y)*smoothstep(.34,.05,length(d.xz/(d.y+.22))));
       #include <colorspace_fragment>
       }` })); sky.frustumCulled = false; sky.renderOrder = -10; group.add(sky);
 
@@ -253,7 +262,7 @@ export async function loadWorld(onProgress = () => {}) {
     else if (bio === 5 && u < 0.16 && slopeAt(x, z) < 0.9) { const s = 40 + v * 70; own('ice', xf(x, h, z, t, s), '#fff', [s * 0.12, h - 5, h + s * 0.8], s * 0.12, s); }
     else if (bio === 9 && u < 0.55) { const s = 28 + v * 62; own('gem', xf(x, h, z, t, s), '#fff', [s * 0.13, h - 5, h + s * 0.8], s * 0.13, s); }
   }
-  const bigMat = propMaterial(), area = q => Math.round(q.elements[12] / 1700) + ',' + Math.round(q.elements[14] / 1700);
+  const bigMat = propMaterial({ tall: true }), area = q => Math.round(q.elements[12] / 1700) + ',' + Math.round(q.elements[14] / 1700);
   for (const n in put) for (const a of new Set(put[n].map(p => area(p[0])))) { const L = put[n].filter(p => area(p[0]) === a), m = new THREE.InstancedMesh(big[n], bigMat, L.length); L.forEach(([q, c, g], i) => { m.setMatrixAt(i, q); m.setColorAt(i, TC.set(c)); g.mesh = m; g.i = i; }); m.computeBoundingSphere(); group.add(m); }
 
   // ---------- lights and mood
@@ -263,7 +272,7 @@ export async function loadWorld(onProgress = () => {}) {
   const light = { night: 0, storm: 0, gold: 0, flash: 0, sun: 1, amb: 1, omen: 0, tint: new THREE.Color('#ffffff'), warm: new THREE.Color('#ffb07a') }, own = MOOD[1].map(c => c.clone()), NIGHT = ['#2c3f7c', '#13205a', '#070b2a', '#7f9cf0'].map(c => new THREE.Color(c)), GREY = ['#7d8796', '#525c70', '#343c50', '#c9d2e2'].map(c => new THREE.Color(c)), BLUE = new THREE.Color('#9db4ff'), HAZE = U.haze.value;
   const update = (dt, camera, { calm = false } = {}) => {
     U.time.value += dt; const p = camera.position; cx = p.x; cz = p.z; ey = Math.max(0, p.y - Math.max(0, heightAt(p.x, p.z))) * 0.9; U.eye.value = ey;
-    camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); count = 0; pick(0, 0, LEVELS - 1); patch.instanceCount = count; pa.clearUpdateRanges(); pa.addUpdateRange(0, count * 4); pa.needsUpdate = true;
+    camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); count = 0; wet = Math.max(Math.abs(p.x), Math.abs(p.z)) > HALF - 800; pick(0, 0, LEVELS - 1); patch.instanceCount = count; pa.clearUpdateRanges(); pa.addUpdateRange(0, count * 4); pa.needsUpdate = true;
     sea.position.set(p.x, 0, p.z); placeClouds(U.time.value);
     if (plants.gone.length && plants.gone[0][3] < U.time.value) { const [m, i, was] = plants.gone.shift(); m.set(was, i); plants.dirty = true; } if ((plants.wait -= dt) < 0 && plants.dirty) { plants.dirty = false; plants.wait = 0.08; if (plants.at !== 'off') plants.at = null; } const agl = p.y - heightAt(p.x, p.z); plants.update(p.x, p.z, agl > 900); far.update(p.x, p.z); grass.update(p.x, p.z, agl > 45);
     const m = MOOD[biomeAt(p.x, p.z)], k = mood ? 1 - Math.exp(-dt * 0.9) : 1; mood = m; const { night, storm, gold, flash } = light;
@@ -273,5 +282,5 @@ export async function loadWorld(onProgress = () => {}) {
     sun.color.copy(U.sunCol.value); U.sunCol.value.multiplyScalar(light.sun * (1 - 0.6 * om)); if (flash > 0.01) for (const n of ['hor', 'mid', 'top']) U[n].value.addScalar(flash * 0.22);
     U.amb.value = light.amb * (1 - 0.45 * om); U.night.value = night; U.haze.value = HAZE * (1 + 1.5 * storm); fog.density = U.haze.value; fog.color.copy(U.hor.value); hemi.color.set('#f4f1ff').lerp(U.hor.value, 0.35 * (1 - night)).lerp(BLUE, night * 0.6); hemi.intensity = 1.7 * light.amb * (1 - 0.4 * om); sun.intensity = 2.6 * light.sun * (1 - 0.5 * om);
   };
-  return { group, info, light, clearings, near, heightAt, floorAt, pushOut, footing, shove, inside, towerAt, roofs, biomeAt, slopeAt, solid, unsolid, regrow, setBump(f) { bump = f; }, smash, update, land: { N, CELL, HALF, LEVELS, LEAF, rough, rTex, biomes: B, H, nd, SL, hTex, nTex, bounds, texel, solids, small, big, giants, giantMat: bigMat, plantMat: plants.mesh.round.material, plants, grass, far, clamp, set fallen(f) { fallen = f; } }, uniforms: U, fog, sunDir, hemi, sun, size: S, common, resetMood: () => { mood = null; }, debug: () => ({ patches: count, plants: Object.fromEntries(plants.names.map(n => [n, plants.mesh[n].count])), far: far.mesh.clump.count, grass: grass.mesh.tuft.count, giants: Object.fromEntries(Object.entries(put).map(([k, v]) => [k, v.length])) }) };
+  return { group, info, light, clearings, near, heightAt, floorAt, pushOut, footing, shove, inside, towerAt, roofs, biomeAt, slopeAt, solid, unsolid, regrow, setBump(f) { bump = f; }, smash, update, mirrored, sea, get wet() { return wet; }, land: { N, CELL, HALF, LEVELS, LEAF, rough, rTex, biomes: B, H, nd, SL, hTex, nTex, bounds, texel, solids, small, big, giants, giantMat: bigMat, plantMat: plants.mesh.round.material, plants, grass, far, clamp, set fallen(f) { fallen = f; } }, uniforms: U, fog, sunDir, hemi, sun, size: S, common, resetMood: () => { mood = null; }, debug: () => ({ patches: count, plants: Object.fromEntries(plants.names.map(n => [n, plants.mesh[n].count])), far: far.mesh.clump.count, grass: grass.mesh.tuft.count, giants: Object.fromEntries(Object.entries(put).map(([k, v]) => [k, v.length])) }) };
 }
