@@ -3,7 +3,7 @@
 // A phone in Low Power Mode draws 30 frames a second however little there is to draw: when less detail changes nothing, everything comes back and it stays that way.
 import { gfx } from './gfx.js';
 // how sharp: dots for every dot of the page, and the most dots in all (a tablet has three times those of a phone)
-const SHARP = [[1, 1.0e6], [1.4, 1.5e6], [1.85, 2.7e6], [2.5, 4.4e6]];
+const SHARP = [[1, 1.0e6], [1.4, 1.5e6], [1.7, 2.3e6], [2.5, 4.4e6]];
 export const sharpness = (level, full, area) => { const [r, most] = SHARP[level]; return Math.max(0.75, Math.min(full, r, Math.sqrt(most / Math.max(1, area)))); };
 export function makePacer({ gfx: g = gfx, slow = 25, fast = 18.5, frames = 45 } = {}) {
   let times = [], skip = 0, from = -1, before = 0, still = false, good = 0, patience = 5, tried = false, low = 0, calm = 0;
