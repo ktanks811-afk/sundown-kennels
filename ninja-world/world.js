@@ -255,7 +255,7 @@ export async function loadWorld(onProgress = () => {}) {
 
   // ---------- giants: rock towers, jade needles, ancient trees and ice, always visible
   // what they are made of carries and stops exactly as drawn; the leaves of a great tree carry, but one can fly through them
-  const shapes = {}; for (const n in big) { const t = big[n].attributes.tint; shapes[n] = new Shape(big[n], n === 'ancient' ? { soft: i => t.getX(i) === 1 } : {}); }
+  const shapes = {}; for (const n in big) { const t = big[n].attributes.tint, L = big[n].userData.soft; shapes[n] = new Shape(big[n], { soft: n === 'ancient' ? i => t.getX(i) === 1 : i => { for (let q = 0; q < L.length; q += 2) if (i >= L[q] && i < L[q + 1]) return true; return false; } }); }
   const giants = [], put = {}; for (const n in big) put[n] = []; const g = rng(2024), GRID = 190;
   const keep = info.places.map(p => [p.x, p.z, Math.max(p.r * 1.25, { falls: 260, volcano: 800, crater: 520, rustfang: 360 }[p.id] || 120)]);
   for (let a = -30; a < 30; a++) for (let b = -30; b < 30; b++) {
