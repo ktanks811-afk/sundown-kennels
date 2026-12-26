@@ -6,6 +6,8 @@
 // An outfit is plain JSON, so it can be saved, copied or sent to another player as it is.
 import { MARKS } from './race-gear.js';
 import { FOLDS, LOOK, SHINE, TEXTILE, seams, softness, swung } from './cloth.js';
+import { ACT, FACE, SKIN_LIGHT } from './flesh.js';
+import { gfx } from './gfx.js';
 import { plainRegal, setOf } from './honors.js';
 import * as THREE from 'three';
 import { GU } from './gleam.js';
@@ -102,11 +104,13 @@ export const HAIRS = {
   'Braids': [...rows([[62, 8], [40, 10, 45, 315], [16, 9, 66, 294]], (az, el, x, y, i) => [.12, .0200, x * .3, .8, .05, .13, .5, 2]), ...[-24, -12, 0, 12, 24].map((d, i) => [180 + d, -4, .36 - Math.abs(d) * .002, .0170, d * .006, .30, -1, .25, 1, 2])],
   'Rat tail': [...rows([[84, 2], [62, 9], [38, 12, 55, 305], [12, 9, 85, 275]], (az, el, x, y, i) => [.085, .034, x * .6, y * .4 + .4, .1, .3, .45]), [180, -14, .42, .017, .06, .45, -1, .25, 1, 2], ...FR(4, .07, .2, .022)],
 };
-const SHAPE_KEYS = ['PowerUp', 'Wild', 'Swept', 'Mane', 'Flame', 'Crown'], SEC = [[-1, 0], [-.55, .55], [0, 1], [.55, .55], [1, 0], [.5, -.5], [0, -.65], [-.5, -.5]], ROUND = [[-1, 0], [-.5, .87], [.5, .87], [1, 0], [.5, -.87], [-.5, -.87]];
-export function buildHair(name, trim, scalp, bones) {
-  const L = (HAIRS[name] || HERO).filter(l => trim !== 'none' && !(trim === 'sides' && (l.ball ? l.ball[2] > 1.79 : l[1] > 30))), M = 8, pos = [], uv = [], idx = [], morph = SHAPE_KEYS.map(() => []), un = v => v.normalize();
+const SHAPE_KEYS = ['PowerUp', 'Wild', 'Swept', 'Mane', 'Flame', 'Crown'], SEC = [[-1, 0], [-.55, .55], [0, 1], [.55, .55], [1, 0], [.5, -.5], [0, -.65], [-.5, -.5]], ROUND = [[-1, 0], [-.5, .87], [.5, .87], [1, 0], [.5, -.87], [-.5, -.87]], THIN = [[-1, 0], [0, 1], [1, 0], [0, -1]];
+// thin locks that leave the big ones: the last number says how wide the lock they belong to is
+const wisps = (l, i) => l.ball || l[9] || l[2] < .1 ? [] : (l[7] < 0 ? [i % 2] : [0, 1]).map(k => { const j = n => jit(i * 7 + k * 3 + n) - .5, sd = k ? 1 : -1; return [l[0] + sd * (7 + 5 * j(1)), l[1] + 9 * j(2), l[2] * (.80 + .4 * j(3)), l[3] * .30, l[4] + sd * .22 + .2 * j(4), l[5] + .3 * j(5), l[6] + .3 * j(6), l[7] ?? .35, .8, 3, l[3]]; });
+export function buildHair(name, trim, scalp, bones, fine = false) {
+  let L = (HAIRS[name] || HERO).filter(l => trim !== 'none' && !(trim === 'sides' && (l.ball ? l.ball[2] > 1.79 : l[1] > 30))), M = 8, pos = [], uv = [], idx = [], morph = SHAPE_KEYS.map(() => []), un = v => v.normalize(); if (fine) L = L.concat(L.flatMap(wisps));
   const lock = (base, n, d2, LL, w, th, bend, fr, tip, round, target) => {
-    const up = Math.abs(n.dot(d2)) < .93 ? V(n.x, n.y, n.z + .02) : V(0, 0, 0).crossVectors(d2, V(1, 0, 0)), sec = round ? ROUND : SEC, c1 = fr ? base.clone().add(V(n.x * .45, n.y * .45 - .25, n.z * .45 + .35).multiplyScalar(LL * .42)) : base.clone().addScaledVector(n, LL * (typeof bend === 'number' && bend > 0 ? bend : .42)); tip = tip || base.clone().addScaledVector(n, LL * .22).addScaledVector(d2, LL * .88);
+    const up = Math.abs(n.dot(d2)) < .93 ? V(n.x, n.y, n.z + .02) : V(0, 0, 0).crossVectors(d2, V(1, 0, 0)), sec = round === 3 ? THIN : round ? ROUND : SEC, c1 = fr ? base.clone().add(V(n.x * .45, n.y * .45 - .25, n.z * .45 + .35).multiplyScalar(LL * .42)) : base.clone().addScaledVector(n, LL * (typeof bend === 'number' && bend > 0 ? bend : .42)); tip = tip || base.clone().addScaledVector(n, LL * .22).addScaledVector(d2, LL * .88);
     const P = []; for (let i = 0; i < M; i++) { const s = i / (M - 1); P.push(base.clone().multiplyScalar((1 - s) ** 2).addScaledVector(c1, 2 * s * (1 - s)).addScaledVector(tip, s * s)); }
     for (let i = 0; i < M; i++) { const p = P[i], x = p.x / .115, y = (p.y - .021) / .134, z = (p.z - 1.745) / .131, d = Math.hypot(x, y, z), far = 1.0 + .05 * Math.min(1, i / 2); if (d < far && p.z > 1.64 && i) { p.x *= far / d; p.y = .021 + (p.y - .021) * far / d; p.z = 1.745 + (p.z - 1.745) * far / d; } }      // hair lies on the head, never in it
     const prof = round === 1 ? [.9, 1, 1.02, 1.02, 1, .92, .72, .25] : round === 2 ? [.9, 1.15, .85, 1.15, .85, 1.1, .8, .2] : [.92, 1.06, 1.05, .94, .76, .53, .28, .015];
@@ -115,12 +119,12 @@ export function buildHair(name, trim, scalp, bones) {
   L.forEach((l, i) => {
     const o = pos.length / 3;
     if (l.ball) { const [x, y, z, r] = l.ball, g = new THREE.SphereGeometry(r, 14, 10), q = g.attributes.position, c = hs(x, y, z); for (let k = 0; k < q.count; k++) { const a = [c[0] + q.getX(k), c[1] - q.getZ(k), c[2] + q.getY(k) * .9]; pos.push(...a); morph.forEach(m => m.push(...a)); uv.push(.5, .55 + .3 * Math.sin(q.getY(k) / r * 9)); } for (let k = 0; k < g.index.count; k++) idx.push(o + g.index.getX(k)); return; }
-    const [az, el, len, w, dx, dy, dz, bend = .35, th = .5, round = 0] = l, a = az * Math.PI / 180, e = el * Math.PI / 180, n = V(Math.sin(a) * Math.cos(e), -Math.cos(a) * Math.cos(e), Math.sin(e)), fr = bend < 0, base = V(HC[0] + n.x * .082 * (round ? 1.12 : 1), HC[1] + n.y * .098 * (round ? 1.1 : 1), HC[2] + n.z * .092 * (round ? 1.1 : 1)), dr = un(V(dx, dy, dz)), T = (d2, LL, wk, tip, b, k) => lock(base, n, d2, LL, w * wk, th, b, fr, tip, round, k);
-    T(dr, len, 1, null, bend === .35 ? .42 : bend, pos); const kk = len < .13 ? Math.min(2.2, .16 / len) : 1, W = Math.max(1, .036 / w) * (round ? 1.15 : 1);
+    const [az, el, len, w, dx, dy, dz, bend = .35, th = .5, round = 0, big = w] = l, a = az * Math.PI / 180, e = el * Math.PI / 180, n = V(Math.sin(a) * Math.cos(e), -Math.cos(a) * Math.cos(e), Math.sin(e)), fr = bend < 0, rope = round && round < 3, base = V(HC[0] + n.x * .082 * (rope ? 1.12 : 1), HC[1] + n.y * .098 * (rope ? 1.1 : 1), HC[2] + n.z * .092 * (rope ? 1.1 : 1)), dr = un(V(dx, dy, dz)), T = (d2, LL, wk, tip, b, k) => lock(base, n, d2, LL, w * wk, th, b, fr, tip, round, k);
+    T(dr, len, 1, null, bend === .35 ? .42 : bend, pos); const kk = len < .13 ? Math.min(2.2, .16 / len) : 1, W = Math.max(1, .036 / big) * (rope ? 1.15 : 1);
     T(un(dr.clone().add(fr ? V(0, 0, .35) : V(0, -.05, 1.5))), len * (fr ? 1 : 1.42) * kk, W, null, .42, morph[0]); T(un(dr.clone().addScaledVector(n, fr ? .3 : 1.6)), len * (fr ? 1.15 : 1.45) * kk, 1.05 * W, null, .5, morph[1]);
     T(un(fr ? dr.clone().multiplyScalar(.35).add(V(0, .05, -.2)) : dr.clone().multiplyScalar(.35).add(V(.10, 1.25, .30 + .35 * n.z))), Math.min(.5, len * (fr ? 1 : 1.75) * kk), 1.05 * W, null, .5, morph[2]); T(fr ? dr : un(V(dr.x * .62, .95, -.95 - .35 * Math.max(n.z, 0))), Math.min(.72, len * (fr ? 1.2 : 2.55) * kk), 1.25 * W, null, .34, morph[3]);
     fr ? T(un(dr.clone().add(V(0, 0, .5))), len * .8, W, null, .42, morph[4]) : T(V(0, 0, 1), len * 1.5 * kk, 1.12 * W, V(HC[0] + .30 * n.x * (1 - Math.max(n.z, 0)), HC[1] + .05 + .10 * n.y, HC[2] + .30 + .30 * Math.max(n.z, 0) + .045 * (i % 4)), .55, morph[4]); T(un(dr.clone().add(fr ? V(0, 0, .2) : V(0, .1, .7))), Math.min(.55, len * (fr ? 1 : i % 3 === 0 ? 2.0 : .62) * kk), (!fr && i % 3 === 0 ? 1.2 : .95) * W, null, .42, morph[5]);
-    const S = round ? ROUND.length : SEC.length; for (let k = 0; k < M; k++) for (let j = 0; j < S; j++) uv.push(.5, round ? .12 + .55 * k / (M - 1) : k / (M - 1));
+    const S = round === 3 ? THIN.length : round ? ROUND.length : SEC.length; for (let k = 0; k < M; k++) for (let j = 0; j < S; j++) uv.push(fine ? i + 1 + .97 * j / S : .5, rope ? .12 + .55 * k / (M - 1) : k / (M - 1));
     for (let k = 0; k < M - 1; k++) for (let j = 0; j < S; j++) { const p = o + k * S + j, q = o + k * S + (j + 1) % S; idx.push(p, q, q + S, p, q + S, p + S); } for (let j = 1; j < S - 1; j++) { idx.push(o, o + j + 1, o + j); const z = o + (M - 1) * S; idx.push(z, z + j, z + j + 1); }
   });
   // which way round the triangles face is the same for every lock, so test one
@@ -169,12 +173,14 @@ export function randomOutfit(W, keep = {}) {
 export async function loadWardrobe(url, { onProgress } = {}) {
   const load = async (url, onProgress) => { const buf = await new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(url, onProgress), jl = new DataView(buf).getUint32(12, true); return { buf, info: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl))).extras, B0: 28 + jl }; };
   // the exclusive pieces have a small file of their own; without it they are simply not there, and everything else still works
-  const [main, extra] = await Promise.all([load(url, onProgress), load(url.replace('wardrobe.glb', 'regalia.glb')).catch(() => null)]), { info } = main, bones = info.bones, by = {}, rare = {}, cache = new Map();
+  const [main, extra, flesh] = await Promise.all([load(url, onProgress), load(url.replace('wardrobe.glb', 'regalia.glb')).catch(() => null), load(url.replace('wardrobe.glb', 'flesh.glb')).catch(() => null)]), { info } = main, bones = info.bones, by = {}, rare = {}, body = {}, cache = new Map();
+  for (const it of flesh?.info.items || []) body[it.s + '/' + it.n] = it;
   for (const it of extra?.info.items || []) (rare[it.s] ||= []).push(it);
   for (const it of info.items) (by[it.s] ||= []).push(it); for (const s in by) by[s].sort((a, b) => (b.m || 0) - (a.m || 0));       // m: the master pieces come first
   const armB = new Set(bones.map((b, i) => /UpperArm|LowerArm|Hand|Finger|Thumb/.test(b) ? i : -1)), legB = new Set(bones.map((b, i) => /Leg|Foot|Toes/.test(b) ? i : -1)), chain = new Set(bones.map((b, i) => /Cape|Scarf|Sash/.test(b) ? i : -1));
-  function get(slot, name) {
-    const key = slot + '/' + name; if (cache.has(key)) return cache.get(key); const mine = (by[slot] || []).find(x => x.n === name), it = mine || (rare[slot] || []).find(x => x.n === name); if (!it) return null; const { buf, B0 } = mine ? main : extra;
+  // the bare body, the eyes and the face paint exist twice: in fine detail and, with plain = true, as they were
+  function get(slot, name, plain = false) {
+    const id = slot + '/' + name, better = plain ? null : body[id], key = better ? id : id + '/'; if (cache.has(key)) return cache.get(key); const mine = (by[slot] || []).find(x => x.n === name), it = better || mine || (rare[slot] || []).find(x => x.n === name); if (!it) return null; const { buf, B0 } = better ? flesh : mine ? main : extra;
     const n = it.v, r = new Uint8Array(buf, B0 + it.o, n * 20), q = new DataView(buf, B0 + it.o, n * 20), p = new Float32Array(n * 3), nr = new Float32Array(n * 3), zone = new Uint8Array(n), ao = new Float32Array(n), J = new Uint8Array(n * 4), W = new Uint8Array(n * 4), reg = new Array(n), wa = new Float32Array(n), wl = new Float32Array(n);
     for (let i = 0; i < n; i++) { const o = i * 20; for (let k = 0; k < 3; k++) { let c = q.getInt16(o + k * 2, true); if (k === 2 && c < -5000) c += 65536; p[i * 3 + k] = c / 25000; nr[i * 3 + k] = q.getInt8(o + 8 + k) / 120; } zone[i] = r[o + 6]; ao[i] = r[o + 7] / 252; for (let k = 0; k < 4; k++) { J[i * 4 + k] = r[o + 12 + k]; const w = W[i * 4 + k] = r[o + 16 + k]; if (armB.has(J[i * 4 + k])) wa[i] += w / 255; if (legB.has(J[i * 4 + k])) wl[i] += w / 255; } }
     const idx = new Uint16Array(buf.slice(B0 + it.o + n * 20, B0 + it.o + n * 20 + it.t * 6)); let low = 9; for (let i = 0; i < n; i++) low = Math.min(low, p[i * 3 + 2]);
@@ -193,9 +199,19 @@ export async function loadWardrobe(url, { onProgress } = {}) {
     const p = pc.p; for (let i = 0; i < p.length / 3; i++) { const r = pc.reg[i]; if (!r) continue; const sd = p[i * 3] < 0 ? 1 : 0; where(r, p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); const m = under.around(r, sd, out[0], out[1]), R = out[2]; if (m > 0 && R > m - gap && R < m + loose) moveOut(r, p, i * 3, m - gap - R); }
   }
   const cols = {}, linear = h => cols[h] ||= new THREE.Color(h);
-  function build(o) {
+  // under a mask the mouth, the chin and the nose lie as flat as the mask was made for
+  function press(head, mask) {
+    const p = head.p, q = mask.p; for (let i = 0; i < p.length; i += 3) { if (head.nr[i + 1] > -.15 || p[i + 2] > 1.72) continue; let near = false; for (let j = 0; j < q.length && !near; j += 3) near = Math.abs(q[j] - p[i]) < .012 && Math.abs(q[j + 2] - p[i + 2]) < .012 && q[j + 1] < p[i + 1] + .03; if (near) for (let k = 0; k < 3; k++) p[i + k] -= head.nr[i + k] * .009; }
+  }
+  // brows a mask covers do not come through it
+  function hide(eyes, mask) {
+    const p = eyes.p, q = mask.p; for (let s = -1; s < 2; s += 2) { const own_ = []; let n = 0; for (let i = 0; i < p.length; i += 3) if (eyes.zone[i / 3] === HAIR && p[i] * s > 0) { own_.push(i); for (let j = 0; j < q.length; j += 3) if (Math.abs(q[j] - p[i]) < .009 && Math.abs(q[j + 2] - p[i + 2]) < .009 && q[j + 1] < p[i + 1] + .012) { n++; break; } } if (n > own_.length * .4) for (const i of own_) p[i + 1] += .02; }
+  }
+  // plain: the simple body and hair, for slow phones
+  function build(o, { plain = gfx.level < 1 } = {}) {
     const S = {}; for (const [s] of SLOTS) { const q = o.slots[s], pc = q && get(s, q.n) || (NEEDED[s] && get(s, NEEDED[s])); if (pc) S[s] = Object.assign(own(pc), { look: q || {} }); }
-    const base = ['trunk', 'legs', 'feet', 'hands', 'head'].filter(n => !(n === 'feet' && S.feet?.it.hide === 'feet') && !(n === 'hands' && S.arms?.it.hide === 'hands')).map(n => own(get('base', n)));
+    const base = ['trunk', 'legs', 'feet', 'hands', 'head'].filter(n => !(n === 'feet' && S.feet?.it.hide === 'feet') && !(n === 'hands' && S.arms?.it.hide === 'hands')).map(n => own(get('base', n, plain)));
+    const fine = !plain && !!flesh, masked = !!S.face && S.face.low < 1.62; if (fine && S.face) press(base.find(b => b.it.n === 'head'), S.face);
     const skinAt = new Grid(0); for (const pc of base) if (pc.it.n !== 'hands' && pc.it.n !== 'head') add(skinAt, pc, true);
     // bottom layer first. Each later piece is moved clear of the ones before it.
     const G = new Grid(0), over = { base: new Grid(0), legs: new Grid(0), top: new Grid(0) }; const boots = new Grid(0), sleeves = new Grid(0);
@@ -206,11 +222,11 @@ export async function loadWardrobe(url, { onProgress } = {}) {
     if (S.back) { let m = 0; const R = REG.t; for (let i = 0; i < R.ns; i++) { const z = R.s0 + i * R.ds; if (z > 1.12 && z < 1.46) for (let j = 21; j < 27; j++) m = Math.max(m, G.g.t0[i * R.na + j]); } const d = clamp(m - .138, 0, .07), p = S.back.p; for (let i = 1; i < p.length; i += 3) p[i] += d; }
     // what each layer is covered by: hidden cloth and skin is left out, so it can never poke through
     for (const s in S) if (s !== 'back') { const pc = S[s], sk = (s === 'top' && long) || s === 'belt', to = [over.base, ...(s === 'feet' || s === 'belt' || s === 'top' ? [over.legs] : []), ...(s !== 'top' && s !== 'legs' && s !== 'feet' ? [over.top] : [])]; scan(pc, (r, x, y, z) => { if (sk && r === 't' && z < 1.0) return; const sd = x < 0 ? 1 : 0; where(r, x, y, z); const i = Grid.at(r, out[0], out[1]); for (const g of to) g.put(r, sd, i, out[2]); }); }
-    const list = [...base, ...Object.values(S)], eyes = get('eyes', o.eyes) || get('eyes', 'Fierce'), mk = o.mark && get('mark', o.mark); if (!/Blindfold|Battle goggles|Energy visor/.test(S.face?.it.n || '')) list.push(own(eyes)); if (mk) list.push(own(mk));
+    const list = [...base, ...Object.values(S)], eyes = get('eyes', o.eyes, plain) || get('eyes', 'Fierce', plain), mk = o.mark && get('mark', o.mark, plain); if (!/Blindfold|Battle goggles|Energy visor/.test(S.face?.it.n || '')) { const e = own(eyes); if (fine && S.face) hide(e, S.face); list.push(e); } if (mk) list.push(own(mk));
     // body shape, applied to skin and clothes alike
     const skirted = /kilt|skirt|tabard/i.test(S.legs.it.n), deep = skirted ? .10 : S.top.low < .9 ? .06 : 0, F = { chest: 1, waist: 1, hips: 1, arm: 1, leg: 1, ...SHAPES[o.shape] };
     let nv = 0, ni = 0; for (const pc of list) { nv += pc.p.length / 3; ni += pc.idx.length; }
-    const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), col = new Float32Array(nv * 3), zone = new Float32Array(nv), pat = new Float32Array(nv), thin = new Float32Array(nv), shade = new Float32Array(nv), pc2 = new Float32Array(nv * 3), drape = new Float32Array(nv * 4), J = new Uint16Array(nv * 4), Wt = new Float32Array(nv * 4), index = []; let v0 = 0, glow = 0;
+    const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), col = new Float32Array(nv * 3), zone = new Float32Array(nv), pat = new Float32Array(nv), thin = new Float32Array(nv), shade = new Float32Array(nv), pc2 = new Float32Array(nv * 3), drape = new Float32Array(nv * 4), face = new Float32Array(nv), J = new Uint16Array(nv * 4), Wt = new Float32Array(nv * 4), index = []; let v0 = 0, glow = 0;
     for (const pc of list) {
       const { p, it, look = {} } = pc, n = p.length / 3, skinny = it.s === 'base', dyes = (look.c || o.colors).map(linear), P = Math.max(0, PATTERNS.indexOf(look.p || it.pat || 'plain')), hidden = new Uint8Array(n);
       if (it.s === 'base' || it.s === 'legs' || it.s === 'top') for (let i = 0; i < n; i++) { const r = pc.reg[i]; if (!r) continue; const sd = p[i * 3] < 0 ? 1 : 0; where(r, p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); hidden[i] = over[it.s].around(r, sd, out[0], out[1]) > out[2] + .0035 ? 1 : 0; }
@@ -236,16 +252,16 @@ export async function loadWardrobe(url, { onProgress } = {}) {
         }
         pos[b * 3] = p[a]; pos[b * 3 + 1] = p[a + 2]; pos[b * 3 + 2] = -p[a + 1]; nrm[b * 3] = pc.nr[a]; nrm[b * 3 + 1] = pc.nr[a + 2]; nrm[b * 3 + 2] = -pc.nr[a + 1];
         const Z = pc.zone[i], c = Z < 3 ? dyes[Z] : Z === SKIN ? linear(o.skin) : Z === IRIS ? linear(o.iris) : Z === HAIR ? linear(o.hairRoot) : linear(Z === GLOW && it.g || FIXED[Z]), sh = .5 + .5 * pc.ao[i], t = (1 - sh) * .35;
-        col[b * 3] = c.r * (sh + t * .55); col[b * 3 + 1] = c.g * (sh + t * .45); col[b * 3 + 2] = c.b * (sh + t * .85); zone[b] = Z; shade[b] = sh; thin[b] = chain.has(pc.J[i * 4]) ? 1 : 0; pat[b] = Z === 0 ? P : 0; pc2[b * 3] = dyes[1].r; pc2[b * 3 + 1] = dyes[1].g; pc2[b * 3 + 2] = dyes[1].b;
+        col[b * 3] = c.r * (sh + t * .55); col[b * 3 + 1] = c.g * (sh + t * .45); col[b * 3 + 2] = c.b * (sh + t * .85); zone[b] = Z; if (fine) face[b] = it.n === 'head' && skinny ? 1 : it.s === 'eyes' ? Z === HAIR ? 3 : Z === 5 ? 0 : 2 : 0; shade[b] = sh; thin[b] = chain.has(pc.J[i * 4]) ? 1 : 0; pat[b] = Z === 0 ? P : 0; pc2[b * 3] = dyes[1].r; pc2[b * 3 + 1] = dyes[1].g; pc2[b * 3 + 2] = dyes[1].b;
         const hang = (loose[i] > .001 && !place[i] && (flowing || sheet || pc.reg[i] !== 'l')) || (flowing && p[a + 2] < .97) || (thin[b] && it.cape) ? 1 : 0; drape[b * 4] = loose[i]; drape[b * 4 + 1] = place[i] + (Z < 3 || Z === 6 ? soft : 0) * .9; drape[b * 4 + 2] = pc.seam[i] + (hang ? 2 : 0); drape[b * 4 + 3] = behind(z, Z);
         for (let k = 0; k < 4; k++) { J[b * 4 + k] = pc.J[i * 4 + k]; Wt[b * 4 + k] = pc.W[i * 4 + k] / 255; }
       }
       for (let t = 0; t < pc.idx.length; t += 3) { const a = pc.idx[t], b = pc.idx[t + 1], c = pc.idx[t + 2]; if (!(hidden[a] && hidden[b] && hidden[c])) index.push(v0 + a, v0 + b, v0 + c); }
       v0 += n;
     }
-    const g = new THREE.BufferGeometry(), at = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(a, s)); at('position', pos, 3); at('normal', nrm, 3); at('color', col, 3); at('zone', zone, 1); at('pat', pat, 1); at('shade', shade, 1); at('thin', thin, 1); at('dye2', pc2, 3); at('drape', drape, 4); at('skinIndex', J, 4); at('skinWeight', Wt, 4); g.setIndex(index);
-    const trim = S.head?.it.hair || 'all', hair = buildHair(o.hair, trim, get('base', 'scalp'), bones);
-    return { suit: g, hair, bones, capes: S.back?.it.cape ? info.capes : null, hairColors: [o.hairRoot, o.hairTip], height: o.height || 1, skin: o.skin, lift: S.feet?.it.lift || 0, regal: plainRegal(o.regal), topped: !!setOf(o.slots.head?.n), tris: index.length / 3 + hair.index.count / 3 };
+    const g = new THREE.BufferGeometry(), at = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(a, s)); at('position', pos, 3); at('normal', nrm, 3); at('color', col, 3); at('zone', zone, 1); at('pat', pat, 1); at('shade', shade, 1); at('thin', thin, 1); at('dye2', pc2, 3); at('drape', drape, 4); at('face', face, 1); at('skinIndex', J, 4); at('skinWeight', Wt, 4); g.setIndex(index);
+    const trim = S.head?.it.hair || 'all', hair = buildHair(o.hair, trim, get('base', 'scalp'), bones, fine);
+    return { suit: g, hair, bones, masked, capes: S.back?.it.cape ? info.capes : null, hairColors: [o.hairRoot, o.hairTip], height: o.height || 1, skin: o.skin, lift: S.feet?.it.lift || 0, regal: plainRegal(o.regal), topped: !!setOf(o.slots.head?.n), tris: index.length / 3 + hair.index.count / 3 };
   }
   // one piece on its own, for a picture in a menu
   function preview(slot, name, c) {
@@ -273,8 +289,8 @@ export function suitMaterial(ramp, u) {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, GU, u);
     swung(s, u);
-    s.vertexShader = 'varying vec4 vDrape;attribute float zone,pat,shade;varying float vShade;attribute vec3 dye2;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone=zone;vShade=shade;vPat=pat;vDye2=dye2;vRest=position;vRestN=normal;vDrape=vec4(step(1.5,drape.z),fract(drape.y)/.9,drape.z,swAir.w*drape.x);');
-    s.fragmentShader = `${LOOK}${TEXTILE}${WEAR}${MARKS}varying vec4 vDrape;uniform vec3 cloth0,cloth1,cloth2,glowC,evoC;uniform float wornBy,evoEye;varying float vShade;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;
+    s.vertexShader = ACT + 'varying float vFace;varying vec4 vDrape;attribute float zone,pat,shade;varying float vShade;attribute vec3 dye2;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed=acted(transformed);vFace=face;vZone=zone;vShade=shade;vPat=pat;vDye2=dye2;vRest=position;vRestN=normal;vDrape=vec4(step(1.5,drape.z),fract(drape.y)/.9,drape.z,swAir.w*drape.x);');
+    s.fragmentShader = `${LOOK}${TEXTILE}${WEAR}${MARKS}${FACE}varying vec4 vDrape;uniform vec3 cloth0,cloth1,cloth2,glowC,evoC;uniform float wornBy,evoEye;varying float vShade;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 float ed(float d){return smoothstep(-1.,1.,d/max(fwidth(d),1e-5));}
@@ -299,10 +315,10 @@ float pattern(int k,vec2 p){
       diffuseColor.rgb=mix(diffuseColor.rgb,second,k*.85);if(z<3)diffuseColor.rgb=mix(diffuseColor.rgb,mix(form,cloth1,k*.85)*vShade,wornBy);if(vDrape.y>.02||z==${6})diffuseColor.rgb=textile(diffuseColor.rgb,vRest,step(.5,vDrape.x),vDrape.w*.06,vDrape.z-2.*step(.5,vDrape.x),z==2?1.:0.,vDrape.y);
       if(z==4)metalK=.75;else if(z==5)sheenK=.35;else if(z==2)sheenK=.55;else if(z==0||z==1)sheenK=vDrape.y<.02?.6:.10;if(z==10){vec4 fr=folds(vRest*vec3(75.,28.,75.));diffuseColor.rgb*=.72+.5*smoothstep(.38,.62,fr.x);}
       if(z!=${GLOW}&&z!=${IRIS})diffuseColor.rgb=battered(diffuseColor.rgb,vRest,vRestN,z<3?1.:0.,vShade);
-      if(z==${SKIN})diffuseColor.rgb=mix(diffuseColor.rgb,tintC*(.55+.45*vShade),tintK);if(z<6||z==${SKIN})diffuseColor.rgb=mix(diffuseColor.rgb,markC,marks(vRest,vRestN)*.85); }`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FOLDS).replace('#include <opaque_fragment>', SHINE + '\n#include <opaque_fragment>')
+      if(z==${SKIN})diffuseColor.rgb=mix(diffuseColor.rgb,tintC*(.55+.45*vShade),tintK);if(z==${SKIN}){skinK=1.;diffuseColor.rgb=visage(diffuseColor.rgb*mix(vec3(.80,.62,.62),vec3(1.),smoothstep(.62,.97,vShade)),vRest);}if(z==${IRIS}&&vFace>1.5){irisK=iris(vRest);}if(vFace>1.5&&vFace<2.5){float closed=1.-smoothstep(.72,.9,act.y);irisK*=closed;diffuseColor.rgb*=mix(.03,irisK*step(11.5,vZone)+step(vZone,11.5),closed);}if(z<6||z==${SKIN})diffuseColor.rgb=mix(diffuseColor.rgb,markC,marks(vRest,vRestN)*.85); }`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FOLDS).replace('#include <opaque_fragment>', SKIN_LIGHT + SHINE + '\n#include <opaque_fragment>')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-    { int z=int(vZone+.5);if(z==${GLOW}||z==${IRIS})totalEmissiveRadiance+=mix(z==${IRIS}?mix(vColor.rgb,evoC,evoEye):vColor.rgb,glowC,wornBy*.8)*(z==${IRIS}?.75+evoEye*.9*(1.-wornBy):.75);if(z<6||z==${SKIN})totalEmissiveRadiance+=markC*marks(vRest,vRestN)*.55; }`);
+    { int z=int(vZone+.5);if(z==${GLOW}||z==${IRIS})totalEmissiveRadiance+=mix(z==${IRIS}?mix(vColor.rgb,evoC,evoEye)*irisK:vColor.rgb,glowC,wornBy*.8)*(z==${IRIS}?.75+evoEye*.9*(1.-wornBy):.75);if(z<6||z==${SKIN})totalEmissiveRadiance+=markC*marks(vRest,vRestN)*.55; }`);
   };
   return m;
 }

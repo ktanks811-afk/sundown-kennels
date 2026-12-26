@@ -26,6 +26,7 @@ import { suitMaterial, WEAR } from './ninja-wardrobe.js';
 import { calm, Flex } from './flow.js';
 import { Limbs } from './limbs.js';
 import { gfx } from './gfx.js';
+import { ACT, comb, GLINT, SKIN_LIGHT, STRANDS, Visage } from './flesh.js';
 import { Physique } from './physique.js';
 import { frameOf } from './strain.js';
 import { Drape, FOLDS, LOOK, SHINE, TEXTILE, swung } from './cloth.js';
@@ -39,13 +40,14 @@ function swayHair(shader, sway) {
   shader.vertexShader = 'uniform vec3 sway;\n' + shader.vertexShader.replace('#include <morphtarget_vertex>',
     '#include <morphtarget_vertex>\nfloat tip = 1.0 - uv.y; transformed += sway * tip * tip;');
 }
-function outline(mesh, width, color, sway, thin, drape) {
+function outline(mesh, width, color, sway, thin, drape, face) {
   const mat = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
   mat.onBeforeCompile = s => {
     s.vertexShader = s.vertexShader
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n#include <morphnormal_vertex>')
-      .replace('#include <begin_vertex>', `vec3 transformed = position + normalize(normal) * ${width.toFixed(5)};`);
+      .replace('#include <begin_vertex>', `vec3 transformed = position + normalize(normal) * ${width.toFixed(5)}${sway ? ' * mix(.35, 1., smoothstep(0., .75, uv.y))' : ''};`);
     if (sway) swayHair(s, sway);
+    if (face) { Object.assign(s.uniforms, face); s.vertexShader = ACT + s.vertexShader.replace('#include <morphtarget_vertex>', 'transformed=acted(transformed);\n#include <morphtarget_vertex>'); }
     if (drape) swung(s, drape);
     if (thin) s.vertexShader = 'attribute float thin;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngl_Position.z += thin * .0022 * gl_Position.w;');   // cloth sheets keep their line behind them
   };
@@ -61,20 +63,20 @@ function outline(mesh, width, color, sway, thin, drape) {
 function recolour(shader, u) {
   Object.assign(shader.uniforms, GU, u);
   shader.vertexShader = 'varying vec3 vAt,vAtN;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt=position;vAtN=normal;');
-  shader.fragmentShader = LOOK + TEXTILE + WEAR + MARKS + 'varying vec3 vAt,vAtN;uniform vec3 cloth0,cloth1,cloth2;uniform float mixIn;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  shader.fragmentShader = LOOK + TEXTILE + WEAR + MARKS + 'float skinK=0.;varying vec3 vAt,vAtN;uniform vec3 cloth0,cloth1,cloth2;uniform float mixIn;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
     { vec3 k = diffuseColor.rgb; float top = max(k.r, max(k.g, k.b)) + 1e-4; vec3 n = k / top;
       float navy = smoothstep(.0, .25, n.b - n.r) * (1. - smoothstep(.55, .8, n.g)), red = smoothstep(.70, .82, n.r - n.g) * smoothstep(.62, .72, n.r - n.b), gold = smoothstep(.72, .84, n.r - n.b) * smoothstep(.30, .42, n.g) * step(.15, top);
-      gold *= 1. - red; vec3 o = mix(k, cloth0 * clamp(top / .14, .25, 1.6), navy); o = mix(o, cloth1 * clamp(top / .62, .2, 1.15), red); o = mix(o, cloth2 * clamp(top / .85, .3, 1.1), gold);
+      vec3 sk = normalize(skinC + 1e-3); float isSkin = smoothstep(.985, .997, dot(sk, normalize(k + 1e-3))); gold *= (1. - red) * (1. - isSkin); vec3 o = mix(k, cloth0 * clamp(top / .14, .25, 1.6), navy); o = mix(o, cloth1 * clamp(top / .62, .2, 1.15), red); o = mix(o, cloth2 * clamp(top / .85, .3, 1.1), gold);
       vec3 worn = mix(k, o, mixIn); float soft = max(navy, red); worn = textile(worn, vAt, 0., 0., 1., gold, soft * .8); metalK = gold * .6; sheenK = .1 * soft;
-      diffuseColor.rgb = battered(worn, vAt, vAtN, max(navy, red), 1.); vec3 sk = normalize(skinC + 1e-3); float bare = smoothstep(.985, .997, dot(sk, normalize(k + 1e-3))) * step(.2, top) * (1. - max(navy, max(red, gold)));
-      diffuseColor.rgb = mix(diffuseColor.rgb, tintC * clamp(top / .8, .4, 1.1), tintK * bare); diffuseColor.rgb = mix(diffuseColor.rgb, markC, marks(vAt, vAtN) * .85 * step(vAt.y, 1.62)); }`)
-    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FOLDS).replace('#include <opaque_fragment>', SHINE + '\n#include <opaque_fragment>')
+      diffuseColor.rgb = battered(worn, vAt, vAtN, max(navy, red), 1.); float bare = isSkin * step(.2, top) * (1. - max(navy, max(red, gold)));
+      skinK = bare; diffuseColor.rgb = mix(diffuseColor.rgb, tintC * clamp(top / .8, .4, 1.1), tintK * bare); diffuseColor.rgb = mix(diffuseColor.rgb, markC, marks(vAt, vAtN) * .85 * step(vAt.y, 1.62)); }`)
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FOLDS).replace('#include <opaque_fragment>', SKIN_LIGHT + SHINE + '\n#include <opaque_fragment>')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += markC * marks(vAt, vAtN) * .55 * step(vAt.y, 1.62);');
 }
 function recolourHair(shader, u) {
   Object.assign(shader.uniforms, u);
-  shader.vertexShader = 'varying float vTip;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvTip = 1.0 - uv.y;');
-  shader.fragmentShader = 'varying float vTip;uniform vec3 root,ends,evoA,evoB;uniform float mixIn,evoK;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(root, ends, smoothstep(.15, .95, vTip)), mixIn);\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(evoA, evoB, smoothstep(.15, .85, vTip)), evoK < .01 ? 0. : smoothstep(1.02 - evoK * 1.4, 1.22 - evoK * 1.4, vTip));');
+  shader.vertexShader = 'varying float vTip,vLock;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvTip = 1.0 - uv.y; vLock = uv.x;\n#ifdef USE_MAP\nvMapUv.x = .5;\n#endif');
+  shader.fragmentShader = STRANDS + 'varying float vTip;uniform vec3 root,ends,evoA,evoB;uniform float mixIn,evoK;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(root, ends, smoothstep(.15, .95, vTip)), mixIn);\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(evoA, evoB, smoothstep(.15, .85, vTip)), evoK < .01 ? 0. : smoothstep(1.02 - evoK * 1.4, 1.22 - evoK * 1.4, vTip));\ndiffuseColor.rgb = strands(diffuseColor.rgb, vTip);').replace('#include <opaque_fragment>', GLINT + '\n#include <opaque_fragment>');
 }
 
 // ---------- cloth: each tail is a chain of points that swings, drags in the wind and slides off the body
@@ -172,7 +174,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
       m.material = new THREE.MeshToonMaterial({ name: s.name, map: s.map, gradientMap: ramp, emissive: s.emissive, emissiveMap: s.emissiveMap });
     }
     const isHair = m.name.includes('Hair');
-    if (isHair) { hair = m; m.material.onBeforeCompile = sh => { swayHair(sh, sway); recolourHair(sh, paint); }; } else { suit = m; m.material.onBeforeCompile = sh => recolour(sh, { ...paint, ...battle }); }
+    if (isHair) { hair = m; comb(m.geometry); m.material.onBeforeCompile = sh => { swayHair(sh, sway); recolourHair(sh, paint); }; } else { suit = m; m.material.onBeforeCompile = sh => recolour(sh, { ...paint, ...battle }); }
     if (toon) lines.push(outline(m, isHair ? 0.0045 : 0.0034, '#0d0b1f', isHair ? sway : null));
   }
   const glow = new THREE.Color(color), baseGlow = glow.clone(), baseEye = new THREE.Color(palette ? color : '#ffffff');
@@ -241,7 +243,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   const caps = [['Hips', 'Chest', 0.150], ['Chest', 'Neck', 0.150], ['LeftUpperLeg', 'LeftLowerLeg', 0.112], ['RightUpperLeg', 'RightLowerLeg', 0.112], ['LeftLowerLeg', 'LeftFoot', 0.08], ['RightLowerLeg', 'RightFoot', 0.08]]
     .map(([a, b, r]) => ({ A: model.getObjectByName(a), B: model.getObjectByName(b), r, a: new THREE.Vector3(), b: new THREE.Vector3() }));
   const head = model.getObjectByName('Head'), headPos = new THREE.Vector3(), lag = new THREE.Vector3(), lagV = new THREE.Vector3(), bindQ = head.getWorldQuaternion(new THREE.Quaternion()), forward = new THREE.Vector3(), rootPos = new THREE.Vector3(), rootQ = new THREE.Quaternion();
-  let outfit = null; const drape = new Drape(model);
+  let outfit = null; const drape = new Drape(model), visage = new Visage();
   const trail = new Trail(color); trail.mesh.matrixWorldAutoUpdate = false; object.add(trail.mesh);
   const LIMB = { LeftHand: ['LeftLowerArm', 'LeftFingers1'], RightHand: ['RightLowerArm', 'RightFingers1'], LeftFoot: ['LeftLowerLeg', 'LeftToes'], RightFoot: ['RightLowerLeg', 'RightToes'] };
   const limbs = Object.fromEntries(Object.entries(LIMB).map(([k, v]) => [k, v.map(n => model.getObjectByName(n))])), pi = new THREE.Vector3(), po = new THREE.Vector3();
@@ -275,7 +277,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   const rootAt = (r, t) => { if (!r) return 0; const x = Math.min(t * 60, r.length - 1), i = Math.floor(x); return r[i] + ((r[i + 1] ?? r[i]) - r[i]) * (x - i); };
   const nextInChain = () => { const go = api.route?.(); if (go && actions[go]) return go; const i = CHAIN.indexOf(current); return i < 0 || i === CHAIN.length - 1 ? CHAIN[0] : CHAIN[i + 1]; };
   const api = { headBind: fx.bones.Head, limbs: null,
-    object, model, rig, drape, mixer, actions, animations, moves: info, clips: Object.keys(actions).filter(k => !info[k].phase), giant: 1, size(k) { grown = (form?.grow || 1) * k; object.scale.setScalar(size * tall * grown * build.tall); }, reach: 14, color: glow, aura: fx, rest: 'Idle', travel: true, onHit: null, onStage: null, speed: 1, route: null, flex,   // onStage(stage, form): gather, strain, burst, finish, done, down
+    object, model, rig, drape, visage, mixer, actions, animations, moves: info, clips: Object.keys(actions).filter(k => !info[k].phase), giant: 1, size(k) { grown = (form?.grow || 1) * k; object.scale.setScalar(size * tall * grown * build.tall); }, reach: 14, color: glow, aura: fx, rest: 'Idle', travel: true, onHit: null, onStage: null, speed: 1, route: null, flex,   // onStage(stage, form): gather, strain, burst, finish, done, down
    
     // counts every start of a move, so that the same move twice in a row can be told apart
     get starts() { return starts; }, get current() { return current; }, get powered() { return !!form; }, get form() { return form; }, get transforming() { return !!seq; }, forms: FORMS, get time() { return actions[current].time; },
@@ -355,6 +357,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
       const own = paint.evoK.value; hair.material.emissive.copy(paint.ends.value).lerp(evoB, own * (1 - worn)); hair.material.emissiveIntensity = Math.max(0, flick * 0.30 * (palette || outfit ? worn : 1)) + own * 0.22;
       if (suit && !outfit) suit.material.emissive.copy(baseEye).lerp(glow, worn * 0.8);
       light.intensity = flick * 6; if (Math.abs(power) < 0.01 && !form && !seq) { if (fx.form && fx.level.aura < 0.02) { fx.clear(); fx.form = null; } } fx.update(dt, seq ? seq.form.pace : 1);
+      if (outfit) visage.update(dt, current, actions[current].time, info[current], seq ? seq.i : -1);
       api.emote?.step(dt);
       api.layer?.step(dt);      // blood, scars and worse, see horror-body.js
       const t = current === 'Blast' ? actions.Blast.time : -1, on = t > 0.25 && t < 1.66;
@@ -392,14 +395,14 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     for (const m of [...skins, ...lines]) m.visible = !look; outfit = look; drape.fresh = true; cloths.length = 4; object.scale.setScalar(size * tall * grown * build.tall); model.position.y = look ? look.lift : 0;
     queueMicrotask(() => { if (fx.shells.length) fx.reskin(); });
     if (!look) { battle.skinC.value.set(palette ? '#aaa59a' : '#e2a070'); hair = skins.find(m => m.name.includes('Hair')); suit = skins.find(m => m !== hair); if (form) COLS.forEach((k, i) => paint[k].value.copy(wornCols[i])); return; }
-    battle.skinC.value.set(look.skin || '#e2a070'); if (!capeBones) growCape(look.capes || CAPE_REST); if (look.capes) { cloths.push(...capeCloth); capeCloth.forEach(c => { c.fresh = true; }); }
+    visage.masked = !!look.masked; battle.skinC.value.set(look.skin || '#e2a070'); if (!capeBones) growCape(look.capes || CAPE_REST); if (look.capes) { cloths.push(...capeCloth); capeCloth.forEach(c => { c.fresh = true; }); }
     if (!bones53) { const b = look.bones.map(n => model.getObjectByName(n)); bones53 = new THREE.Skeleton(b, look.bones.map(n => bindWorld[n].clone().invert().multiply(modelBind))); build.dress(bones53); }
-    const S = new THREE.SkinnedMesh(look.suit, suitMaterial(ramp, { cloth0: paint.cloth0, cloth1: paint.cloth1, cloth2: paint.cloth2, wornBy, glowC, evoC, evoEye, markK: paint.markK, markT: paint.markT, markKind: paint.markKind, markC: paint.markC, tintK: paint.tintK, tintC: paint.tintC, ...battle, ...drape.u })), hm = new THREE.MeshToonMaterial({ name: 'Hair', color: '#ffffff', gradientMap: ramp, map: white }), H = new THREE.SkinnedMesh(look.hair, hm);
+    const S = new THREE.SkinnedMesh(look.suit, suitMaterial(ramp, { cloth0: paint.cloth0, cloth1: paint.cloth1, cloth2: paint.cloth2, wornBy, glowC, evoC, evoEye, markK: paint.markK, markT: paint.markT, markKind: paint.markKind, markC: paint.markC, tintK: paint.tintK, tintC: paint.tintC, ...battle, ...drape.u, ...visage.u })), hm = new THREE.MeshToonMaterial({ name: 'Hair', color: '#ffffff', gradientMap: ramp, map: white }), H = new THREE.SkinnedMesh(look.hair, hm);
     hm.onBeforeCompile = sh => { swayHair(sh, sway); recolourHair(sh, paint); };
     look.hairColors.forEach((c, i) => ownCols[3 + i].set(c)); const I = new THREE.Matrix4(); dressed = [];
     for (const m of [S, H]) { m.bind(bones53, I); m.frustumCulled = false; m.castShadow = true; model.add(m); dressed.push(m); }
     const was = hair.morphTargetInfluences.slice(); hair = H; suit = S; H.updateMorphTargets(); was.forEach((v, i) => { H.morphTargetInfluences[i] = v; });
-    dressed.push(outline(S, 0.0030, '#0d0b1f', null, true, drape.u), outline(H, 0.0045, '#0d0b1f', sway));
+    dressed.push(outline(S, 0.0030, '#0d0b1f', null, true, drape.u, visage.u), outline(H, 0.0045, '#0d0b1f', sway));
   };
   // Put the new form on: colours, hair and gear all change at the moment of the burst.
   function wear() {
