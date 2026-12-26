@@ -1,6 +1,6 @@
 // Shadows, light in the water and the mirror of the sea in the open world.
 //   LU, LIGHT                 the numbers and the shader code every prop, the land and the sea share. All of it is off (lK = 0) until there is a world
-//   const light = makeLight({ renderer, scene, world, stage, base, hide });   light.quality = 2 | 1 | 0
+//   const light = makeLight({ renderer, scene, world, stage, base, hide });   light.quality = 3 to 0, as in gfx.js
 //   light.before(camera, near)          every frame, before the world is drawn: brings the pictures below up to date
 //   light.shadeAt(x, y, z)              0 to 1: how much sun somebody there gets (mountains, towers and trees; for fighters, who are lit as a whole)
 //   light.cap(giant, on)                a rock tower or a great tree has fallen, or stands again
@@ -81,7 +81,7 @@ export function makeLight({ renderer, scene, world, stage, base, hide = [], smal
   const casters = (camera, now) => {
     const p = camera.position, up = Math.max(0, p.y - Math.max(0, world.heightAt(p.x, p.z))), want = 120 * 2 ** clamp(Math.round(Math.log2(1 + up / 110)), 0, 1); if (up > 900) { U.lK.value.x = 0; return; }
     camera.getWorldDirection(look); look.y = 0; look.normalize(); at.copy(p).addScaledVector(look, want * 0.55); const moved = Math.hypot(at.x - was.x, at.z - was.z) > want * 0.22 || Math.abs(p.y - far0) > want * 0.5, turned = lit.dot(world.sunDir) < 0.99996, grown = seen !== L.plants.at || L.plants.dirty;
-    if (want === half && !moved && !turned && !grown && now - last < 2500 || now - last < 90 && want === half) return; last = now; half = want; was.copy(at); far0 = p.y; lit.copy(world.sunDir); seen = L.plants.at;
+    if (want === half && !moved && !turned && !grown && now - last < (quality > 1 ? 2500 : 6000) || now - last < 90 && want === half) return; last = now; half = want; was.copy(at); far0 = p.y; lit.copy(world.sunDir); seen = L.plants.at;
     at.y = Math.max(0, world.heightAt(at.x, at.z)); box.left = box.bottom = -half; box.right = box.top = half; box.updateProjectionMatrix(); look.copy(lit); look.y = Math.max(0.14, look.y); look.normalize(); box.position.set(0, 0, 0); box.lookAt(-look.x, -look.y, -look.z); box.updateMatrixWorld();
     // steps of whole dots, so that edges do not crawl while one walks
     const t = half * 2 / SIZE; at.applyQuaternion(box.quaternion.clone().invert()); at.x = Math.round(at.x / t) * t; at.y = Math.round(at.y / t) * t; at.z += 1200; at.applyQuaternion(box.quaternion); box.position.copy(at); box.updateMatrixWorld();
@@ -93,8 +93,8 @@ export function makeLight({ renderer, scene, world, stage, base, hide = [], smal
   const mRT = new THREE.WebGLRenderTarget(16, 16, { internalFormat: 'RGBA8', colorSpace: THREE.SRGBColorSpace }); mRT.isXRRenderTarget = true;      // colours as on the screen, not as light
   const eye = new THREE.PerspectiveCamera(), eye2 = new THREE.PerspectiveCamera(), size = new THREE.Vector2(), plane = new THREE.Plane(), cut = new THREE.Vector4(), Q = new THREE.Vector4(), FLIP = new THREE.Matrix4().makeScale(1, -1, 1), X2 = new THREE.Matrix4().makeScale(1, -1, 1);
   const reflect = (camera, near) => {
-    const on = quality > 0 && world.wet && camera.position.y > 0.05 && camera.position.y < 1200; U.mirK.value = on ? 1 : 0; if (!on) return; if (quality < 2 && frame % 3 || small && frame % 2) { if (mRT.used) return; } mRT.used = true;
-    renderer.getDrawingBufferSize(size); const h = Math.min(quality > 1 ? 420 : 260, Math.round(size.y * 0.5)), w = Math.round(h * size.x / size.y); if (mRT.width !== w || mRT.height !== h) mRT.setSize(w, h);
+    const on = quality > 0 && world.wet && camera.position.y > 0.05 && camera.position.y < 1200; U.mirK.value = on ? 1 : 0; if (!on) return; if (quality < 2 && frame % 3 || small && quality < 3 && frame % 2) { if (mRT.used) return; } mRT.used = true;
+    renderer.getDrawingBufferSize(size); const h = Math.min([0, 260, 420, 560][quality], Math.round(size.y * 0.5)), w = Math.round(h * size.x / size.y); if (mRT.width !== w || mRT.height !== h) mRT.setSize(w, h);
     // turned over twice, by the sea and by the picture itself, so that every face still turns the same way round
     camera.updateMatrixWorld(); eye.matrixWorld.copy(FLIP).multiply(camera.matrixWorld).multiply(X2); eye.matrixWorld.decompose(eye.position, eye.quaternion, eye.scale); eye.updateMatrixWorld(); eye.projectionMatrix.copy(camera.projectionMatrix); eye.projectionMatrix.elements[9] *= -1;
     U.mirM.value.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse);
@@ -113,7 +113,7 @@ export function makeLight({ renderer, scene, world, stage, base, hide = [], smal
     get quality() { return quality; }, set quality(q) { quality = q; }, indoors: false, cap, targets: { lRT, cRT, mRT }, debug: () => ({ half, few: Object.fromEntries(Object.entries(lite).map(([n, m]) => [n, m.count])), casters: cast.children.length, wet: world.wet, row }),
     before(camera) {
       skyFrom(world); const wa = U.amb.value, wn = U.night.value; LU.deepC.value.setRGB(0.010, 0.155 - 0.06 * wn, 0.30 - 0.06 * wn).multiplyScalar(wa);
-      const back = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; frame++; const k = U.lK.value; shine(!done); done = true; U.lMap.value = lRT.texture; k.set(U.cMap.value === lone ? 0 : 1, 0, 1, 1); casters(camera, performance.now());
+      const back = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; frame++; const k = U.lK.value; shine(!done); done = true; U.lMap.value = lRT.texture; k.set(U.cMap.value === lone ? 0 : 1, 0, 1, quality ? 1 : 0); if (quality) casters(camera, performance.now()); else { k.x = 0; half = 0; }      // smooth: no shadows of trees and houses, no light net in the water
       if (this.indoors) k.x = 0;      // under a roof the lamps do what the sun did
       // the fighters' shadow is the one of the frame before: it hangs on the stage, so it does not trail behind
       const s = stage.sun.shadow; if (s.map?.depthTexture) { U.aMap.value = s.map.depthTexture; U.aMat.value.copy(s.matrix); k.y = 1; } LU.origin.value.set(0, 0, 0); U.actor.value.copy(base); reflect(camera); renderer.shadowMap.autoUpdate = auto; renderer.setRenderTarget(back);

@@ -10,6 +10,7 @@ import { readBrands } from './brands.js';
 import { readFuses } from './fuse.js';
 import { wearCrown } from './kings.js';
 import * as THREE from 'three';
+import { hangLamps } from './lamps.js';
 import { loadNinja, setClothFloor, RIVAL } from './ninja-fighter.js';
 import { Fight, Fighter } from './ninja-fight.js';
 import { CombatFX } from './ninja-specials.js';
@@ -97,7 +98,7 @@ export function makeShows(G, { others, send, look, bodyOf, paletteOf, stepsOf, t
   const stages = []; const eye = new THREE.PerspectiveCamera();
   // here: it stands in the ring this player fights in, so it shares that scene and its light
   const makeTheatre = (here = false) => {
-    const scene = here ? G.stage.scene : new THREE.Scene(); let hemi, sun, catcher; if (!here) { scene.fog = new THREE.Fog('#ffffff', 1e6, 2e6); const S0 = G.stage; hemi = new THREE.HemisphereLight(); sun = new THREE.DirectionalLight(); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.normalBias = 0.03; Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); sun.shadow.camera.updateProjectionMatrix(); scene.add(hemi, sun, sun.target);
+    const scene = here ? G.stage.scene : new THREE.Scene(); let hemi, sun, catcher; if (!here) { scene.fog = new THREE.Fog('#ffffff', 1e6, 2e6); const S0 = G.stage; hemi = new THREE.HemisphereLight(); sun = new THREE.DirectionalLight(); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.normalBias = 0.03; Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); sun.shadow.camera.updateProjectionMatrix(); scene.add(hemi, sun, sun.target); hangLamps(scene);
     catcher = new THREE.Mesh(new THREE.CircleGeometry(9.6, 40).rotateX(-Math.PI / 2), S0.catcher.material); catcher.position.y = 0.03; catcher.receiveShadow = true; scene.add(catcher); }
     const fx = new CombatFX(scene), base = V(), bodies = []; let far = 1e9, show = null, wild = null, F = null, worn = 0, making = false, dressing = 0, first = true, ult = null, inScene = 0, skyOn = false, flow = null; const loud = () => clamp(1.15 - far / 190, 0, 1) ** 1.5, sound = G.sound.afar(loud), a = V(), b = V();
     const build = async () => {

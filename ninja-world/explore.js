@@ -4,6 +4,7 @@ import { emoteEnd, LYING } from './emotes.js';
 import { erupt, seal } from './race-arts.js';
 import { rivalLook } from './lineage.js';
 import * as THREE from 'three';
+import { gfx } from './gfx.js';
 import { loadWorld, BIOMES } from './world.js';
 import { buildPlaces } from './places.js';
 import { buildHall } from './hall.js';
@@ -30,7 +31,6 @@ import { makeLight } from './light.js';
 import { makeVapor } from './vapor.js';
 import { makeDrift } from './swarm.js';
 import { Shatter } from './fracture.js';
-import { gfx } from './gfx.js';
 const $ = id => document.getElementById(id), FISTS = { id: 'fists' }, KEY = 'ninja-world-v1', clamp = THREE.MathUtils.clamp, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
 export async function makeExplore(G, saved) {
@@ -370,7 +370,7 @@ export async function makeExplore(G, saved) {
     },
     // the land first, then the fighters over it with the same depth, seen from the same spot measured from the stage's origin
     draw() {
-      light.quality = G.lens.quality; light.indoors = market.on || !!hall.inside(pos) || !!shop.inside(pos); light.before(camera); const fine = light.quality ? gfx.level : 0; vapor.quality = fine; vapor.before(camera); world.meadow.on = fine > 0; renderer.render(scene, camera); near.projectionMatrix.copy(camera.projectionMatrix); near.projectionMatrixInverse.copy(camera.projectionMatrixInverse); near.position.copy(camera.position).sub(base); near.quaternion.copy(camera.quaternion);
+      light.quality = Math.min(gfx.level, G.lens.quality + (G.lens.quality > 1)); light.indoors = market.on || !!hall.inside(pos) || !!shop.inside(pos); light.before(camera); const fine = light.quality ? gfx.level : 0; vapor.quality = fine; vapor.before(camera); world.meadow.on = fine > 0; renderer.render(scene, camera); near.projectionMatrix.copy(camera.projectionMatrix); near.projectionMatrixInverse.copy(camera.projectionMatrixInverse); near.position.copy(camera.position).sub(base); near.quaternion.copy(camera.quaternion);
       renderer.autoClear = false; light.onStage(); renderer.render(stage.scene, near); light.off(); G.online?.draw(renderer, camera); renderer.autoClear = true;
     },
   };

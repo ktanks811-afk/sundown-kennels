@@ -1,6 +1,8 @@
 // The stage: the scene both fighters stand in, always close to its own origin.
 //   In the dojo it also holds the canyon. In the open world only the fighters are drawn, on top of the land (see game.js).
 import * as THREE from 'three';
+import { hangLamps } from './lamps.js';
+import { gfx } from './gfx.js';
 export function makeStage() {
   const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#f7a765', 14, 60);
   // sunset sky that darkens during a power-up
@@ -17,7 +19,8 @@ export function makeStage() {
       #include <colorspace_fragment>
       }` }));
   const hemi = new THREE.HemisphereLight('#ffe9d2', '#7a4a6a', 1.5), sun = new THREE.DirectionalLight('#fff1dc', 2.5), sunAt = new THREE.Vector3(-2.5, 5, 4);
-  sun.position.copy(sunAt); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.normalBias = 0.03; sun.shadow.radius = 2.5; scene.add(hemi, sun, sun.target);
+  sun.position.copy(sunAt); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.normalBias = 0.03; sun.shadow.radius = 2.5; scene.add(hemi, sun, sun.target); hangLamps(scene);
+  gfx.follow(l => { const n = [512, 1024, 1024, 2048][l], s = sun.shadow; if (s.mapSize.x === n) return; s.mapSize.set(n, n); s.map?.dispose(); s.map = null; });
   const shadowSize = wide => { Object.assign(sun.shadow.camera, wide ? { left: -6, right: 6, top: 6, bottom: -6 } : { left: -2, right: 2, top: 3, bottom: -1.5 }); sun.shadow.camera.updateProjectionMatrix(); }; shadowSize(false);
 
   // canyon floor and rock towers

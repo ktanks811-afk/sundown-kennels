@@ -27,6 +27,7 @@ import { calm, Flex } from './flow.js';
 import { Limbs } from './limbs.js';
 import { gfx } from './gfx.js';
 import { ACT, comb, GLINT, SKIN_LIGHT, STRANDS, Visage } from './flesh.js';
+import { Lamp } from './lamps.js';
 import { Physique } from './physique.js';
 import { frameOf } from './strain.js';
 import { Drape, FOLDS, LOOK, SHINE, TEXTILE, swung } from './cloth.js';
@@ -40,6 +41,8 @@ function swayHair(shader, sway) {
   shader.vertexShader = 'uniform vec3 sway;\n' + shader.vertexShader.replace('#include <morphtarget_vertex>',
     '#include <morphtarget_vertex>\nfloat tip = 1.0 - uv.y; transformed += sway * tip * tip;');
 }
+// room for a whole fighter however far a jump or a throw takes the body from its feet
+const ROOM = new THREE.Sphere(new THREE.Vector3(0, 1.2, 0), 5);
 function outline(mesh, width, color, sway, thin, drape, face) {
   const mat = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
   mat.onBeforeCompile = s => {
@@ -55,7 +58,7 @@ function outline(mesh, width, color, sway, thin, drape, face) {
   o.bind(mesh.skeleton, mesh.bindMatrix);
   o.morphTargetInfluences = mesh.morphTargetInfluences;   // stays in step with the hair
   o.morphTargetDictionary = mesh.morphTargetDictionary;
-  o.frustumCulled = false;
+  o.boundingSphere = ROOM;
   mesh.parent.add(o); return o;
 }
 
@@ -167,7 +170,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   let hair, suit; const col = () => ({ value: new THREE.Color() }), paint = { cloth0: col(), cloth1: col(), cloth2: col(), root: col(), ends: col(), mixIn: { value: 0 }, evoA: col(), evoB: col(), evoK: { value: 0 }, ...markUniforms() }, battle = { torn: { value: 0 }, dusty: { value: 0 }, skinC: { value: new THREE.Color(palette ? '#aaa59a' : '#e2a070') } }, hurt = { torn: 0, dusty: 0 };
   const sway = { value: new THREE.Vector3() };
   for (const m of skins) {
-    m.frustumCulled = false; m.castShadow = true;
+    m.boundingSphere = ROOM; m.castShadow = true;      // outside the picture, or away from the shadow, nothing of them is drawn
     if (toon) {
       const s = m.material;
       if (s.map) s.map.anisotropy = 4;
@@ -178,7 +181,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     if (toon) lines.push(outline(m, isHair ? 0.0045 : 0.0034, '#0d0b1f', isHair ? sway : null));
   }
   const glow = new THREE.Color(color), baseGlow = glow.clone(), baseEye = new THREE.Color(palette ? color : '#ffffff');
-  const light = new THREE.PointLight(glow, 0, 7, 1.6); light.position.set(0, 1.5, -1.0); object.add(light);
+  const light = new Lamp(glow); light.position.set(0, 1.5, -1.0); object.add(light);
 
   // energy ball and beam for Blast
   const add = o => new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, ...o });
@@ -400,7 +403,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     const S = new THREE.SkinnedMesh(look.suit, suitMaterial(ramp, { cloth0: paint.cloth0, cloth1: paint.cloth1, cloth2: paint.cloth2, wornBy, glowC, evoC, evoEye, markK: paint.markK, markT: paint.markT, markKind: paint.markKind, markC: paint.markC, tintK: paint.tintK, tintC: paint.tintC, ...battle, ...drape.u, ...visage.u })), hm = new THREE.MeshToonMaterial({ name: 'Hair', color: '#ffffff', gradientMap: ramp, map: white }), H = new THREE.SkinnedMesh(look.hair, hm);
     hm.onBeforeCompile = sh => { swayHair(sh, sway); recolourHair(sh, paint); };
     look.hairColors.forEach((c, i) => ownCols[3 + i].set(c)); const I = new THREE.Matrix4(); dressed = [];
-    for (const m of [S, H]) { m.bind(bones53, I); m.frustumCulled = false; m.castShadow = true; model.add(m); dressed.push(m); }
+    for (const m of [S, H]) { m.bind(bones53, I); m.boundingSphere = ROOM; m.castShadow = true; model.add(m); dressed.push(m); }
     const was = hair.morphTargetInfluences.slice(); hair = H; suit = S; H.updateMorphTargets(); was.forEach((v, i) => { H.morphTargetInfluences[i] = v; });
     dressed.push(outline(S, 0.0030, '#0d0b1f', null, true, drape.u, visage.u), outline(H, 0.0045, '#0d0b1f', sway));
   };

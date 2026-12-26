@@ -9,4 +9,4 @@ await p.evaluate(()=>{const e=__g.explore;e.gps.to(e.hall);__g.G.armory.join({ow
 await p.click('#mini');await p.waitForTimeout(400);await check('map',['#atlas'],['#atlas header button']);await shot('full-'+name+'-map');await p.click('#shut');
 const P=[w>h?200:w-300,w>h?300:200];await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:P[0],y:P[1]}]});console.log(name,'stick under the thumb',await p.evaluate(([x,y])=>{const r=document.getElementById('wpad').getBoundingClientRect();return Math.hypot(r.left+r.width/2-x,r.top+r.height/2-y)<2},P));await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})};
 await look('wide',S.width,S.height,{left:62,right:62,top:0,bottom:21});await look('upright',S.height,S.width,{left:0,right:0,top:62,bottom:34});
-console.log('sharpness',await p.evaluate(async()=>{const{makePacer}=await import('./pace.js'),go=time=>{let r=2;const c=makePacer(2,x=>{r=x});for(let i=0;i<600;i++)c.frame(time(r));return r};return JSON.stringify({smooth:go(()=>16.7),lowPower:go(()=>33.4),helps:go(r=>r>1.5?33:16.7),tooSlow:go(r=>40*r)})}))};
+console.log('sharpness: see tests/gfx.cjs')};

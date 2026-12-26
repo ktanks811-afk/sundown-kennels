@@ -1,0 +1,4 @@
+// TOUCH=1 node tests/run.cjs tests/links.cjs 844 390   how many shaders are built while playing: each one is a stutter on a phone. Powering up a second time must build none
+module.exports=async({p,run})=>{const ev=(f,a)=>p.evaluate(f,a);let bad=0;await ev(()=>{const R=__g.G.renderer,gl=R.getContext(),l=gl.linkProgram.bind(gl);window.links=0;gl.linkProgram=q=>{links++;l(q)};R.setPixelRatio(.5);__g.G.lens.quality=0;const X=__g.explore;__g.setMode(X)});await run(20);
+const n=()=>ev(()=>{const v=links;links=0;return v}),up=async f=>{await ev(f=>__g.G.hero.transform(f),f);for(let i=0;i<22;i++)await run(6);await ev(()=>__g.G.hero.powerDown());for(let i=0;i<8;i++)await run(6);return n()};
+const a=[await n(),await up(60),await up(60),await up(60)];console.log('built: at the start, first, second and third time',a.join());if(a[2]+a[3]){bad++}console.log(bad?'FAIL a power-up builds its shaders again':'all ok')};
