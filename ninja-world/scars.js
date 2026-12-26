@@ -12,6 +12,7 @@
 //   scars.told(message)                     what another player's attack does, or the whole land as somebody else has it
 // Each player has their own scars, and every server has its own as long as somebody is on it. The oldest ones heal when there are more than MAX.
 import * as THREE from 'three';
+import { gfx } from './gfx.js';
 import { Kit } from './kit.js';
 import { Shape } from './surface.js';
 import { relief } from './relief.js';
@@ -37,7 +38,7 @@ function cut(geo, h, slope) {
 }
 
 export function makeScars(G, W) {
-  const { world, scene, camera, pos, fx, pieces, puff, smash } = W, { sound, motion, calm } = G, L = world.land, { N, CELL, HALF, H, nd, SL } = L, U = world.uniforms, H0 = H.slice();
+  const { world, scene, camera, pos, fx, pieces, crack, puff, smash } = W, { sound, motion, calm } = G, L = world.land, { N, CELL, HALF, H, nd, SL } = L, U = world.uniforms, H0 = H.slice();
   const list = [], broken = new Map(), later = [], runs = [], falls = [], felled = []; let clock = 0, hotN = 0, wave = null, saveT = 0;
   const a = V(), b = V(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), S = V(), C1 = new THREE.Color();
   const near = (p, d) => clamp(1 - Math.hypot(p.x - pos.x, p.y - pos.y, p.z - pos.z) / d, 0, 1), after = (t, f) => later.push({ t: clock + t, f }), changed = () => { saveT = 1.2; }, ground = (x, z) => Math.max(0, world.heightAt(x, z)), H00 = (x, z) => { const i = clamp(Math.floor((x + HALF) / CELL), 0, N - 1), j = clamp(Math.floor((z + HALF) / CELL), 0, N - 1); return H0[j * N + i]; };
@@ -142,7 +143,7 @@ export function makeScars(G, W) {
   const entire = {}, stumps = {}, down = (g, w) => { hide(g, true); W.fallen?.(g, true); entire[g.n] ||= g.solid.shape; g.solid.shape = stumps[g.n] ||= new Shape(halves(g.n)[0]); g.solid.y1 = base(g) + STUMP[g.n] * g.m.elements[5]; const q = { w }; broken.set(g.id, q); if (broken.size > TOWERS) mend(broken.keys().next().value); return q; };
   const topple = (g, dir) => {
     if (broken.has(g.id)) return false; const w = Math.atan2(dir.x, dir.z), q = down(g, w), y = base(g) + STUMP[g.n] * g.m.elements[5], hinge = V(g.x + Math.sin(w) * g.r * 0.7, y, g.z + Math.cos(w) * g.r * 0.7), pivot = new THREE.Group(), top = one(halves(g.n)[1], M.copy(g.m).premultiply(new THREE.Matrix4().makeTranslation(-hinge.x, -hinge.y, -hinge.z)).clone(), g.col); pivot.position.copy(hinge); pivot.add(top); scene.add(pivot);
-    const p = V(g.x, y, g.z), size = clamp(g.r, 8, 50), T = STONE[g.n]; flash(p.clone(), size * 1.1, '#fff0d0', 0.4); pieces.burst(p, T, { n: 40, size: size * 0.05, speed: size * 0.9, up: size * 0.5, dir: dir.clone(), life: 2 }); cloud(p, size, 14); sound.play('crash'); sound.play('impact', { level: 220 }); W.shakeBy(2 * near(p, 700)); falls.push({ g, q, w, pivot, t: 0, turn: 0.02, v: 0.10, axis: V(Math.cos(w), 0, -Math.sin(w)), long: g.tall * (1 - STUMP[g.n]), groan: 0 }); changed(); return true;
+    const p = V(g.x, y, g.z), size = clamp(g.r, 8, 50), T = STONE[g.n]; flash(p.clone(), size * 1.1, '#fff0d0', 0.4); pieces.burst(p, T, { n: 40, size: size * 0.05, speed: size * 0.9, up: size * 0.5, dir: dir.clone(), life: 2 }); if (gfx.level) crack.go(b.copy(p).setY(p.y - size * 0.45), { shape: g.n === 'ancient' ? 'splinter' : 'rock', scale: [size * 1.5, size * 0.9, size * 1.5], tones: T, dir, speed: size * 0.55, up: size * 0.4, life: 3.4, floor: null, spin: 3 }); cloud(p, size, 14); sound.play('crash'); sound.play('impact', { level: 220 }); W.shakeBy(2 * near(p, 700)); falls.push({ g, q, w, pivot, t: 0, turn: 0.02, v: 0.10, axis: V(Math.cos(w), 0, -Math.sin(w)), long: g.tall * (1 - STUMP[g.n]), groan: 0 }); changed(); return true;
   };
   const wound = (g, force, dir) => { if (!g || broken.has(g.id)) return false; g.hp = (g.hp ?? g.r * 1.05) - force; if (g.hp <= 0) return topple(g, dir); const p = V(g.x - dir.x * g.r, clamp(pos.y, base(g) + 6, g.solid.y1), g.z - dir.z * g.r); pieces.burst(p, STONE[g.n], { n: 26, size: 0.9, speed: 16, up: 12, dir: dir.clone().negate(), life: 1.8 }); sound.play('crash'); return false; };
   const stepFalls = dt => {
@@ -151,7 +152,7 @@ export function makeScars(G, W) {
         f.v += (0.10 + 1.25 * Math.sin(Math.min(f.turn, 1.57))) * dt * clamp(95 / f.long, 0.55, 1.5); f.turn += f.v * dt; f.pivot.quaternion.setFromAxisAngle(f.axis, f.turn); if ((f.groan -= dt) < 0) { f.groan = 0.16; const p = f.pivot.position; fx.smoke(p.x + (R() - 0.5) * g.r, p.y, p.z + (R() - 0.5) * g.r, clamp(g.r * 0.2, 2, 9), 1.6, W.dust(p.x, p.z), 0, 4, 0); W.shakeBy(0.35 * near(p, 500)); }
         // the tip, or its middle, reaches the ground
         const tip = k => a.copy(f.pivot.position).add(b.set(Math.sin(f.w) * Math.sin(f.turn), Math.cos(f.turn), Math.cos(f.w) * Math.sin(f.turn)).multiplyScalar(f.long * k)); if (f.turn < 2.4 && [0.45, 0.75, 1].every(k => { const p = tip(k); return p.y - g.r * 0.45 > ground(p.x, p.z); })) continue; f.hit = f.t; const thick = clamp(g.r, 8, 46);
-        for (let k = 0; k < 7; k++) { const p = tip((k + 0.7) / 7.4).clone(), x = p.x, z = p.z; p.y = ground(x, z); if (world.heightAt(x, z) < 0) splash(p, thick); else { cloud(p, thick * 0.8, 9); if (guard(x, z) > 0.3) smash(x, p.y + 1, z, Math.min(26, thick), false); } pieces.burst(p.clone().setY(p.y + 2), STONE[g.n], { n: 14, size: thick * 0.07, speed: thick * 0.7, up: thick * 0.6, life: 2.2 }); if (k === 3) { fx.shock(p, f.long * 0.7, '#ffe9c8', thick * 0.4, 1.1); sound.play('impact', { level: 300 * Math.max(0.25, near(p, 900)) }); sound.play('crash'); W.shakeBy(3 * near(p, 800)); } } Object.assign(f.q, broken.get(g.id) === f.q ? ruin(g, f.w) : {}); changed(); continue;
+        for (let k = 0; k < 7; k++) { const p = tip((k + 0.7) / 7.4).clone(), x = p.x, z = p.z; p.y = ground(x, z); if (world.heightAt(x, z) < 0) splash(p, thick); else { cloud(p, thick * 0.8, 9); if (guard(x, z) > 0.3) smash(x, p.y + 1, z, Math.min(26, thick), false); } pieces.burst(p.clone().setY(p.y + 2), STONE[g.n], { n: 14, size: thick * 0.07, speed: thick * 0.7, up: thick * 0.6, life: 2.2 }); if (gfx.level && k % 2) crack.go(b.set(x, p.y, z), { shape: g.n === 'ancient' ? 'splinter' : 'rock', scale: [thick * 1.3, thick * 0.75, thick * 1.3], tones: STONE[g.n], speed: thick * 0.5, up: thick * 0.5, life: 4, floor: p.y, spin: 3 }); if (k === 3) { fx.shock(p, f.long * 0.7, '#ffe9c8', thick * 0.4, 1.1); sound.play('impact', { level: 300 * Math.max(0.25, near(p, 900)) }); sound.play('crash'); W.shakeBy(3 * near(p, 800)); } } Object.assign(f.q, broken.get(g.id) === f.q ? ruin(g, f.w) : {}); changed(); continue;
       }
       const u = (f.t - f.hit) / 1.5; f.pivot.position.y -= dt * clamp(g.r, 10, 40) * (0.5 + u); f.pivot.scale.setScalar(1 - 0.12 * u); if (u >= 1) { f.pivot.removeFromParent(); falls.splice(i, 1); }
     }

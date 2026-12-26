@@ -4,6 +4,8 @@
 //                                                            // hit(share, last) is called as damage lands; the shares add up to 1
 //   fx.update(dt);                                           // every frame
 import * as THREE from 'three';
+import { Motes, Arcs } from './swarm.js';
+import { gfx } from './gfx.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TAU = 6.28318;
 const clamp = x => Math.min(1, Math.max(0, x)), ease = t => 1 - (1 - clamp(t)) ** 3, smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); }, rnd = (a = 1, b = 0) => b + Math.random() * (a - b);
 const solid = (c, o = 1) => new THREE.MeshBasicMaterial({ color: c, transparent: o < 1, opacity: o, side: THREE.DoubleSide, depthWrite: o >= 1, fog: false });
@@ -12,36 +14,42 @@ const toon = c => new THREE.MeshLambertMaterial({ color: c, flatShading: true, e
 
 export class CombatFX {
   constructor(scene) { this.root = new THREE.Group(); scene.add(this.root); this.list = []; this.time = 0; }
-  clear() { for (const e of this.list) this.drop(e); this.list = []; this.also?.clear(); }      // also: blood, see gore.js
+  get motes() { return this.sparks_ ||= new Motes(this.root); }      // glowing sparks and lightning live on the graphics chip, see swarm.js
+  get arcs() { return this.arcs_ ||= new Arcs(this.root); }
+  clear() { for (const e of this.list) this.drop(e); this.list = []; this.sparks_?.clear(); this.arcs_?.clear(); this.also?.clear(); }      // also: blood, see gore.js
   drop(e) { e.g.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); o.dispose?.(); }); e.g.removeFromParent(); }
   // One effect: a group, how long it lives, and a function of its age.
   add(life, build, tick, at) { const g = new THREE.Group(); if (at) { g.position.copy(at); this.lift?.(g.position); } this.root.add(g); const put = (geo, mat, order = 6) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.frustumCulled = false; g.add(m); return m; }; const parts = build(put, g), e = { g, life, t: 0, tick: (t, u, dt) => tick(parts, u, t, dt, g) }; e.tick(0, 0, 0); this.list.push(e); return e; }
   update(dt) {
-    this.time += dt;
+    this.time += dt; this.sparks_?.step(dt); this.arcs_?.step(dt);
     for (const e of [...this.list]) { if (!e.g.parent) continue; e.t += dt; if (e.t >= e.life) { e.tick(e.life, 1, dt); e.end?.(); this.drop(e); e.dead = true; } else e.tick(e.t, e.t / e.life, dt); }
     this.list = this.list.filter(e => !e.dead); this.also?.step(dt);
   }
   // ---------- small shared pieces
   // A cloud of little shapes thrown outwards. shape: chip, dot, petal, streak
   spray(at, colors, { n = 16, speed = 4, life = 0.5, size = 0.05, gravity = 6, shape = 'streak', up = 0.4, dir = null, spread = 1 } = {}) {
-    const geo = { chip: () => new THREE.TetrahedronGeometry(1), dot: () => new THREE.IcosahedronGeometry(0.8, 1), petal: () => new THREE.CircleGeometry(1, 6).scale(0.6, 1.1, 1), streak: () => new THREE.OctahedronGeometry(1).scale(0.35, 0.35, 2.6) }[shape]();
+    if (shape === 'streak' || shape === 'dot') {
+      const p = at.clone(); this.lift?.(p); const fine = shape === 'dot'; this.motes.burst(p, colors, { n: Math.round(n * gfx.pick(1, 1.5, 2, 3)), speed: speed * spread, life: life * 1.15, size: size * (fine ? 0.50 : 0.24), gravity, up, dir: dir && spread !== 1 ? dir.clone().divideScalar(spread) : dir, swirl: fine ? 0.10 : 0.05, floor: (this.floor ?? 0.02) + p.y - at.y }); return this.add(life, () => null, () => {});
+    }
+    const geo = { chip: () => new THREE.TetrahedronGeometry(1), petal: () => new THREE.CircleGeometry(1, 6).scale(0.6, 1.1, 1) }[shape]();
     const P = Array.from({ length: n }, () => ({ p: V(), v: V(rnd(1, -1), rnd(1, -1) + up, rnd(1, -1)).normalize().multiplyScalar(speed * rnd(1.2, 0.45) * spread).add(dir ? dir.clone().multiplyScalar(speed) : V()), s: size * rnd(1.4, 0.6), r: rnd(6) })), M = new THREE.Object3D(), A = colors.map(c => new THREE.Color(c));
     return this.add(life, (put, g) => { const m = new THREE.InstancedMesh(geo, shape === 'chip' ? toon('#ffffff') : light('#ffffff', 0.95), n); m.frustumCulled = false; m.renderOrder = 7; P.forEach((_, i) => m.setColorAt(i, A[i % A.length])); g.add(m); return m; },
-      (m, u, t, dt) => { P.forEach((q, i) => { q.v.y -= gravity * dt; q.v.multiplyScalar(Math.exp(-dt * 2.4)); q.p.addScaledVector(q.v, dt); if (at.y + q.p.y < (this.floor ?? 0.02)) { q.p.y = 0.02 - at.y; q.v.y *= -0.35; } M.position.copy(q.p); if (shape === 'streak') { M.up.set(0, 1, 0); M.lookAt(V().copy(q.p).add(q.v)); } else M.rotation.set(q.r + t * 7, q.r * 2 + t * 5, 0); M.scale.setScalar(q.s * (1 - u * u) + 1e-4); M.updateMatrix(); m.setMatrixAt(i, M.matrix); }); m.instanceMatrix.needsUpdate = true; }, at);
+      (m, u, t, dt) => { P.forEach((q, i) => { q.v.y -= gravity * dt; q.v.multiplyScalar(Math.exp(-dt * 2.4)); q.p.addScaledVector(q.v, dt); if (at.y + q.p.y < (this.floor ?? 0.02)) { q.p.y = 0.02 - at.y; q.v.y *= -0.35; } M.position.copy(q.p); M.rotation.set(q.r + t * 7, q.r * 2 + t * 5, 0); M.scale.setScalar(q.s * (1 - u * u) + 1e-4); M.updateMatrix(); m.setMatrixAt(i, M.matrix); }); m.instanceMatrix.needsUpdate = true; }, at);
   }
   ring(at, color, { size = 1.6, life = 0.4, width = 0.09, flat = true, dir = null } = {}) {
     return this.add(life, put => put(new THREE.RingGeometry(1 - width * 2, 1, 48), light(color, 0.9)), (m, u) => { if (flat) m.rotation.x = -Math.PI / 2; else if (dir) m.lookAt(dir); m.scale.setScalar(size * ease(u) + 0.01); m.material.opacity = 0.9 * (1 - u) ** 1.4; }, at);
   }
   flash(at, color, size = 0.6, life = 0.18) { return this.add(life, put => [put(new THREE.IcosahedronGeometry(1, 2), light(color, 0.6)), put(new THREE.IcosahedronGeometry(0.6, 2), light('#ffffff', 0.9))], ([a, b], u) => { a.scale.setScalar(size * (0.4 + 0.8 * ease(u))); b.scale.setScalar(size * (0.5 + 0.4 * u)); a.material.opacity = 0.6 * (1 - u); b.material.opacity = 0.95 * (1 - u) ** 2; }, at); }
-  boom(at, colors, size = 2) { this.flash(at, colors[0], size * 0.8, 0.32); this.add(0.55, put => [put(new THREE.SphereGeometry(1, 28, 18), light(colors[0], 0.5)), put(new THREE.IcosahedronGeometry(1.02, 2), light(colors[1], 0.5))], ([a, b], u) => { b.material.wireframe = true; for (const m of [a, b]) { m.scale.setScalar(size * (0.25 + 0.75 * ease(u))); m.material.opacity = 0.5 * (1 - u) ** 1.3; } }, at); const f = at.clone(); f.y = 0.05; this.ring(f, colors[1], { size: size * 1.7, life: 0.55 }); this.spray(at, colors, { n: 26, speed: 5 + size * 1.6, life: 0.7, size: 0.045 * size }); this.dust(f, size); }
+  boom(at, colors, size = 2) { this.flash(at, colors[0], size * 0.8, 0.32); this.add(0.55, put => [put(new THREE.SphereGeometry(1, 28, 18), light(colors[0], 0.5)), put(new THREE.IcosahedronGeometry(1.02, 2), light(colors[1], 0.5))], ([a, b], u) => { b.material.wireframe = true; for (const m of [a, b]) { m.scale.setScalar(size * (0.25 + 0.75 * ease(u))); m.material.opacity = 0.5 * (1 - u) ** 1.3; } }, at); const f = at.clone(); f.y = 0.05; this.ring(f, colors[1], { size: size * 1.7, life: 0.55 }); this.spray(at, colors, { n: 26, speed: 5 + size * 1.6, life: 0.7, size: 0.045 * size });
+    if (gfx.level) { const p = at.clone(); this.lift?.(p); this.motes.burst(p, colors, { n: Math.round(size * gfx.pick(0, 10, 18, 30)), speed: 1.5 + size * 0.9, life: 1.5, size: 0.010 + 0.003 * size, gravity: -0.9, up: 0.5, drag: 2.0, swirl: 0.22 + 0.06 * size, late: 0.12, wide: size * 0.7, floor: -1e4 }); } this.dust(f, size); }
   dust(at, size = 1) { if (this.lift) return this.ring(at.clone(), '#ffffff', { size: size * 1.2, life: 0.4, width: 0.05 }); return this.add(0.7, put => Array.from({ length: 9 }, (_, i) => { const m = put(new THREE.IcosahedronGeometry(0.16, 1), solid('#f0b487', 0.55), 2); m.userData = { a: i / 9 * TAU + rnd(0.5), k: rnd(1, 0.5) }; return m; }), (P, u) => P.forEach(m => { const { a, k } = m.userData, d = size * (0.2 + 0.75 * ease(u)) * k; m.position.set(Math.cos(a) * d, 0.10 + 0.25 * u * k * size, Math.sin(a) * d); m.scale.setScalar(size * k * (0.6 + 0.9 * ease(u))); m.material.opacity = 0.55 * (1 - u) ** 1.2; }), at); }
   shield(at, toward, color) { const e = this.add(0.3, put => [put(new THREE.CircleGeometry(1, 6), light(color, 0.35)), put(new THREE.RingGeometry(0.9, 1, 6), light('#ffffff', 0.9))], (P, u) => P.forEach((m, i) => { m.scale.setScalar(0.45 + 0.25 * ease(u)); m.material.opacity = (i ? 0.9 : 0.35) * (1 - u); }), at); e.g.lookAt(toward); return e; }
   vanish(at, color) { this.add(0.34, put => Array.from({ length: 11 }, () => { const m = put(new THREE.PlaneGeometry(0.035, 1), light(rnd() > 0.5 ? color : '#ffffff', 0.95)); m.userData = { x: rnd(0.4, -0.4), y: rnd(1.8, 0.2), z: rnd(0.25, -0.25), h: rnd(1.3, 0.5) }; return m; }), (P, u) => P.forEach(m => { const d = m.userData; m.position.set(d.x * (1 - 0.7 * u), d.y + u * 0.5, d.z); m.scale.set(1 - u, d.h * (1 + 1.6 * u), 1); m.material.opacity = 0.95 * (1 - u); }), at); }
   // Energy streaming in towards the body. Call every so often while charging.
   charge(at, color) { return this.add(0.5, put => Array.from({ length: 5 }, () => { const m = put(new THREE.OctahedronGeometry(0.05).scale(0.4, 3, 0.4), light(color, 0.9)); m.userData = { a: rnd(TAU), r: rnd(1.0, 0.5), y: rnd(0.5) }; return m; }), (P, u) => P.forEach(m => { const d = m.userData; m.position.set(Math.cos(d.a) * d.r * (1 - 0.45 * u), d.y + 1.9 * u, Math.sin(d.a) * d.r * (1 - 0.45 * u)); m.material.opacity = Math.sin(Math.PI * u) * 0.9; }), at); }
-  bolt(a, b, color, { life = 0.22, width = 0.06, jag = 0.35, n = 9 } = {}) {
-    return this.add(life, put => { const make = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((n + 1) * 6), 3)); const ix = []; for (let i = 0; i < n; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); g.setIndex(ix); return g; }; return { a: put(make(), light(color, 0.8)), b: put(make(), light('#ffffff', 1)), next: 0 }; },
-      (o, u, t) => { if (t >= o.next) { o.next = t + 0.05; const d = b.clone().sub(a), side = d.clone().cross(UP); if (side.lengthSq() < 1e-4) side.set(1, 0, 0); side.normalize(); const up = side.clone().cross(d).normalize(), L = d.length(), pts = Array.from({ length: n + 1 }, (_, i) => { const k = i / n, w = Math.sin(Math.PI * k) * jag * L * 0.16; return a.clone().addScaledVector(d, k).addScaledVector(side, rnd(w, -w)).addScaledVector(up, rnd(w, -w)); }); for (const [m, w] of [[o.a, width * 2.2], [o.b, width * 0.8]]) { const P = m.geometry.attributes.position; pts.forEach((p, i) => { const z = w * (1 - 0.5 * i / n); P.setXYZ(i * 2, p.x + side.x * z, p.y + side.y * z, p.z + side.z * z); P.setXYZ(i * 2 + 1, p.x - side.x * z, p.y - side.y * z, p.z - side.z * z); }); P.needsUpdate = true; } } o.a.material.opacity = 0.8 * (1 - u); o.b.material.opacity = 1 - u * u; });
+  // lightning from a to b: breaks in the middle again and again, with branches, and jumps to a new way a few times while it lives
+  bolt(a, b, color, { life = 0.22, width = 0.06, jag = 0.35 } = {}) {
+    this.arcs.strike(a, b, color, { life, width: width * 0.62, jag, forks: gfx.pick(1, 2, 3, 5), detail: gfx.pick(3, 4, 5, 5), depth: gfx.level > 1 ? 2 : 1, times: Math.max(1, Math.min(4, Math.round(life / 0.075))) }); return this.add(life, () => null, () => {});
   }
   later(t, fn) { let done = false; return this.add(t + 0.05, () => null, (_, u, now) => { if (!done && now >= t) { done = true; fn(); } }); }
   // Anything that flies along a path. path(u) gives a position; arrive() runs at the end.

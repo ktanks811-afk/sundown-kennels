@@ -1,5 +1,5 @@
 // The clouds: real volumes of vapour, looked through step by step (raymarched), that one can fly through, that hide mountains and throw shadows on the land.
-//   const vapor = makeVapor({ renderer, world, small });   vapor.quality = 2 | 1 | 0 (0: the old round clouds of world.js)
+//   const vapor = makeVapor({ renderer, world, small });   vapor.quality = 3 to 0, see gfx.js (0: the old round clouds of world.js)
 //   vapor.before(camera)     every frame, before the world is drawn: a small picture of all clouds. A sheet in world.group then lays it over the world
 //   CLOUDS                   the shader code that says where a cloud is; light.js uses its cover() for the shadows
 // The small picture holds no colours: red is how much sun gets there, green how thick it is, blue how high up in the cloud, alpha how far away. So it can be this small and still look clean.
@@ -34,10 +34,11 @@ export function makeVapor({ renderer, world, small = false }) {
   const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); const flat = new THREE.Camera(), page = new THREE.Scene(), one = new THREE.Mesh(tri, march); one.frustumCulled = false; page.add(one);
   // laid over the world: hidden by whatever is nearer than the front of the cloud
   const sheet = new THREE.Mesh(tri, new THREE.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, vertexShader: VERT, fragmentShader: `precision highp float;uniform sampler2D tMap;uniform vec2 px,Q;uniform vec3 hor,mid,sunCol,sunDir;uniform float amb,night,haze;${RAY}
-      void main(){vec2 c=v*.5+.5;vec4 q=vec4(0.);vec2 lw=vec2(0.);float far=1.;for(int j=-1;j<2;j++)for(int i=-1;i<2;i++){vec4 s=texture2D(tMap,c+vec2(i,j)*px);float w=(i==0?2.:1.)*(j==0?2.:1.)/16.;q.g+=s.g*w;lw+=s.rb*s.g*w;far=min(far,s.a);}
-        if(q.g<.012)discard;lw/=q.g;float a=smoothstep(.02,.72,q.g),t=far*far*${FAR.toFixed(1)};vec3 D=ray();gl_FragDepth=clamp((Q.x*-t/length(D)+Q.y)/(t/length(D))*.5+.5,0.,.999999);
+      void main(){vec3 D=ray();if(eyeAt.y<${LO.toFixed(1)}&&D.y<=0.)discard;      // from below the clouds nothing under the horizon can be one
+        vec2 c=v*.5+.5,lw=vec2(0.);vec4 q=vec4(0.);float far=1.;for(int i=0;i<5;i++){vec4 s=texture2D(tMap,c+(i<4?vec2(i%2*2-1,i/2*2-1):vec2(0.))*px);float w=i<4?.17:.32;q.g+=s.g*w;lw+=s.rb*s.g*w;far=min(far,s.a);}
+        if(q.g<.012)discard;lw/=q.g;float a=smoothstep(.02,.72,q.g),t=far*far*${FAR.toFixed(1)};gl_FragDepth=clamp((Q.x*-t/length(D)+Q.y)/(t/length(D))*.5+.5,0.,.999999);
         // three flat tones with soft edges between them, the way clouds are painted
-        float l=lw.x;l=.35*l+.30*smoothstep(.16,.26,l)+.35*smoothstep(.44,.56,l);vec3 low=mix(mid,vec3(.80,.83,.95)*amb,.62)*mix(.86,1.,lw.y),lit=vec3(1.05)*amb*mix(vec3(1.),sunCol,.75);vec3 col=mix(low,lit,l);col*=mix(vec3(1.),vec3(.80,.88,1.2),night);
+        float l=lw.x;l=.40*l+.28*smoothstep(.20,.32,l)+.32*smoothstep(.52,.66,l);vec3 low=mix(mid,vec3(.80,.83,.95)*amb,.62)*mix(.86,1.,lw.y),lit=vec3(.96)*amb*mix(vec3(1.),sunCol,.75);vec3 col=mix(low,lit,l);col*=mix(vec3(1.),vec3(.80,.88,1.2),night);
         float s=max(dot(normalize(D),sunDir),0.);col+=sunCol*pow(s,10.)*(1.-q.g)*.7;float f=t*haze*.62;col=mix(col,hor,1.-exp(-f*f));gl_FragColor=vec4(col,a*(1.-smoothstep(9500.,${FAR.toFixed(1)},t)));
         #include <colorspace_fragment>
         }` })); sheet.frustumCulled = false; sheet.renderOrder = 1.5; sheet.visible = false; world.group.add(sheet); world.vapor = sheet;
@@ -46,8 +47,8 @@ export function makeVapor({ renderer, world, small = false }) {
     get quality() { return quality; }, set quality(q) { quality = q; }, rt, sheet,
     before(camera) {
       const on = quality > 0; sheet.visible = on; world.puffy(!on); LU.cloudK.value = on ? 1 : 0; if (!on) return;
-      LU.cloudW.value.set(U.time.value * 7 % 1e6, U.time.value * 2.4 % 1e6, 0.44 + 0.36 * world.light.storm + 0.05 * Math.sin(U.time.value * 0.011));
-      renderer.getDrawingBufferSize(size); const h = Math.round(Math.min(size.y * 0.42, quality > 1 ? small ? 250 : 340 : 170)), w = Math.round(h * size.x / size.y); if (rt.width !== w || rt.height !== h) { rt.setSize(w, h); u.px.value.set(0.75 / w, 0.75 / h); } u.steps.value = quality > 1 ? small ? 30 : 42 : 18;
+      LU.cloudW.value.set(U.time.value * 7 % 1e6, U.time.value * 2.4 % 1e6, 0.37 + 0.42 * world.light.storm + 0.05 * Math.sin(U.time.value * 0.011));
+      renderer.getDrawingBufferSize(size); const h = Math.round(Math.min(size.y * 0.42, [0, 150, small ? 210 : 260, small ? 270 : 360][quality])), w = Math.round(h * size.x / size.y); if (rt.width !== w || rt.height !== h) { rt.setSize(w, h); u.px.value.set(0.75 / w, 0.75 / h); } u.steps.value = [0, 16, 26, small ? 34 : 44][quality];
       const e = camera.projectionMatrix.elements; u.P.value.set(e[0], e[5], e[8], e[9]); u.Q.value.set(e[10], e[14]); camera.updateMatrixWorld(); camera.matrixWorld.extractBasis(u.ax.value, u.ay.value, u.az.value); u.eyeAt.value.setFromMatrixPosition(camera.matrixWorld);
       const back = renderer.getRenderTarget(); renderer.setRenderTarget(rt); renderer.render(page, flat); renderer.setRenderTarget(back);
     },

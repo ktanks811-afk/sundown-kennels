@@ -3,6 +3,7 @@
 //   meadow.update(camera, on)     every frame;   meadow.mow(x, z, r)   the ground there has changed: a ring, a dojo, a scar
 import * as THREE from 'three';
 import { LIGHT } from './light.js';
+import { gfx } from './gfx.js';
 const RICH = { 1: 1, 2: 0.85, 7: 0.9, 8: 1, 10: 0.95, 5: 0.06, 4: 0.05, 3: 0.06 };
 
 export function makeMeadow({ world, common, shape, small, cleared }) {
@@ -10,9 +11,10 @@ export function makeMeadow({ world, common, shape, small, cleared }) {
   const tex = new THREE.DataTexture(soil, N, N, THREE.RedFormat); Object.assign(tex, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, unpackAlignment: 1 });
   const at = (i, j) => { const k = j * N + i, b = B[k]; if (b >= 16 || !RICH[b & 15]) return 0; const x = (i + 0.5) * CELL - HALF, z = (j + 0.5) * CELL - HALF; return cleared(x, z, 2) || nd[k * 4 + 2] > 50 ? 0 : RICH[b & 15] * 255; }, cell = v => Math.min(N - 1, Math.max(0, Math.floor((v + HALF) / CELL)));
   let stale = true; const mow = (x, z, r) => { if (stale) return; for (let j = cell(z - r); j <= cell(z + r); j++) for (let i = cell(x - r); i <= cell(x + r); i++) soil[j * N + i] = at(i, j); tex.needsUpdate = true; };
+  // four grids inside each other, one after the other, so that a weaker phone can leave the last ones out
   // three blades to a tuft, each bent in two places
   const pos = [], idx = []; for (let b = 0; b < 3; b++) { const o = pos.length / 3; for (const [x, y] of [[-1, 0], [1, 0], [-0.72, 0.5], [0.72, 0.5], [0, 1]]) pos.push(x, y, b); idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2, o + 2, o + 3, o + 4); }
-  const g = new THREE.InstancedBufferGeometry(), n = new Float32Array(M * M * 2); for (let i = 0; i < M * M; i++) { n[i * 2] = i % M; n[i * 2 + 1] = Math.floor(i / M); } g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('no', new THREE.InstancedBufferAttribute(n, 2)); g.setIndex(idx); g.instanceCount = M * M;
+  const g = new THREE.InstancedBufferGeometry(), n = new Float32Array(M * M * 2); for (let q = 0, k = 0; q < 4; q++) for (let y = [0, 1, 0, 1][q]; y < M; y += 2) for (let x = [0, 1, 1, 0][q]; x < M; x += 2) { n[k++] = x; n[k++] = y; } g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('no', new THREE.InstancedBufferAttribute(n, 2)); g.setIndex(idx); g.instanceCount = M * M;
   const u = { ...U, soil: { value: tex }, mid2: { value: new THREE.Vector2() } };
   const mat = new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, vertexShader: common + LIGHT + `precision highp sampler2D;uniform sampler2D hMap,rMap,fMap,soil;uniform vec2 mid2;attribute vec2 no;varying vec3 col;varying float d;${shape}
       void main(){vec2 c=floor(mid2/${GAP}),ij=no+${M.toFixed(1)}*floor((c-no)/${M.toFixed(1)}+.5),id=mod(ij,997.);float r1=hs(id+.31),r2=hs(id*1.7+4.1),r3=hs(id+17.7+position.z*3.);vec2 p=(ij+vec2(r1,r2))*${GAP};
@@ -29,5 +31,5 @@ export function makeMeadow({ world, common, shape, small, cleared }) {
       #include <colorspace_fragment>
       }` });
   const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.visible = false; const look = new THREE.Vector3();
-  return { mesh, mow, tufts: M * M, soil, update(camera, on) { mesh.visible = on; if (!on) return; if (stale) { stale = false; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) soil[j * N + i] = at(i, j); tex.needsUpdate = true; } camera.getWorldDirection(look).setY(0).normalize(); u.mid2.value.set(camera.position.x + look.x * R * 0.72, camera.position.z + look.z * R * 0.72); } };
+  return { mesh, mow, tufts: M * M, soil, update(camera, on) { mesh.visible = on; if (!on) return; g.instanceCount = M * M / 4 * gfx.pick(0, 2, 3, 4); if (stale) { stale = false; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) soil[j * N + i] = at(i, j); tex.needsUpdate = true; } camera.getWorldDirection(look).setY(0).normalize(); u.mid2.value.set(camera.position.x + look.x * R * 0.72, camera.position.z + look.z * R * 0.72); } };
 }

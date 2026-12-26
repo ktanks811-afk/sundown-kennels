@@ -1,10 +1,12 @@
 // How clothes look and move. ninja-wardrobe.js builds the pieces and ninja-fighter.js wears them.
 //   detail(piece, reach)       how loose each point hangs and how far it is from a colour edge, worked out once per piece
 //   new Drape(model)           lets coat tails, skirts and wide sleeves lag, swirl and settle; its `u` goes into every material that draws them
+//                              what hangs from the hips is a net of points (a cloth simulation) that also feels the wind and the legs; sleeves follow a spring
 //   SWING, swung(shader, u)    the same movement in a vertex shader, so the cloth and its ink line stay together
 //   LOOK, FOLDS, SHINE         creases, stitches, weave and metal, drawn in the pixel shader from the place on the body
 import * as THREE from 'three';
 import { GLEAM } from './gleam.js';
+import { gfx } from './gfx.js';
 
 // which pieces crease like cloth: 0 is hard armour, 1 is a loose shirt
 const SOFT = { top: 1, legs: 1, belt: .8, neck: .7, arms: .4, feet: .35 };
@@ -26,19 +28,37 @@ export function seams(p, zone, idx) {
 }
 
 // ---------- movement. Three places can swing: the hips (0), the left arm (1) and the right arm (2).
-const PLACES = [['Hips', 95, 7.5], ['LeftLowerArm', 170, 11], ['RightLowerArm', 170, 11]];
+const COLS = 10, ROWS = [.30, .72], PLACES = [['Hips', 95, 7.5], ['LeftLowerArm', 170, 11], ['RightLowerArm', 170, 11]];
 const v = new THREE.Vector3(), w = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), DOWN = new THREE.Vector3(0, -1, 0);
 const turned = (a, out) => { if (a.w < 0) a.set(-a.x, -a.y, -a.z, -a.w); const s = Math.hypot(a.x, a.y, a.z), k = s < 1e-6 ? 2 : 2 * Math.atan2(s, a.w) / s; return out.set(a.x * k, a.y * k, a.z * k); };
 export class Drape {
   constructor(model) {
     const three = () => [0, 1, 2].map(() => new THREE.Vector3()); this.model = model;
-    this.u = { swAt: { value: three() }, swMove: { value: three() }, swTurn: { value: three() }, swAir: { value: new THREE.Vector4() } };   // swAir: time, flutter, flare, ripple
+    this.u = { swAt: { value: three() }, swMove: { value: three() }, swTurn: { value: three() }, swAir: { value: new THREE.Vector4() }, swRing: { value: Array.from({ length: COLS * 2 }, () => new THREE.Vector3()) } };   // swAir: time, flutter, flare, ripple
     this.parts = PLACES.map(([n, k, c]) => { const bone = model.getObjectByName(n), bind = bone.getWorldQuaternion(new THREE.Quaternion()).premultiply(model.getWorldQuaternion(new THREE.Quaternion()).invert()).invert(); return { bone, k, c, bind, at: new THREE.Vector3(), q: new THREE.Quaternion(), x: new THREE.Vector3(), xv: new THREE.Vector3(), r: new THREE.Vector3(), rv: new THREE.Vector3() }; });
+    this.ring = Array.from({ length: COLS * 2 }, (_, i) => { const a = i % COLS / COLS * Math.PI * 2, row = i < COLS ? 0 : 1, r = row ? .27 : .20; return { rest: new THREE.Vector3(Math.sin(a) * r, -ROWS[row], Math.cos(a) * r), p: new THREE.Vector3(), o: new THREE.Vector3(), g: new THREE.Vector3() }; });
     this.fresh = true; this.flare = 0; this.stir = 0; this.time = 0;
   }
-  shift(d) { for (const p of this.parts) p.at.add(d); }
+  shift(d) { for (const p of this.parts) p.at.add(d); for (const c of this.ring) { c.p.add(d); c.o.add(d); } }
+  // Everything that hangs from the hips is a real net of cloth: twenty points round the body in two rows, each held by the hips, its neighbours and the row above, pushed by the wind, and stopped by the legs.
+  // The shader gets how far each point is from where the skeleton alone would have it, and bends the cloth between them.
+  hem(dt, n, size, mq, wind, forward, legs) {
+    const U = this.u, H = this.parts[0], R = this.ring, out = U.swRing.value;
+    if (!gfx.level) { for (const [i, c] of R.entries()) out[i].copy(U.swMove.value[0]).add(v.copy(U.swTurn.value[0]).cross(c.rest)); this.netted = false; return; }
+    q.copy(H.q).multiply(H.bind); const from = this.fresh || !this.netted; this.netted = true;
+    const legged = (p, o) => { for (let k = 2; k < 6; k++) { const c = legs[k]; if (!c) break; const L = w.copy(c.b).sub(c.a), t = Math.min(1, Math.max(0, v.copy(p).sub(c.a).dot(L) / L.lengthSq())); v.copy(c.a).addScaledVector(L, t).sub(p).negate(); const r = (c.r + .03) * size, d = v.length(); if (d < r && d > 1e-4) { p.addScaledVector(v, (r - d) / d); if (o) o.lerp(p, .5); } } };
+    for (const c of R) { c.g.copy(c.rest).multiplyScalar(size).applyQuaternion(q).add(H.at); legged(c.g); if (from || c.p.distanceTo(c.g) > 1.2 * size) { c.p.copy(c.g); c.o.copy(c.g); } }
+    const m = Math.min(4, Math.max(1, Math.ceil(n / 2))), h = dt / m, blow = forward ? .8 * wind : 0;
+    for (let s = 0; s < m; s++) {
+      for (let i = 0; i < R.length; i++) { const c = R[i], low = i >= COLS; w.copy(c.p).sub(c.o).multiplyScalar(Math.exp(-(low ? 4.2 : 6.5) * h)).clampLength(0, .12 * size); c.o.copy(c.p); c.p.add(w); c.p.addScaledVector(v.copy(c.g).sub(c.p), Math.min(.6, (low ? 62 : 120) * h * h)); if (blow) c.p.addScaledVector(forward, -blow * (low ? 1 : .5) * (.7 + .5 * Math.sin(this.time * 3.1 + i * .9)) * h * h); }
+      // neighbours keep their distance, and so do the two rows
+      for (let i = 0; i < R.length; i++) { const a = R[i], b = i < COLS ? R[i + COLS] : null, c = R[i - i % COLS + (i + 1) % COLS]; for (const e of b ? [b, c] : [c]) { const L = a.g.distanceTo(e.g); v.copy(e.p).sub(a.p); const d = v.length() || 1e-4, far = Math.min(1.12, Math.max(.80, d / L)) * L; if (far === d) continue; v.multiplyScalar((d - far) / d * (e === b ? .8 : .45)); if (e === b) e.p.sub(v); else { a.p.add(v); e.p.sub(v); } } }
+      for (const c of R) legged(c.p, c.o);
+    }
+    for (const [i, c] of R.entries()) out[i].copy(c.p).sub(c.g).applyQuaternion(mq).divideScalar(size).clampLength(0, .36);
+  }
   // the skeleton must be up to date. power: 0 to 1 and a bit, the strength of a form
-  update(dt, power, wind) {
+  update(dt, power, wind, forward = null, legs = []) {
     if (dt <= 0 && !this.fresh) return; dt = Math.max(dt, 1e-3); this.time += dt; const U = this.u, mq = this.model.getWorldQuaternion(q2).invert(), size = this.model.matrixWorld.getMaxScaleOnAxis(), n = Math.ceil(dt * 120), h = dt / n; let spin = 0, rise = 0;
     for (const [i, p] of this.parts.entries()) {
       p.bone.getWorldPosition(v); p.bone.getWorldQuaternion(q);
@@ -49,6 +69,7 @@ export class Drape {
       this.model.worldToLocal(U.swAt.value[i].copy(v)); U.swMove.value[i].copy(p.x).applyQuaternion(mq).divideScalar(size); U.swTurn.value[i].copy(p.r).applyQuaternion(mq);
       if (i) U.swMove.value[i].addScaledVector(v.copy(DOWN).applyQuaternion(p.bind).applyQuaternion(q).applyQuaternion(mq).sub(DOWN), -.075);      // a wide sleeve hangs down, however the arm is held
     }
+    this.hem(dt, n, size, mq, wind, forward, legs);
     const want = Math.min(.17, Math.abs(spin) * .011 + Math.max(0, rise) * .55 + .05 * power), e = 1 - Math.exp(-dt * (want > this.flare ? 14 : 4)); this.flare += (want - this.flare) * e;
     const busy = Math.min(1, this.parts[0].x.length() * 6 + this.parts[0].r.length() * .8); this.stir += (busy - this.stir) * (1 - Math.exp(-dt * (busy > this.stir ? 12 : 2.5)));
     U.swAir.value.set(this.time % 1000, .010 * wind + .022 * this.stir + .020 * power, this.flare, (U.swAir.value.w + dt * (.25 + 3 * this.stir + 2.2 * power)) % 1000); this.fresh = false;
@@ -56,10 +77,11 @@ export class Drape {
 }
 
 // drape: how loose (0 to 1), place + softness, distance to a seam, how far it is drawn behind the layers above it
-export const SWING = `attribute vec4 drape;uniform vec3 swAt[3],swMove[3],swTurn[3];uniform vec4 swAir;
+export const SWING = `attribute vec4 drape;uniform vec3 swAt[3],swMove[3],swTurn[3],swRing[20];uniform vec4 swAir;
+vec3 hem(vec3 q){float a=atan(q.x,q.z)*1.5915494;if(a<0.)a+=10.;int j=int(a)%10,k=(j+1)%10;float t=fract(a),y=max(0.,-q.y);vec3 r=mix(swRing[j],swRing[k],t);return y<.30?r*mix(.3,1.,y/.30):mix(r,mix(swRing[j+10],swRing[k+10],t),min(1.4,(y-.30)/.42));}
 vec3 swing(vec3 p){if(drape.x<.004)return p;int i=int(drape.y+.01);vec3 at=i==0?swAt[0]:i==1?swAt[1]:swAt[2],mv=i==0?swMove[0]:i==1?swMove[1]:swMove[2],tn=i==0?swTurn[0]:i==1?swTurn[1]:swTurn[2],q=p-at,o=mv+cross(tn,q);
   float f=swAir.y*(sin(swAir.x*8.3+p.y*11.+p.x*7.)+.6*sin(swAir.x*13.1-p.y*17.+p.z*9.));
-  if(i==0){vec2 r=normalize(q.xz+vec2(1e-4));float d=dot(o.xz,r);if(d<0.)o.xz-=r*d*.7;o.xz+=r*(swAir.z+f);o.y+=dot(o.xz,o.xz)*1.1;}else o+=vec3(f,0.,f)*.6;
+  if(i==0){o=hem(q);vec2 r=normalize(q.xz+vec2(1e-4));float d=dot(o.xz,r);if(d<0.)o.xz-=r*d*.7;o.xz+=r*(swAir.z+f);o.y+=dot(o.xz,o.xz)*1.1;}else o+=vec3(f,0.,f)*.6;
   float l=length(o);o*=min(1.,.30/max(l,1e-4));return p+o*drape.x;}
 `;
 // cloth lies over what it covers, also when a knee or an elbow pushes against it

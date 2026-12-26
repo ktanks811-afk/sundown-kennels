@@ -109,7 +109,7 @@ export async function loadWorld(onProgress = () => {}) {
       vec3 lit=mix(1.,ld.g,lK.z)*mix(vec3(.50,.50,.62),mix(vec3(1.),hor,.25),.35)*.62*amb*mix(vec3(1.),vec3(.72,.86,1.35),night)+sunCol*r*.74*sun_;c*=lit;
       float sd=length(w.xz-shade.xy)/shade.z;c*=1.-shade.w*(1.-.55*lK.y*(1.-night))*(1.-smoothstep(mix(.75,.25,lK.y),1.,sd));c+=(c*.8+.05)*sunCol*dance(w,n.y,1.,d)*(.25+.75*sun_)*1.5;
       // wet sand along the water and wet ground in the rain darken and shine; snow glitters
-      if(d<700.){vec3 V=(cameraPosition-w)/d;float nr=1.-smoothstep(250.,700.,d),shore=smoothstep(2.3,.7,w.y+.6*ns(w.xz*.21))*smoothstep(-.6,.1,w.y),pud=gWet*smoothstep(.80,.97,n.y)*(.35+.65*smoothstep(.50,.62,ns(w.xz*.16)*.7+ns(w.xz*.7)*.3)),wt=max(shore,pud)*nr;
+      if(d<700.){vec3 V=(cameraPosition-w)/d;float nr=1.-smoothstep(250.,700.,d),shore=smoothstep(2.3,.7,w.y+.6*ns(w.xz*.21))*smoothstep(-.6,.1,w.y),pud=gWet*(1.-smoothstep(30.,150.,d))*smoothstep(.80,.97,n.y)*(.35+.65*smoothstep(.50,.62,ns(w.xz*.16)*.7+ns(w.xz*.7)*.3)),wt=max(shore,pud)*nr;
         if(wt>.01){vec3 g=shineOf(normalize(mix(n,vec3(0.,1.,0.),.6)),V,vec3(0.),0.,mix(.55,.16,wt),sun_);c=c*(1.-.42*wt)+g*wt*1.25;}
         float snow=smoothstep(.62,.80,min(gr.r,min(gr.g,gr.b)))*(1.-smoothstep(20.,85.,d));if(snow>.01){vec2 k=floor(w.xz*9.);float h=hs(mod(k,811.)),tw=smoothstep(.94,1.,sin(h*400.+dot(V.xz,vec2(37.,51.))*3.));c+=snow*step(.93,h)*tw*sunCol*sun_*.8;}}
       c=deep(c,w,cameraPosition);c=mix(c,vec3(0.),min(.8,ember))+emberC*1.25;
