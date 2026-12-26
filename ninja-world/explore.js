@@ -27,6 +27,7 @@ import { makeCrowd } from './fighters.js';
 import { makeGrounds } from './grounds.js';
 import { makeOmen } from './omen.js';
 import { makeLight } from './light.js';
+import { makeVapor } from './vapor.js';
 const $ = id => document.getElementById(id), FISTS = { id: 'fists' }, KEY = 'ninja-world-v1', clamp = THREE.MathUtils.clamp, damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 
 export async function makeExplore(G, saved) {
@@ -297,7 +298,7 @@ export async function makeExplore(G, saved) {
     view: { get yaw() { return yaw; }, set yaw(v) { yaw = v; }, get pitch() { return pitch; }, set pitch(v) { pitch = v; }, get facing() { return facing; }, set facing(v) { facing = v; }, get flying() { return flying; }, set flying(v) { flying = v; }, get idle() { return sinceLook; }, get zoom() { return zoom; } } });
   hall.more([...rings, shop, ...camps.list, ...titans.list]);
   // craters, trenches, felled woods and broken towers. Everything above was built on untouched land; only now what was saved is broken again
-  const light = makeLight({ renderer, scene, world, stage, base, hide: [lines], small: touch }); let sunny = 1;
+  const light = makeLight({ renderer, scene, world, stage, base, hide: [lines], small: touch }), vapor = makeVapor({ renderer, world, small: touch }); let sunny = 1;
   scars = makeScars(G, { fallen: light.cap, world, scene, camera, pos, fx: events.fx, pieces, puff, smash, dust: (x, z) => DUST[world.biomeAt(x, z)], shakeBy(v) { if (!calm) shake = Math.max(shake, v); }, changed: () => save(), busyAt: (x, z, r) => !!events.now && Math.hypot(events.now.x - x, events.now.z - z) < r * 1.6 + 45 || !!grounds?.near(x, z, r + 14),
     keepers: [...rings.map(r => [r.x, r.z, 16]), ...camps.list.map(c => [c.x, c.z, 34]), ...hall.all.map(d => [d.x, d.z, 60]), [shop.x, shop.z, 34], ...titans.list.map(t => [t.x, t.z, 62]), ...places.scrolls.map(s => [s.o.position.x, s.o.position.z, 8])] });
   // the sky, the rocks and the water answer to whoever powers up (omen.js)
@@ -342,7 +343,7 @@ export async function makeExplore(G, saved) {
   return {
     land: world.group, crowd, grounds, omen,
     calm: () => !beast.on && usable() && !flying && !dueling && speed < 1 && casting <= 0,
-    get seen() { return [found.size, P.length, got.size, places.scrolls.length]; }, beast, stride, world, light, scars, places, rings, airOf, camps, titans, raid, sparks, sky, versus, hoop, cast, emote, get playing() { return play; }, join, banner, hall, shop, market, gps, trade, puff, scene, camera, pos, vel, stick, hold, pad: joy, atlas, visit, state, save, size, ACT, events, challenge, halt(p) { letGo(); vel.set(0, 0, 0); speed = 0; if (p) { facing = yaw = Math.atan2(p.x - pos.x, p.z - pos.z); pitch = -0.02; } }, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
+    get seen() { return [found.size, P.length, got.size, places.scrolls.length]; }, beast, stride, world, light, vapor, scars, places, rings, airOf, camps, titans, raid, sparks, sky, versus, hoop, cast, emote, get playing() { return play; }, join, banner, hall, shop, market, gps, trade, puff, scene, camera, pos, vel, stick, hold, pad: joy, atlas, visit, state, save, size, ACT, events, challenge, halt(p) { letGo(); vel.set(0, 0, 0); speed = 0; if (p) { facing = yaw = Math.atan2(p.x - pos.x, p.z - pos.z); pitch = -0.02; } }, setLook(a, b) { yaw = facing = a; pitch = b; }, tap() { tapUp = true; }, get flying() { return flying; }, set flying(v) { flying = v; }, get dueling() { return dueling; }, base,
     enter() { active = true; document.body.classList.add('world'); hero.show(true); hero.aura.dim = 0.7; if (hero.form) hero.powerDown(); acting = leaping = false; casting = 0; seat.set(0, 0, 0); hero.rest = 'Idle'; hero.play('Idle'); hook(); count(); A.refresh(); worn = null; left = away() < 5; world.resetMood(); },
     exit() { beast.end(true); sky.quiet(); omen.clear(); crowd.leave(); camps.hide(); market.close(); A.solo.end(); if (A.foe?.chain) A.foe.chain.root.position.set(0, 0, 0); G.online?.quit(); if (dueling) G.duel.leave(); events.leave(); titans.leave(); scars.finish(); save(); letGo(); shutMap(); active = false; fx.clear(); document.body.classList.remove('world'); hero.aura.dim = 1; if (hero.form) hero.powerDown(); },
     refresh() { count(); paintBeams(); },
@@ -364,7 +365,7 @@ export async function makeExplore(G, saved) {
     },
     // the land first, then the fighters over it with the same depth, seen from the same spot measured from the stage's origin
     draw() {
-      light.quality = G.lens.quality; light.indoors = market.on || !!hall.inside(pos) || !!shop.inside(pos); light.before(camera); renderer.render(scene, camera); near.projectionMatrix.copy(camera.projectionMatrix); near.projectionMatrixInverse.copy(camera.projectionMatrixInverse); near.position.copy(camera.position).sub(base); near.quaternion.copy(camera.quaternion);
+      light.quality = G.lens.quality; light.indoors = market.on || !!hall.inside(pos) || !!shop.inside(pos); light.before(camera); vapor.quality = light.quality; vapor.before(camera); world.meadow.on = light.quality > 0; renderer.render(scene, camera); near.projectionMatrix.copy(camera.projectionMatrix); near.projectionMatrixInverse.copy(camera.projectionMatrixInverse); near.position.copy(camera.position).sub(base); near.quaternion.copy(camera.quaternion);
       renderer.autoClear = false; light.onStage(); renderer.render(stage.scene, near); light.off(); G.online?.draw(renderer, camera); renderer.autoClear = true;
     },
   };

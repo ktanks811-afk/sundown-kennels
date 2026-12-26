@@ -8,6 +8,7 @@ import { MARKS } from './race-gear.js';
 import { FOLDS, LOOK, SHINE, TEXTILE, seams, softness, swung } from './cloth.js';
 import { plainRegal, setOf } from './honors.js';
 import * as THREE from 'three';
+import { GU } from './gleam.js';
 export const SLOTS = [['head', 'Headwear'], ['face', 'Masks'], ['neck', 'Neck'], ['top', 'Tops'], ['shoulder', 'Shoulders'], ['arms', 'Arms'], ['belt', 'Belts'], ['legs', 'Legs'], ['feet', 'Footwear'], ['back', 'Back']];
 export const NEEDED = { top: 'Chest bindings', legs: 'Ninja trousers' };           // these two can be changed but never empty
 export const PATTERNS = ['plain', 'net', 'scale', 'tiger', 'stripes', 'pinstripe', 'check', 'waves', 'star', 'clouds', 'camo', 'dots', 'hex', 'lightning', 'brush'];
@@ -270,7 +271,7 @@ vec3 battered(vec3 c,vec3 at,vec3 n,float cloth,float sh){
 export function suitMaterial(ramp, u) {
   const m = new THREE.MeshToonMaterial({ name: 'Outfit', vertexColors: true, gradientMap: ramp });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, u);
+    Object.assign(s.uniforms, GU, u);
     swung(s, u);
     s.vertexShader = 'varying vec4 vDrape;attribute float zone,pat,shade;varying float vShade;attribute vec3 dye2;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvZone=zone;vShade=shade;vPat=pat;vDye2=dye2;vRest=position;vRestN=normal;vDrape=vec4(step(1.5,drape.z),fract(drape.y)/.9,drape.z,swAir.w*drape.x);');
     s.fragmentShader = `${LOOK}${TEXTILE}${WEAR}${MARKS}varying vec4 vDrape;uniform vec3 cloth0,cloth1,cloth2,glowC,evoC;uniform float wornBy,evoEye;varying float vShade;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;

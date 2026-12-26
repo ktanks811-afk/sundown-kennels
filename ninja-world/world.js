@@ -11,6 +11,8 @@ import * as THREE from 'three';
 import { Kit, propMaterial, rng, xf } from './kit.js';
 import { Shape, Roofs } from './surface.js';
 import { LU, LIGHT, NOISE } from './light.js';
+import { GU, GLEAM } from './gleam.js';
+import { makeMeadow } from './meadow.js';
 import { tile, TILE, FINE, SLOPE } from './relief.js';
 
 const image = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Could not load ' + src)); i.src = src; });
@@ -65,7 +67,7 @@ export async function loadWorld(onProgress = () => {}) {
 
   // ---------- shared shading
   const sunDir = new THREE.Vector3(...info.sun), group = new THREE.Group();
-  LU.sunDir.value = sunDir; const U = { ...LU, mirror: { value: null }, mirM: { value: new THREE.Matrix4() }, mirK: { value: 0 }, hor: { value: MOOD[1][0].clone() }, mid: { value: MOOD[1][1].clone() }, top: { value: MOOD[1][2].clone() }, haze: { value: 0.000165 }, hMap: { value: hTex }, nMap: { value: nTex }, gMap: { value: gTex }, rMap: { value: rTex }, fMap: { value: fTex }, eye: { value: 100 }, shade: { value: new THREE.Vector4(0, 0, 1, 0) }, amb: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, omen: { value: new THREE.Vector4(1, 1, 1, 0) }, waves: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
+  LU.sunDir.value = sunDir; const U = { ...LU, ...GU, mirror: { value: null }, mirM: { value: new THREE.Matrix4() }, mirK: { value: 0 }, hor: { value: MOOD[1][0].clone() }, mid: { value: MOOD[1][1].clone() }, top: { value: MOOD[1][2].clone() }, haze: { value: 0.000165 }, hMap: { value: hTex }, nMap: { value: nTex }, gMap: { value: gTex }, rMap: { value: rTex }, fMap: { value: fTex }, eye: { value: 100 }, shade: { value: new THREE.Vector4(0, 0, 1, 0) }, amb: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, omen: { value: new THREE.Vector4(1, 1, 1, 0) }, waves: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
     // the newest scars still glow: from (x, z) to (x, z), then width and strength, then colour. part: a strip of sea pushed aside, from, to, and its half width
     hot: { value: [0, 1, 2].map(() => new THREE.Vector4(1e6, 1e6, 1e6, 1e6)) }, hotK: { value: [0, 1, 2].map(() => new THREE.Vector2(1, 0)) }, hotC: { value: [0, 1, 2].map(() => new THREE.Color('#ff7a2c')) }, part: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) }, partW: { value: 0 } };
   const common = `precision highp float;precision highp sampler2D;uniform float time,haze,eye,amb,night,stars;uniform vec3 sunDir,hor,mid,top,sunCol;uniform sampler2D nMap,gMap;uniform vec4 shade;const float S=${S.toFixed(1)};
@@ -78,17 +80,19 @@ export async function loadWorld(onProgress = () => {}) {
   const patch = new THREE.InstancedBufferGeometry(), pv = [], pi = [], MAXP = 700; for (let j = 0; j <= Q; j++) for (let i = 0; i <= Q; i++) pv.push(i, 0, j);
   for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) { const a = j * (Q + 1) + i, b = a + 1, c = a + Q + 1, d = c + 1; pi.push(a, c, b, b, c, d); }
   patch.setAttribute('position', new THREE.Float32BufferAttribute(pv, 3)); patch.setIndex(pi); const pa = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 4), 4); pa.setUsage(THREE.DynamicDrawUsage); patch.setAttribute('at', pa);
-  const landMat = new THREE.ShaderMaterial({ uniforms: U,
-    vertexShader: `precision highp float;precision highp sampler2D;uniform sampler2D hMap,rMap,fMap;uniform float eye;attribute vec4 at;varying vec3 w;
+  const shape = `
       float tx(ivec2 p){return texelFetch(hMap,clamp(p,ivec2(0),ivec2(${N - 1})),0).r;}
       float land(vec2 p){vec2 u=(p+${HALF.toFixed(1)})/${CELL.toFixed(4)}-.5,i=floor(u+.5),f=u-i;ivec2 c=ivec2(i);vec3 a=vec3(.5*(.5-f.x)*(.5-f.x),.75-f.x*f.x,.5*(.5+f.x)*(.5+f.x)),b=vec3(.5*(.5-f.y)*(.5-f.y),.75-f.y*f.y,.5*(.5+f.y)*(.5+f.y));
         float h=b.x*dot(a,vec3(tx(c+ivec2(-1,-1)),tx(c+ivec2(0,-1)),tx(c+ivec2(1,-1))))+b.y*dot(a,vec3(tx(c+ivec2(-1,0)),tx(c),tx(c+ivec2(1,0))))+b.z*dot(a,vec3(tx(c+ivec2(-1,1)),tx(c+ivec2(0,1)),tx(c+ivec2(1,1))));
         return h+.5*sin(p.x*.093+sin(p.y*.061)*1.7)*sin(p.y*.087+sin(p.x*.053)*1.9)*clamp((h-3.)/12.,0.,1.);}
       // far away the bumps are read from a smaller copy of the tile, as the grid there is too wide for them. It hangs on the distance alone, so neighbouring squares agree
-      float bump(vec2 p){float d=length(vec3(p-cameraPosition.xz,eye));return textureLod(rMap,p/${S.toFixed(1)}+.5,0.).r*${FINE.toFixed(1)}*(textureLod(fMap,p/${TILE.toFixed(1)},max(0.,log2(max(d,1.)/190.))).r*2.-1.);}
+      float bump(vec2 p){float d=length(vec3(p-cameraPosition.xz,eye));return textureLod(rMap,p/${S.toFixed(1)}+.5,0.).r*${FINE.toFixed(1)}*(textureLod(fMap,p/${TILE.toFixed(1)},max(0.,log2(max(d,1.)/190.))).r*2.-1.);}`;
+  const landMat = new THREE.ShaderMaterial({ uniforms: U,
+    vertexShader: `precision highp float;precision highp sampler2D;uniform sampler2D hMap,rMap,fMap;uniform float eye;attribute vec4 at;varying vec3 w;
+      ${shape}
       void main(){vec2 g=position.xz;float s=at.z/${Q.toFixed(1)};vec2 p=at.xy+g*s;float d=length(vec3(p-cameraPosition.xz,eye)),k=clamp((d-at.w*.72)/(at.w*.26),0.,1.);
         g-=fract(g*.5)*2.*k;p=at.xy+g*s;w=vec3(p.x,land(p)+bump(p),p.y);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-    fragmentShader: common + LIGHT + `uniform sampler2D rMap,fMap;uniform vec4 hot[3];uniform vec2 hotK[3];uniform vec3 hotC[3];varying vec3 w;void main(){vec2 uv=w.xz/S+.5;vec3 c=texture2D(gMap,uv).rgb;vec4 q=texture2D(nMap,uv);vec3 n;n.xz=q.rg*2.-1.;n.y=sqrt(max(.02,1.-dot(n.xz,n.xz)));
+    fragmentShader: common + LIGHT + GLEAM + `uniform sampler2D rMap,fMap;uniform vec4 hot[3];uniform vec2 hotK[3];uniform vec3 hotC[3];varying vec3 w;void main(){vec2 uv=w.xz/S+.5;vec3 c=texture2D(gMap,uv).rgb,gr=c;vec4 q=texture2D(nMap,uv);vec3 n;n.xz=q.rg*2.-1.;n.y=sqrt(max(.02,1.-dot(n.xz,n.xz)));
       float d=distance(w,cameraPosition),near=1.-smoothstep(60.,420.,d),close=1.-smoothstep(12.,90.,d),flat_=smoothstep(.72,.86,n.y);
       float a=ns(w.xz*.11)+.5*ns(w.xz*.31),b=ns(w.xz*1.7+a*3.);c*=1.+near*flat_*(.16*smoothstep(.72,.78,a)-.13*smoothstep(.52,.46,a));c*=1.+close*flat_*(.13*step(.70,b)-.10*step(b,.26));
       float cliff=1.-smoothstep(.62,.80,n.y),st=ns(vec2(w.y*.34+2.*ns(w.xz*.06),dot(w.xz,vec2(.013))))+.35*ns(vec2(w.y*1.3,dot(w.xz,vec2(.21,.17))));c*=1.+(1.-smoothstep(400.,2200.,d))*cliff*(.20*smoothstep(.66,.72,st)-.24*smoothstep(.42,.36,st));
@@ -104,7 +108,11 @@ export async function loadWorld(onProgress = () => {}) {
       vec4 ld=landAt(w);float sun_=sunOn(w,ld,false);
       vec3 lit=mix(1.,ld.g,lK.z)*mix(vec3(.50,.50,.62),mix(vec3(1.),hor,.25),.35)*.62*amb*mix(vec3(1.),vec3(.72,.86,1.35),night)+sunCol*r*.74*sun_;c*=lit;
       float sd=length(w.xz-shade.xy)/shade.z;c*=1.-shade.w*(1.-.55*lK.y*(1.-night))*(1.-smoothstep(mix(.75,.25,lK.y),1.,sd));c+=(c*.8+.05)*sunCol*dance(w,n.y,1.,d)*(.25+.75*sun_)*1.5;
-      c=mix(c,vec3(.02,.20,.30),smoothstep(0.,-14.,w.y)*.7);c=mix(c,vec3(0.),min(.8,ember))+emberC*1.25;
+      // wet sand along the water and wet ground in the rain darken and shine; snow glitters
+      if(d<700.){vec3 V=(cameraPosition-w)/d;float nr=1.-smoothstep(250.,700.,d),shore=smoothstep(2.3,.7,w.y+.6*ns(w.xz*.21))*smoothstep(-.6,.1,w.y),pud=gWet*smoothstep(.80,.97,n.y)*(.35+.65*smoothstep(.50,.62,ns(w.xz*.16)*.7+ns(w.xz*.7)*.3)),wt=max(shore,pud)*nr;
+        if(wt>.01){vec3 g=shineOf(normalize(mix(n,vec3(0.,1.,0.),.6)),V,vec3(0.),0.,mix(.55,.16,wt),sun_);c=c*(1.-.42*wt)+g*wt*1.25;}
+        float snow=smoothstep(.62,.80,min(gr.r,min(gr.g,gr.b)))*(1.-smoothstep(20.,85.,d));if(snow>.01){vec2 k=floor(w.xz*9.);float h=hs(mod(k,811.)),tw=smoothstep(.94,1.,sin(h*400.+dot(V.xz,vec2(37.,51.))*3.));c+=snow*step(.93,h)*tw*sunCol*sun_*.8;}}
+      c=deep(c,w,cameraPosition);c=mix(c,vec3(0.),min(.8,ember))+emberC*1.25;
       gl_FragColor=vec4(fogged(c,d),1.-.8*min(1.,ember));
       #include <colorspace_fragment>
       }` });
@@ -124,15 +132,15 @@ export async function loadWorld(onProgress = () => {}) {
 
   // the land in the mirror is a drawing of its own, with its own squares
   const patch2 = new THREE.InstancedBufferGeometry(), pa2 = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 4), 4); pa2.setUsage(THREE.DynamicDrawUsage); patch2.setAttribute('position', patch.attributes.position); patch2.setIndex(patch.index); patch2.setAttribute('at', pa2); const land2 = new THREE.Mesh(patch2, landMat); land2.frustumCulled = false; land2.visible = false; group.add(land2);
-  const mirrored = (camera, on) => { land.visible = !on; land2.visible = on; sky.position.set(0, 0, 0); if (!on) return; const c = count; frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); count = 0; half = true; put_ = pa2.array; pick(0, 0, LEVELS - 1); patch2.instanceCount = count; pa2.clearUpdateRanges(); pa2.addUpdateRange(0, count * 4); pa2.needsUpdate = true; count = c; half = false; put_ = pa.array; };
+  const mirrored = (camera, on) => { land.visible = !on; land2.visible = on; const V_ = result.vapor; if (V_) { if (on) { V_.userData.was = V_.visible; V_.visible = false; } else V_.visible = V_.userData.was; } sky.position.set(0, 0, 0); if (!on) return; const c = count; frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); count = 0; half = true; put_ = pa2.array; pick(0, 0, LEVELS - 1); patch2.instanceCount = count; pa2.clearUpdateRanges(); pa2.addUpdateRange(0, count * 4); pa2.needsUpdate = true; count = c; half = false; put_ = pa.array; };
 
   // ---------- sea, rivers and lakes share one sheet at height 0
   const sea = new THREE.Mesh(new THREE.CircleGeometry(26000, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: U, transparent: true,
     vertexShader: 'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
     fragmentShader: common + LIGHT + `uniform sampler2D mirror;uniform highp mat4 mirM;uniform float mirK;uniform vec4 part,omen,waves[4];uniform float partW;varying vec3 w;void main(){float gap=partW>.1?toSeg(w.xz,part)-partW*(.86+.28*ns(w.xz*.08+time*.5)):1e3;if(gap<0.)discard;vec2 uv=w.xz/S+.5;float out_=max(abs(uv.x-.5),abs(uv.y-.5)),dep=out_>.499?40.:40.-texture2D(nMap,uv).a*50.;float d=distance(w,cameraPosition);
       vec2 p=w.xz;float t=time,n1=ns(p*.045+t*.12),n2=ns(p*.11-t*.17+n1*2.),n3=ns(p*.45+vec2(t*.5,-t*.4)+n2);
-      float k=smoothstep(0.,30.,dep);vec3 c=mix(vec3(.10,.62,.62),vec3(.012,.17,.40),k)*mix(1.,amb,.8);c=mix(c,c*1.35+.02,smoothstep(.50,.56,n1*.6+n2*.4)*.55);
-      vec3 v=normalize(cameraPosition-w);float fr=pow(1.-max(v.y,0.),4.);float sun_=sunOn(w,landAt(w),false);c*=mix(1.,.62+.38*sun_,1.-fr);
+      vec3 v=normalize(cameraPosition-w);float way=dep/sqrt(1.-(1.-v.y*v.y)*.565);vec3 c=mix(vec3(.012,.165,.36),vec3(.16,.72,.66),exp(-vec3(.34,.085,.060)*dep))*mix(1.,amb,.8);c=mix(c,c*1.35+.02,smoothstep(.50,.56,n1*.6+n2*.4)*.55);
+      float fr=pow(1.-max(v.y,0.),4.);float sun_=sunOn(w,landAt(w),false);c*=mix(1.,.62+.38*sun_,1.-fr);
       // what stands on the shore, the sky and the fighters lie upside down in the water, broken up by the waves: long streaks from afar, whole pictures from near
       vec3 rf=mix(mid,hor,.4);float rk=fr*.6;if(mirK>0.){vec4 m=mirM*vec4(w,1.);vec2 mu=m.xy/m.w*.5+.5,wob=vec2(n3-.5,(n2-.5)+(n1-.5))*vec2(.022,.055)*smoothstep(2.,40.,d);mu=clamp(mu+wob+vec2(n3-.5)*.012,.002,.998);vec3 q=texture2D(mirror,mu).rgb;rf=q*q*(q*.305+.682)+q*.0125;rk=mix(.15,.78,pow(1.-max(v.y,0.),2.6))*smoothstep(0.,2.5,dep);}c=mix(c,rf,rk);
       float fade=1.-smoothstep(200.,1600.,d);c=mix(c,vec3(1.),fade*.75*smoothstep(.80,.84,n3)*smoothstep(.52,.6,n2));
@@ -140,7 +148,7 @@ export async function loadWorld(onProgress = () => {}) {
       float edge=dep+1.2*sin(t*1.1+n1*8.)+(n2-.5)*3.;float foam=max(1.-smoothstep(1.2,1.8,edge),smoothstep(5.0,5.4,edge)*(1.-smoothstep(6.3,6.8,edge))*.6*smoothstep(.35,.5,n2))*(1.-smoothstep(1500.,4000.,d));foam=max(foam,1.-smoothstep(1.5,4.+5.*n2,gap));c=mix(c,vec3(.93,.98,1.)*mix(1.,amb,.75),foam);
       // rings that run away from somebody who powers up (omen.js)
       for(int i=0;i<4;i++){vec4 q=waves[i];if(q.w<=0.)continue;float r=distance(p,q.xy)+(n2-.5)*2.4,f=r-q.z*(24.+22.*q.w),a=q.w*exp(-q.z*.8)*smoothstep(0.,.12,q.z)*exp(-max(-f,0.)*.09)*step(f,2.);if(a<.01)continue;float s=sin(f*.85);c*=1.-.45*a*smoothstep(-.2,-.9,s);float w=a*smoothstep(.45,.75,s);c=mix(c,mix(vec3(.93,.98,1.),omen.rgb,.35),min(.95,w*1.5));foam=max(foam,w);}
-      c*=mix(vec3(1.),sunCol,.4*(1.-night));gl_FragColor=vec4(fogged(c,d),max(foam*.9,mix(.44,1.,max(smoothstep(0.,10.,dep),max(fr,rk*.8)))));
+      c*=mix(vec3(1.),sunCol,.4*(1.-night));gl_FragColor=vec4(fogged(c,d),max(foam*.9,mix(.16,1.,max(1.-exp(-way*.105),max(fr,rk*.8)))));
       #include <colorspace_fragment>
       }` })); sea.frustumCulled = false; sea.renderOrder = 1; group.add(sea);
 
@@ -167,7 +175,7 @@ export async function loadWorld(onProgress = () => {}) {
   const NC = 110, clouds = new THREE.InstancedMesh(ck.geometry(), new THREE.ShaderMaterial({ uniforms: U, vertexShader: 'varying vec3 n,w;void main(){vec4 p=instanceMatrix*vec4(position,1.);w=p.xyz;n=normalize(mat3(instanceMatrix)*normal);gl_Position=projectionMatrix*viewMatrix*p;}',
     fragmentShader: common + 'varying vec3 n,w;void main(){float l=dot(normalize(n),normalize(sunDir+vec3(0.,.5,0.)));vec3 c=mix(mix(mid,vec3(.86,.88,.96)*amb,.6),vec3(1.)*amb,smoothstep(-.12,.0,l)*.6+smoothstep(.45,.52,l)*.4);c*=mix(mix(vec3(1.),sunCol,.7),vec3(.8,.88,1.2),night);float d=distance(w,cameraPosition);gl_FragColor=vec4(fogged(c,d*.8),1.);\n#include <colorspace_fragment>\n}' }), NC);
   const cl = Array.from({ length: NC }, () => ({ x: (R() - 0.5) * 15000, z: (R() - 0.5) * 15000, y: 900 + R() * R() * 700, s: 60 + R() * 130, a: R() * 6.28 })); clouds.frustumCulled = false; group.add(clouds);
-  const placeClouds = t => { cl.forEach((c, i) => { const x = ((c.x + t * 5 + 7500) % 15000 + 15000) % 15000 - 7500; clouds.setMatrixAt(i, xf(x, c.y, c.z, c.a, [c.s * 1.5, c.s * 0.8, c.s])); }); clouds.instanceMatrix.needsUpdate = true; };
+  let puffy = true; const placeClouds = t => { clouds.visible = puffy; if (!puffy) return; cl.forEach((c, i) => { const x = ((c.x + t * 5 + 7500) % 15000 + 15000) % 15000 - 7500; clouds.setMatrixAt(i, xf(x, c.y, c.z, c.a, [c.s * 1.5, c.s * 0.8, c.s])); }); clouds.instanceMatrix.needsUpdate = true; };
 
   // ---------- plants and small rocks, planted around the camera from fixed seeds so they are always in the same place
   const K = f => { const k = new Kit(); f(k); return k.geometry(); };
@@ -212,7 +220,7 @@ export async function loadWorld(onProgress = () => {}) {
     const out = [], c = plants.cell, tall = { rock: 1.6, cactus: 6, shard: 4.4, log: 1.6, stump: 1 }, wide = { rock: 1.3, shard: 0.8, log: 1.4 }; for (let a = Math.floor((x - r - 3) / c); a <= Math.floor((x + r + 3) / c); a++) for (let b = Math.floor((z - r - 3) / c); b <= Math.floor((z + r + 3) / c); b++) { const s = plants.cache.get(key(a, b)); if (!s) continue;
       for (const n in s) for (let m = s[n].m, i = 0; i < m.length; i += 16) { const X = m[i + 12] - x, Z = m[i + 14] - z; if (Math.abs(X) > r + 5 || Math.abs(Z) > r + 5 || !m[i + 5]) continue; const k = m[i + 5], far = Math.hypot(X, Z); if (far > r + (wide[n] || 0.5) * k || y < m[i + 13] - 2 || y > m[i + 13] + (tall[n] || 9) * k + 1) continue; plants.gone.push([m, i, m.slice(i, i + 16), U.time.value + 45]); for (let j = 0; j < 11; j++) m[i + j] = 0; const q = s[n].c, o = i / 16 * 3; out.push([n, m[i + 12], m[i + 13], m[i + 14], k, `#${TC.setRGB(q[o], q[o + 1], q[o + 2]).getHexString()}`]); if (out.length > 5) return plants.dirty = true, out; } } if (out.length) plants.dirty = true; return out;
   };
-  const clearings = [], cleared = (x, z, r) => clearings.some(c => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + r) ** 2), regrow = c => { for (const L of c.r > 40 ? [plants, grass, far] : [plants, grass]) { for (let a = Math.floor((c.x - c.r - 14) / L.cell); a <= Math.floor((c.x + c.r + 14) / L.cell); a++) for (let b = Math.floor((c.z - c.r - 14) / L.cell); b <= Math.floor((c.z + c.r + 14) / L.cell); b++) L.cache.delete(key(a, b)); if (L.at !== 'off') L.at = null; } };   // spots kept free of plants
+  const clearings = [], cleared = (x, z, r) => clearings.some(c => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + r) ** 2), regrow = c => { meadow.mow(c.x, c.z, c.r + 14); for (const L of c.r > 40 ? [plants, grass, far] : [plants, grass]) { for (let a = Math.floor((c.x - c.r - 14) / L.cell); a <= Math.floor((c.x + c.r + 14) / L.cell); a++) for (let b = Math.floor((c.z - c.r - 14) / L.cell); b <= Math.floor((c.z + c.r + 14) / L.cell); b++) L.cache.delete(key(a, b)); if (L.at !== 'off') L.at = null; } };   // spots kept free of plants
   let fallen = null;   // scars.js: fallen(x, z, reach) gives { gone, away, burn } for spots near a scar, or null
   const pickOne = (r, a) => a[Math.floor(r() * a.length)], NEAR = 720;
   const plants = new Scatter(small, 48, NEAR, 4200, (a, b, r, put) => {
@@ -227,6 +235,7 @@ export async function loadWorld(onProgress = () => {}) {
     const bio = biomeAt((a + 0.5) * 192, (b + 0.5) * 192), q = { 2: 4, 10: 4, 8: 3, 7: 2, 1: 0.5 }[bio] || 0, cols = { 2: deep, 10: ['#2f8a48', '#3f9f4c'], 8: ['#f59cbf', '#ffb9d2', '#ec7fae'], 7: ['#5fb46a', '#66c48c'], 1: greens }[bio];
     for (let i = 0; i < q; i++) { const x = (a + r()) * 192, z = (b + r()) * 192, s = 0.8 + r() * 0.7, t = r() * 6.28, col = pickOne(r, cols || ['#fff']); if (r() > q || rawBiome(x, z) >= 16 || heightAt(x, z) < 3 || slopeAt(x, z) > 0.6 || cleared(x, z, 26) || fallen?.(x, z)) continue; put('clump', x, heightAt(x, z) - 3, z, t, s, col); }
   }, propMaterial({ near: NEAR, far: 3200 }));
+  const meadow = makeMeadow({ world: { N, CELL, HALF, B, nd, uniforms: U }, common, shape, small: matchMedia('(pointer: coarse)').matches, cleared }); group.add(meadow.mesh);
   // grass and flowers close to your feet
   const tuft = K(k => { for (let i = 0; i < 6; i++) { const a = i * 1.05, h = 0.55 + (i % 3) * 0.2, c = Math.cos(a), s = Math.sin(a), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([c * 0.12 - s * 0.09, 0, s * 0.12 + c * 0.09, c * 0.12 + s * 0.09, 0, s * 0.12 - c * 0.09, c * 0.5, h, s * 0.5, c * 0.12 + s * 0.09, 0, s * 0.12 - c * 0.09, c * 0.12 - s * 0.09, 0, s * 0.12 + c * 0.09, c * 0.5, h, s * 0.5], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); k.add(g, '#cfcfcf', null, { smooth: true, tint: 1, top: '#ffffff' }); } });
   const flower = K(k => { for (let i = 0; i < 3; i++) { const x = Math.cos(i * 2.1) * 0.4, z = Math.sin(i * 2.1) * 0.4; k.cyl(0.02, 0.03, 0.5, 3, '#4f9a3f', x, 0, z); k.add(new THREE.OctahedronGeometry(0.13, 0), '#ffffff', xf(x, 0.55, z, 0, [1, 0.6, 1]), { tint: 1 }); } });
@@ -274,7 +283,7 @@ export async function loadWorld(onProgress = () => {}) {
     U.time.value += dt; const p = camera.position; cx = p.x; cz = p.z; ey = Math.max(0, p.y - Math.max(0, heightAt(p.x, p.z))) * 0.9; U.eye.value = ey;
     camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); count = 0; wet = Math.max(Math.abs(p.x), Math.abs(p.z)) > HALF - 800; pick(0, 0, LEVELS - 1); patch.instanceCount = count; pa.clearUpdateRanges(); pa.addUpdateRange(0, count * 4); pa.needsUpdate = true;
     sea.position.set(p.x, 0, p.z); placeClouds(U.time.value);
-    if (plants.gone.length && plants.gone[0][3] < U.time.value) { const [m, i, was] = plants.gone.shift(); m.set(was, i); plants.dirty = true; } if ((plants.wait -= dt) < 0 && plants.dirty) { plants.dirty = false; plants.wait = 0.08; if (plants.at !== 'off') plants.at = null; } const agl = p.y - heightAt(p.x, p.z); plants.update(p.x, p.z, agl > 900); far.update(p.x, p.z); grass.update(p.x, p.z, agl > 45);
+    if (plants.gone.length && plants.gone[0][3] < U.time.value) { const [m, i, was] = plants.gone.shift(); m.set(was, i); plants.dirty = true; } if ((plants.wait -= dt) < 0 && plants.dirty) { plants.dirty = false; plants.wait = 0.08; if (plants.at !== 'off') plants.at = null; } const agl = p.y - heightAt(p.x, p.z); plants.update(p.x, p.z, agl > 900); far.update(p.x, p.z); grass.update(p.x, p.z, agl > 45); meadow.update(camera, meadow.on && agl < 45);
     const m = MOOD[biomeAt(p.x, p.z)], k = mood ? 1 - Math.exp(-dt * 0.9) : 1; mood = m; const { night, storm, gold, flash } = light;
     ['hor', 'mid', 'top', 'sunCol'].forEach((n, i) => { const c = U[n].value.copy(own[i].lerp(m[i], k)); if (gold > 0) c.lerp(light.warm, gold * [0.88, 0.62, 0.22, 0.6][i]); if (night > 0) c.lerp(NIGHT[i], night * [0.90, 0.92, 0.95, 1][i]); if (storm > 0) { const d = storm * [0.78, 0.84, 0.88, 0.6][i], l = 1 - 0.72 * night; c.r += (GREY[i].r * l - c.r) * d; c.g += (GREY[i].g * l - c.g) * d; c.b += (GREY[i].b * l - c.b) * d; } });
     // somebody's power darkens the day and gives it a breath of its colour (omen.js)
@@ -282,5 +291,5 @@ export async function loadWorld(onProgress = () => {}) {
     sun.color.copy(U.sunCol.value); U.sunCol.value.multiplyScalar(light.sun * (1 - 0.6 * om)); if (flash > 0.01) for (const n of ['hor', 'mid', 'top']) U[n].value.addScalar(flash * 0.22);
     U.amb.value = light.amb * (1 - 0.45 * om); U.night.value = night; U.haze.value = HAZE * (1 + 1.5 * storm); fog.density = U.haze.value; fog.color.copy(U.hor.value); hemi.color.set('#f4f1ff').lerp(U.hor.value, 0.35 * (1 - night)).lerp(BLUE, night * 0.6); hemi.intensity = 1.7 * light.amb * (1 - 0.4 * om); sun.intensity = 2.6 * light.sun * (1 - 0.5 * om);
   };
-  return { group, info, light, clearings, near, heightAt, floorAt, pushOut, footing, shove, inside, towerAt, roofs, biomeAt, slopeAt, solid, unsolid, regrow, setBump(f) { bump = f; }, smash, update, mirrored, sea, get wet() { return wet; }, land: { N, CELL, HALF, LEVELS, LEAF, rough, rTex, biomes: B, H, nd, SL, hTex, nTex, bounds, texel, solids, small, big, giants, giantMat: bigMat, plantMat: plants.mesh.round.material, plants, grass, far, clamp, set fallen(f) { fallen = f; } }, uniforms: U, fog, sunDir, hemi, sun, size: S, common, resetMood: () => { mood = null; }, debug: () => ({ patches: count, plants: Object.fromEntries(plants.names.map(n => [n, plants.mesh[n].count])), far: far.mesh.clump.count, grass: grass.mesh.tuft.count, giants: Object.fromEntries(Object.entries(put).map(([k, v]) => [k, v.length])) }) };
+  const result = { puffy(on) { puffy = on; clouds.visible = on; }, vapor: null, meadow, group, info, light, clearings, near, heightAt, floorAt, pushOut, footing, shove, inside, towerAt, roofs, biomeAt, slopeAt, solid, unsolid, regrow, setBump(f) { bump = f; }, smash, update, mirrored, sea, get wet() { return wet; }, land: { N, CELL, HALF, LEVELS, LEAF, rough, rTex, biomes: B, H, nd, SL, hTex, nTex, bounds, texel, solids, small, big, giants, giantMat: bigMat, plantMat: plants.mesh.round.material, plants, grass, far, clamp, set fallen(f) { fallen = f; } }, uniforms: U, fog, sunDir, hemi, sun, size: S, common, resetMood: () => { mood = null; }, debug: () => ({ patches: count, plants: Object.fromEntries(plants.names.map(n => [n, plants.mesh[n].count])), far: far.mesh.clump.count, grass: grass.mesh.tuft.count, giants: Object.fromEntries(Object.entries(put).map(([k, v]) => [k, v.length])) }) }; return result;
 }

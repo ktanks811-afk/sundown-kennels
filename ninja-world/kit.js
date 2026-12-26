@@ -1,6 +1,7 @@
 // Small helpers for building low-poly props: every part goes into one mesh with painted vertex colours.
 import * as THREE from 'three';
 import { LU, LIGHT, NOISE } from './light.js';
+import { GU, GLEAM, BUMP, WORLDLY } from './gleam.js';
 export const rng = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const C = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
 export const xf = (x = 0, y = 0, z = 0, ry = 0, s = 1, rx = 0, rz = 0) => new THREE.Matrix4().compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz, 'YXZ')), Array.isArray(s) ? S.set(...s) : S.setScalar(s));
@@ -40,7 +41,7 @@ export class Kit {
 export function propMaterial({ near = 0, far = 0, wind = 0, uniforms = {}, side = THREE.FrontSide, tall = false } = {}) {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side }); m.userData.prop = true;
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, LU, uniforms);
+    Object.assign(s.uniforms, LU, GU, uniforms);
     s.vertexShader = 'attribute float tint;varying float vGlow;varying vec3 vAt;uniform float time;uniform vec3 origin;\n' + s.vertexShader.replace('#include <color_vertex>', `vGlow = tint < 0. ? 1. : 0.; vColor = vec4(color, 1.);
       #ifdef USE_INSTANCING_COLOR
       vColor.rgb *= mix(vec3(1.), instanceColor.rgb, max(tint, 0.));
@@ -55,8 +56,11 @@ export function propMaterial({ near = 0, far = 0, wind = 0, uniforms = {}, side 
       q = instanceMatrix * q;
       #endif
       vAt = (modelMatrix * q).xyz + origin; }`);
-    s.fragmentShader = `varying float vGlow;varying vec3 vAt;uniform float time;uniform vec3 sunDir,sunCol;${NOISE}\n${LIGHT}\n` + s.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-      if (lK.x + lK.y + lK.z > 0.) { vec4 l = landAt(vAt); float s = sunOn(vAt, l, ${tall}); reflectedLight.directDiffuse *= s; float up = dot(normal, mat3(viewMatrix) * vec3(0., 1., 0.)); reflectedLight.directDiffuse += diffuseColor.rgb * sunCol * dance(vAt, clamp(up, 0., 1.), l.a, distance(vAt, cameraPosition + origin)) * s * .5; }`).replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vColor.rgb * 1.15, vGlow);\n#include <opaque_fragment>\ngl_FragColor.a = 1. - vGlow * .7;');
+    s.fragmentShader = `varying float vGlow;varying vec3 vAt;uniform float time;uniform vec3 sunDir,sunCol;${NOISE}\n${LIGHT}\n${GLEAM}\n${BUMP}\n${WORLDLY}\nfloat propSun=1.;\n` + s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { float far_ = length(vViewPosition), k = (1. - smoothstep(25., 150., far_)) * (1. - vGlow); if (k > .01) { vec3 p = vAt * 1.6; float h = ns(p.xz + p.y * .6) + .55 * ns(p.zy * 2.3 + p.x) + .3 * ns(p.xy * 5.1 + p.z * 2.); normal = bumped(normal, -vViewPosition, h, .11 * k); diffuseColor.rgb *= 1. + k * .22 * (h - .95); } }`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      if (lK.x + lK.y + lK.z > 0.) { vec4 l = landAt(vAt); float s = sunOn(vAt, l, ${tall}); reflectedLight.directDiffuse *= s; propSun = s; float up = dot(normal, mat3(viewMatrix) * vec3(0., 1., 0.)); reflectedLight.directDiffuse += diffuseColor.rgb * sunCol * dance(vAt, clamp(up, 0., 1.), l.a, distance(vAt, cameraPosition + origin)) * s * .5; }`).replace('#include <opaque_fragment>', `outgoingLight = mix(outgoingLight, vColor.rgb * 1.15, vGlow);
+      { vec3 N = worldly(normal); float wt = max(gWet * smoothstep(-.1, .7, N.y), lK.z * smoothstep(1.8, .4, vAt.y)) * (1. - vGlow) * (1. - smoothstep(200., 500., length(vViewPosition))), k = max(wt, vGlow); if (k > .01) { vec3 g = shineOf(N, worldly(vViewPosition), vColor.rgb, vGlow * .35, mix(.5, .2, k), propSun); outgoingLight = outgoingLight * (1. - .35 * wt) + g * k * (1. - .25 * vGlow); } }
+      outgoingLight = deep(outgoingLight, vAt, cameraPosition + origin);\n#include <opaque_fragment>\ngl_FragColor.a = 1. - vGlow * .7;`);
   };
   m.customProgramCacheKey = () => [near, far, wind, tall].join(); return m;
 }

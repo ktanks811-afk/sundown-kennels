@@ -2,6 +2,7 @@
 //   buildWeapon('katana')  ->  { right, left, from, to, chain }   groups with the grip at the origin, the blade along +Y and its edge towards +Z
 // power, speed and reach change the fight: power multiplies damage, speed the pace of the swings, reach is added in metres.
 import * as THREE from 'three';
+import { GU, GLEAM, WORLDLY } from './gleam.js';
 export const WEAPONS = [
   { id: 'fists', name: 'Bare hands', power: 1, speed: 1, reach: 0, art: 'Ki blast', color: '#35e0e6' },
   { id: 'katana', name: 'Katana', power: 1.15, speed: 1.05, reach: 0.45, art: 'Moon splitter', color: '#8fe6ff', edge: true },
@@ -65,10 +66,11 @@ export class Forge {
     // the ink line grows along normals shared by touching corners, so it has no gaps
     const sum = new Map(), key = i => [0, 1, 2].map(k => Math.round(this.p[i * 3 + k] * 4000)).join(), N = g.attributes.normal, soft = new Float32Array(this.p.length); for (let i = 0; i < N.count; i++) { const k = key(i); let s = sum.get(k); if (!s) sum.set(k, s = V()); s.x += N.getX(i); s.y += N.getY(i); s.z += N.getZ(i); } for (let i = 0; i < N.count; i++) { const s = sum.get(key(i)).clone().normalize(); soft.set([s.x, s.y, s.z], i * 3); } g.setAttribute('soft', new THREE.BufferAttribute(soft, 3));
     const u = { heat: { value: new THREE.Color('#000') }, gleam: { value: -1 }, span: { value: new THREE.Vector2(0, 1) } }; g.computeBoundingBox(); u.span.value.set(g.boundingBox.min.y, g.boundingBox.max.y);
-    const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: RAMP, side: THREE.DoubleSide }); mat.onBeforeCompile = s => { Object.assign(s.uniforms, u);
+    const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: RAMP, side: THREE.DoubleSide }); mat.onBeforeCompile = s => { Object.assign(s.uniforms, u, GU);
       s.vertexShader = 'attribute float lit;varying float vLit;varying float vAlong;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit = lit; vAlong = position.y + position.z * .8;');
-      s.fragmentShader = 'uniform vec3 heat;uniform float gleam;uniform vec2 span;varying float vLit;varying float vAlong;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `float metal = step(.5, vLit) * step(vLit, 1.5), g = (vAlong - span.x) / (span.y - span.x);
+      s.fragmentShader = GLEAM + WORLDLY + 'uniform vec3 heat;uniform float gleam;uniform vec2 span;varying float vLit;varying float vAlong;\n' + s.fragmentShader.replace('#include <opaque_fragment>', `float metal = step(.5, vLit) * step(vLit, 1.5), g = (vAlong - span.x) / (span.y - span.x);
         vec3 h = normalize(normalize(vViewPosition) + vec3(.25, .55, .6)); outgoingLight += metal * .45 * smoothstep(.93, .95, abs(dot(normal, h))); outgoingLight = mix(outgoingLight, vColor.rgb, .30 * metal);
+        if (metal > .5) outgoingLight = outgoingLight * .42 + .95 * shineOf(worldly(normal), worldly(vViewPosition), vColor.rgb * .9 + .08, 1., .20 + .10 * step(.5, fract(vAlong * 9.)), 1.);
         outgoingLight += metal * heat; outgoingLight += metal * 1.2 * smoothstep(.07, .05, abs(g - gleam)); if (vLit > 1.5) outgoingLight = vColor.rgb * 1.1 + heat * .4;\n#include <opaque_fragment>`); };
     const m = new THREE.Mesh(g, mat); m.castShadow = true; m.frustumCulled = false; const line = new THREE.MeshBasicMaterial({ color: '#0d0b1f', side: THREE.BackSide }); line.onBeforeCompile = s => { s.vertexShader = 'attribute vec3 soft;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + soft * .0042;'); };
     const o = new THREE.Mesh(g, line); o.frustumCulled = false; const out = new THREE.Group(); out.add(m, o); out.userData = { heat: u.heat, gleam: u.gleam }; return out;
