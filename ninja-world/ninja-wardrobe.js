@@ -9,6 +9,7 @@ import { FOLDS, LOOK, SHINE, TEXTILE, seams, softness, swung } from './cloth.js'
 import { ACT, FACE, SKIN_LIGHT } from './flesh.js';
 import { gfx } from './gfx.js';
 import { plainRegal, setOf } from './honors.js';
+import { MeshoptDecoder } from 'three/addons/loaders/meshopt_decoder.module.js';
 import * as THREE from 'three';
 import { GU, rim } from './gleam.js';
 export const SLOTS = [['head', 'Headwear'], ['face', 'Masks'], ['neck', 'Neck'], ['top', 'Tops'], ['shoulder', 'Shoulders'], ['arms', 'Arms'], ['belt', 'Belts'], ['legs', 'Legs'], ['feet', 'Footwear'], ['back', 'Back']];
@@ -170,10 +171,11 @@ export function randomOutfit(W, keep = {}) {
   return Object.assign(o, { shape: pick(Object.keys(SHAPES)), height: +(0.94 + Math.random() * .14).toFixed(2), skin: pick(SKINS.slice(0, 8)), eyes: pick(W.items('eyes')).n, iris: hsl(Math.random(), .8, .55), mark: Math.random() < .35 ? pick(W.items('mark')).n : '', hair: pick(Object.keys(HAIRS)), hairRoot: hsl(Math.random(), .45, .08 + Math.random() * .12), hairTip: hsl(Math.random(), .5, .25 + Math.random() * .5) });
 }
 
+const small = x => Math.round(clamp(x, -1, 1) * 127);
 export async function loadWardrobe(url, { onProgress } = {}) {
   const load = async (url, onProgress) => { const buf = await new THREE.FileLoader().setResponseType('arraybuffer').loadAsync(url, onProgress), jl = new DataView(buf).getUint32(12, true); return { buf, info: JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl))).extras, B0: 28 + jl }; };
   // the exclusive pieces have a small file of their own; without it they are simply not there, and everything else still works
-  const [main, extra, flesh] = await Promise.all([load(url, onProgress), load(url.replace('wardrobe.glb', 'regalia.glb')).catch(() => null), load(url.replace('wardrobe.glb', 'flesh.glb')).catch(() => null)]), { info } = main, bones = info.bones, by = {}, rare = {}, body = {}, cache = new Map();
+  await MeshoptDecoder.ready; const [main, extra, flesh] = await Promise.all([load(url, onProgress), load(url.replace('wardrobe.glb', 'regalia.glb')).catch(() => null), load(url.replace('wardrobe.glb', 'flesh.glb')).catch(() => null)]), { info } = main, bones = info.bones, by = {}, rare = {}, body = {}, cache = new Map();
   for (const it of flesh?.info.items || []) body[it.s + '/' + it.n] = it;
   for (const it of extra?.info.items || []) (rare[it.s] ||= []).push(it);
   for (const it of info.items) (by[it.s] ||= []).push(it); for (const s in by) by[s].sort((a, b) => (b.m || 0) - (a.m || 0));       // m: the master pieces come first
@@ -181,9 +183,10 @@ export async function loadWardrobe(url, { onProgress } = {}) {
   // the bare body, the eyes and the face paint exist twice: in fine detail and, with plain = true, as they were
   function get(slot, name, plain = false) {
     const id = slot + '/' + name, better = plain ? null : body[id], key = better ? id : id + '/'; if (cache.has(key)) return cache.get(key); const mine = (by[slot] || []).find(x => x.n === name), it = better || mine || (rare[slot] || []).find(x => x.n === name); if (!it) return null; const { buf, B0 } = better ? flesh : mine ? main : extra;
-    const n = it.v, r = new Uint8Array(buf, B0 + it.o, n * 20), q = new DataView(buf, B0 + it.o, n * 20), p = new Float32Array(n * 3), nr = new Float32Array(n * 3), zone = new Uint8Array(n), ao = new Float32Array(n), J = new Uint8Array(n * 4), W = new Uint8Array(n * 4), reg = new Array(n), wa = new Float32Array(n), wl = new Float32Array(n);
+    const n = it.v, r = new Uint8Array(n * 20), three = new Uint8Array(it.t * 6), mid = B0 + it.o + it.z[0]; MeshoptDecoder.decodeVertexBuffer(r, n, 20, new Uint8Array(buf, B0 + it.o, it.z[0])); MeshoptDecoder.decodeIndexBuffer(three, it.t * 3, 2, new Uint8Array(buf, mid, it.z[1]));
+    const q = new DataView(r.buffer), p = new Float32Array(n * 3), nr = new Float32Array(n * 3), zone = new Uint8Array(n), ao = new Float32Array(n), J = new Uint8Array(n * 4), W = new Uint8Array(n * 4), reg = new Array(n), wa = new Float32Array(n), wl = new Float32Array(n);
     for (let i = 0; i < n; i++) { const o = i * 20; for (let k = 0; k < 3; k++) { let c = q.getInt16(o + k * 2, true); if (k === 2 && c < -5000) c += 65536; p[i * 3 + k] = c / 25000; nr[i * 3 + k] = q.getInt8(o + 8 + k) / 120; } zone[i] = r[o + 6]; ao[i] = r[o + 7] / 252; for (let k = 0; k < 4; k++) { J[i * 4 + k] = r[o + 12 + k]; const w = W[i * 4 + k] = r[o + 16 + k]; if (armB.has(J[i * 4 + k])) wa[i] += w / 255; if (legB.has(J[i * 4 + k])) wl[i] += w / 255; } }
-    const idx = new Uint16Array(buf.slice(B0 + it.o + n * 20, B0 + it.o + n * 20 + it.t * 6)); let low = 9; for (let i = 0; i < n; i++) low = Math.min(low, p[i * 3 + 2]);
+    const idx = new Uint16Array(three.buffer); let low = 9; for (let i = 0; i < n; i++) low = Math.min(low, p[i * 3 + 2]);
     const headish = slot === 'head' || slot === 'face' || slot === 'eyes' || slot === 'mark' || slot === 'back' || name === 'head' || name === 'scalp';
     for (let i = 0; i < n; i++) { const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2]; where('a', x, y, z); const u = out[0]; reg[i] = headish ? '' : slot === 'arms' ? 'a' : slot === 'feet' || name === 'feet' ? 'l' : slot === 'legs' || name === 'legs' ? (z < .90 && wl[i] > .3 ? 'l' : 't') : wa[i] > .5 && u > .04 ? 'a' : 't'; if (slot === 'shoulder') reg[i] = u > -.02 && Math.abs(x) > .14 ? 'a' : 't'; if (/Finger|Thumb/.test(bones[J[i * 4]]) || Math.abs(p[i * 3 + 1]) > .3) reg[i] = ''; }
     const pc = { it, p, nr, zone, ao, J, W, reg, idx, wa, wl, low, seam: seams(p, zone, idx), soft: softness(it) }; cache.set(key, pc); return pc;
@@ -226,7 +229,7 @@ export async function loadWardrobe(url, { onProgress } = {}) {
     // body shape, applied to skin and clothes alike
     const skirted = /kilt|skirt|tabard/i.test(S.legs.it.n), deep = skirted ? .10 : S.top.low < .9 ? .06 : 0, F = { chest: 1, waist: 1, hips: 1, arm: 1, leg: 1, ...SHAPES[o.shape] };
     let nv = 0, ni = 0; for (const pc of list) { nv += pc.p.length / 3; ni += pc.idx.length; }
-    const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), col = new Float32Array(nv * 3), zone = new Float32Array(nv), pat = new Float32Array(nv), thin = new Float32Array(nv), shade = new Float32Array(nv), pc2 = new Float32Array(nv * 3), drape = new Float32Array(nv * 4), face = new Float32Array(nv), J = new Uint16Array(nv * 4), Wt = new Float32Array(nv * 4), index = []; let v0 = 0, glow = 0;
+    const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 4), col = new Float32Array(nv * 3), zone = new Float32Array(nv), pat = new Float32Array(nv), thin = new Float32Array(nv), shade = new Float32Array(nv), pc2 = new Float32Array(nv * 3), drape = new Float32Array(nv * 4), face = new Float32Array(nv), J = new Uint8Array(nv * 4), Wt = new Uint8Array(nv * 4), index = []; let v0 = 0, glow = 0;
     for (const pc of list) {
       const { p, it, look = {} } = pc, n = p.length / 3, skinny = it.s === 'base', dyes = (look.c || o.colors).map(linear), P = Math.max(0, PATTERNS.indexOf(look.p || it.pat || 'plain')), hidden = new Uint8Array(n);
       if (it.s === 'base' || it.s === 'legs' || it.s === 'top') for (let i = 0; i < n; i++) { const r = pc.reg[i]; if (!r) continue; const sd = p[i * 3] < 0 ? 1 : 0; where(r, p[i * 3], p[i * 3 + 1], p[i * 3 + 2]); hidden[i] = over[it.s].around(r, sd, out[0], out[1]) > out[2] + .0035 ? 1 : 0; }
@@ -250,16 +253,17 @@ export async function loadWardrobe(url, { onProgress } = {}) {
           where('t', p[a], p[a + 1], z); const kt = lerp3(z, [.2, .95, 1.12, 1.33, 1.47, 1.53], [F.hips, F.hips, F.waist, F.chest, 1 + (F.chest - 1) * .5, 1]), dT = out[2] * (kt - 1) * wT; where('a', p[a], p[a + 1], z); const dA = Math.min(out[2], .2) * (lerp3(out[0], [.0, .10, .45, .53], [1 + (F.arm - 1) * .5, F.arm, 1 + (F.arm - 1) * .6, 1]) - 1) * wA; where('l', p[a], p[a + 1], z); const dL = Math.min(out[2], .2) * (lerp3(z, [.10, .30, .80], [1, F.leg, F.leg]) - 1) * wL;
           if (dT) moveOut('t', p, a, dT); if (dA) moveOut('a', p, a, dA); if (dL) moveOut('l', p, a, dL);
         }
-        pos[b * 3] = p[a]; pos[b * 3 + 1] = p[a + 2]; pos[b * 3 + 2] = -p[a + 1]; nrm[b * 3] = pc.nr[a]; nrm[b * 3 + 1] = pc.nr[a + 2]; nrm[b * 3 + 2] = -pc.nr[a + 1];
+        pos[b * 3] = p[a]; pos[b * 3 + 1] = p[a + 2]; pos[b * 3 + 2] = -p[a + 1]; nrm[b * 4] = small(pc.nr[a]); nrm[b * 4 + 1] = small(pc.nr[a + 2]); nrm[b * 4 + 2] = small(-pc.nr[a + 1]);
         const Z = pc.zone[i], c = Z < 3 ? dyes[Z] : Z === SKIN ? linear(o.skin) : Z === IRIS ? linear(o.iris) : Z === HAIR ? linear(o.hairRoot) : linear(Z === GLOW && it.g || FIXED[Z]), sh = .5 + .5 * pc.ao[i], t = (1 - sh) * .35;
         col[b * 3] = c.r * (sh + t * .55); col[b * 3 + 1] = c.g * (sh + t * .45); col[b * 3 + 2] = c.b * (sh + t * .85); zone[b] = Z; if (fine) face[b] = it.n === 'head' && skinny ? 1 : it.s === 'eyes' ? Z === HAIR ? 3 : Z === 5 ? 0 : 2 : 0; shade[b] = sh; thin[b] = chain.has(pc.J[i * 4]) ? 1 : 0; pat[b] = Z === 0 ? P : 0; pc2[b * 3] = dyes[1].r; pc2[b * 3 + 1] = dyes[1].g; pc2[b * 3 + 2] = dyes[1].b;
         const hang = (loose[i] > .001 && !place[i] && (flowing || sheet || pc.reg[i] !== 'l')) || (flowing && p[a + 2] < .97) || (thin[b] && it.cape) ? 1 : 0; drape[b * 4] = loose[i]; drape[b * 4 + 1] = place[i] + (Z < 3 || Z === 6 ? soft : 0) * .9; drape[b * 4 + 2] = pc.seam[i] + (hang ? 2 : 0); drape[b * 4 + 3] = behind(z, Z);
-        for (let k = 0; k < 4; k++) { J[b * 4 + k] = pc.J[i * 4 + k]; Wt[b * 4 + k] = pc.W[i * 4 + k] / 255; }
+        for (let k = 0; k < 4; k++) { J[b * 4 + k] = pc.J[i * 4 + k]; Wt[b * 4 + k] = pc.W[i * 4 + k]; }
       }
       for (let t = 0; t < pc.idx.length; t += 3) { const a = pc.idx[t], b = pc.idx[t + 1], c = pc.idx[t + 2]; if (!(hidden[a] && hidden[b] && hidden[c])) index.push(v0 + a, v0 + b, v0 + c); }
       v0 += n;
     }
-    const g = new THREE.BufferGeometry(), at = (n, a, s) => g.setAttribute(n, new THREE.BufferAttribute(a, s)); at('position', pos, 3); at('normal', nrm, 3); at('color', col, 3); at('zone', zone, 1); at('pat', pat, 1); at('shade', shade, 1); at('thin', thin, 1); at('dye2', pc2, 3); at('drape', drape, 4); at('face', face, 1); at('skinIndex', J, 4); at('skinWeight', Wt, 4); g.setIndex(index);
+    const g = new THREE.BufferGeometry(), at = (n, a, s, unit) => g.setAttribute(n, new THREE.BufferAttribute(a, s, unit)); at('position', pos, 3); at('normal', nrm, 4, true);      // directions and weights fit into 8 bits
+     at('color', col, 3); at('zone', zone, 1); at('pat', pat, 1); at('shade', shade, 1); at('thin', thin, 1); at('dye2', pc2, 3); at('drape', drape, 4); at('face', face, 1); at('skinIndex', J, 4); at('skinWeight', Wt, 4, true); g.setIndex(index);
     const trim = S.head?.it.hair || 'all', hair = buildHair(o.hair, trim, get('base', 'scalp'), bones, fine);
     return { suit: g, hair, bones, masked, capes: S.back?.it.cape ? info.capes : null, hairColors: [o.hairRoot, o.hairTip], height: o.height || 1, skin: o.skin, lift: S.feet?.it.lift || 0, regal: plainRegal(o.regal), topped: !!setOf(o.slots.head?.n), tris: index.length / 3 + hair.index.count / 3 };
   }

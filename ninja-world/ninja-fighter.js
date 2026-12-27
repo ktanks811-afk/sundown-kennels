@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { GU, rim, RIM_U } from './gleam.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/loaders/meshopt_decoder.module.js';
 import { clone as copyRig } from 'three/addons/utils/SkeletonUtils.js';
 import { FORMS, FormFX, calmAura } from './ninja-forms.js';
 import { MARKS, markUniforms, Traits } from './race-gear.js';
@@ -158,10 +159,10 @@ const rotVec = (q, out) => { if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const s
 const fromRotVec = (v, out) => { const a = v.length(), k = a < 1e-6 ? 0.5 : Math.sin(a / 2) / a; return out.set(v.x * k, v.y * k, v.z * k, Math.cos(a / 2)); };
 
 export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6', textureLoader, moves = null, palette = null, cape = false, size = 1, from = null } = {}) {
-  const loader = new GLTFLoader();
+  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);      // the files are packed: tools/pack.mjs
   // Images load through <img>, which also works on pages with a strict security policy.
   loader.register(parser => { parser.textureLoader = textureLoader || new THREE.TextureLoader(); return { name: 'img-textures' }; });
-  const gltf = from ? { scene: copyRig(from.rig) } : await loader.loadAsync(url, onProgress), rig = from ? from.rig : copyRig(gltf.scene);
+  const gltf = from ? { scene: copyRig(from.rig) } : await loader.loadAsync(url, onProgress), rig = from ? from.rig : copyRig(gltf.scene); if (!from) gltf.scene.traverse(o => { const N = o.geometry?.attributes.normal; if (N?.isInterleavedBufferAttribute) o.geometry.setAttribute('normal', new THREE.BufferAttribute(N.data.array, N.data.stride, true)); });
   const object = new THREE.Group(), model = gltf.scene; object.add(model); object.scale.setScalar(size);
 
   const ramp = new THREE.DataTexture(new Uint8Array([105, 105, 190, 255, 255, 255]), 6, 1, THREE.RedFormat);
