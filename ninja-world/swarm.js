@@ -7,9 +7,10 @@
 //   makeDrift(world, scene, small)       what hangs in the air of each region: pollen, petals, embers, snow, fireflies at night. drift.step(dt, camera, on)
 import * as THREE from 'three';
 import { gfx } from './gfx.js';
+import { HEAT } from './heat.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), R = Math.random, C = new THREE.Color();
 
-class Ring {
+export class Ring {
   constructor(parent, cap, parts, base, index, material, order) {
     this.cap = cap; this.i = 0; this.time = 0; this.last = -1; const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(base, 3)); g.setIndex(index); g.instanceCount = 0; this.high = 0; this.a = {};
     for (const [n, k] of Object.entries(parts)) { const a = this.a[n] = new THREE.InstancedBufferAttribute(new Float32Array(cap * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); }
@@ -28,10 +29,10 @@ export class Motes extends Ring {
   constructor(parent, cap = 2200) {
     super(parent, cap, { from: 4, go: 4, ink: 4, how: 4 }, [-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], [0, 1, 2, 1, 3, 2], new THREE.ShaderMaterial({ ...GLOW, uniforms: { t: { value: 0 } },
       // how: gravity, drag, swirl, floor
-      vertexShader: `uniform float t;attribute vec4 from,go,ink,how;varying vec2 v;varying vec4 c;
+      vertexShader: HEAT + `uniform float t;attribute vec4 from,go,ink,how;varying vec2 v;varying vec4 c;
         vec3 at(float s,out vec3 vel){float k=how.y,e=exp(-k*s);vec3 g=vec3(0.,-how.x,0.);vel=(go.xyz-g/k)*e+g/k;vec3 p=from.xyz+(go.xyz-g/k)*(1.-e)/k+g/k*s;float w=how.z*min(1.,s*1.5);p+=w*vec3(sin(s*5.1+from.x*9.+go.y*3.)+.5*sin(s*11.+go.x*5.),.6*sin(s*6.3+go.z*7.),cos(s*4.7+from.z*9.+go.x*3.)+.5*cos(s*9.+go.z*4.));float u=how.w-p.y;if(u>0.){p.y=how.w+.32*u*exp(-u*1.6);vel.y*=-.2;}return p;}
         void main(){float s=t-from.w,u=s/go.w;if(s<0.||u>=1.){gl_Position=vec4(2.,2.,2.,1.);return;}vec3 vel,p=at(s,vel);vec4 a=viewMatrix*modelMatrix*vec4(p,1.);vec3 d=mat3(viewMatrix)*vel;float l=length(d.xy),z=ink.w*(1.-u*u)*(1.+.35*sin(s*31.+go.x*9.));vec2 way=l>.05?d.xy/l:vec2(0.,1.);z=max(z,-a.z*.0011);
-          a.xy+=way*position.y*(z*1.9+min(l*.030,z*9.))+vec2(-way.y,way.x)*position.x*z*1.9;v=position.xy;c=vec4(mix(vec3(1.),ink.rgb,smoothstep(0.,.12,u)),1.-u*u);gl_Position=projectionMatrix*a;}`,
+          a.xy+=way*position.y*(z*1.9+min(l*.030,z*9.))+vec2(-way.y,way.x)*position.x*z*1.9;v=position.xy;/* red and orange ones are hot things that cool down: white, yellow, orange, and dark red at the end */float warm=smoothstep(.25,.7,ink.r-ink.b)*smoothstep(-.02,.12,ink.r-ink.g)*.8;c=vec4(mix(mix(vec3(1.),ink.rgb,smoothstep(0.,.12,u)),heat(mix(4600.,1250.,pow(u,.55))),warm),1.-u*u);gl_Position=projectionMatrix*a;}`,
       fragmentShader: `varying vec2 v;varying vec4 c;void main(){float r=dot(v,v);if(r>1.)discard;float h=1.-r,core=smoothstep(.62,.92,h);gl_FragColor=vec4(mix(c.rgb,vec3(1.),core*.5),(h*h*h*.75+core)*c.a);
         #include <colorspace_fragment>
         }` }), 7);

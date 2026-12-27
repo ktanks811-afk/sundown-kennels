@@ -9,7 +9,8 @@
 import * as THREE from 'three';
 import { PUFF, smoke as vapour } from './cutout.js';
 import { Kit, propMaterial, rng } from './kit.js';
-import { Pieces, Craters } from './wreck.js';
+import { Craters } from './wreck.js';
+import { Chips } from './chips.js';
 import { Shatter } from './fracture.js';
 import { gfx } from './gfx.js';
 import { setClothFloor } from './ninja-fighter.js';
@@ -22,7 +23,7 @@ export class Sky {
   constructor(g) { this.g = g; this.at = V(); this.on = false; this.allowed = false; this.env = this.home = null; this.group = new THREE.Group(); this.input = { rise: 0 }; this.lens = V(0, 1e5, 0); this.riders = []; this.clear(); }
   // stage: the scene both fighters stand in. riders: points that must stay where they are when the origin moves, such as the camera's
   build(scene, earth, riders = []) {
-    this.scene = scene; this.earth = earth; this.riders = riders; scene.add(this.group); this.pieces = new Pieces(this.group, 170, () => -1e5); this.craters = new Craters(this.group, 8); this.crack = new Shatter(this.group, 6); this.rock = propMaterial(); this.wall = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false }); this.scars = [];
+    this.scene = scene; this.earth = earth; this.riders = riders; scene.add(this.group); this.pieces = new Chips(this.group, 600, { floor: () => -1e5 }); this.craters = new Craters(this.group, 8); this.crack = new Shatter(this.group, 6); this.rock = propMaterial(); this.wall = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false }); this.scars = [];
     const N = this.N = 84, m = this.lines = new THREE.InstancedMesh(new THREE.BoxGeometry(0.035, 0.035, 1), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0, depthWrite: false, fog: false }), N); m.frustumCulled = false; m.renderOrder = 8; m.visible = false; scene.add(m); this.lp = Array.from({ length: N }, () => V((R() - 0.5) * 26, (R() - 0.5) * 18, (R() - 0.5) * 60)); this.wind = V(0, 0, 1);
     const D = this.puffs = new THREE.InstancedMesh(PUFF, vapour({ opacity: 0.86, fog: false, lit: true }), 72); D.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(72 * 3).fill(1), 3); D.frustumCulled = false; D.count = 0; this.group.add(D); this.pp = Array.from({ length: 72 }, () => ({ p: V(), v: V(), t: 9, life: 1, s: 1 })); this.pn = 0;
     // the tail of light behind somebody flying fast
@@ -41,7 +42,7 @@ export class Sky {
   roam(o) { this.free = this.wander ||= new Roam(this); this.on = true; this.air(true); this.free.begin(o); }
   end() {
     const g = this.g; this.left = this.on; this.free?.end(); this.free = null; this.on = false; this.flight = this.glide = null; this.wide = this.rush = this.follow = 0; this.air(false); for (const f of [g.hero, g.rival]) if (f) { this.settle(f); f.lift = 0; } if (!this.scene) return;
-    for (const o of this.scars) { this.group.remove(o); o.geometry.dispose(); } this.scars.length = 0; for (const i of this.isles) { this.group.remove(i.o); i.o.geometry.dispose(); } this.isles = []; this.craters.clear(); this.crack.clear(); this.lines.visible = false; for (const t of this.tails) t.visible = false; for (const p of this.pp) p.t = 9; for (const p of this.pieces.p) p.t = 9; this.home?.mend?.();
+    for (const o of this.scars) { this.group.remove(o); o.geometry.dispose(); } this.scars.length = 0; for (const i of this.isles) { this.group.remove(i.o); i.o.geometry.dispose(); } this.isles = []; this.craters.clear(); this.crack.clear(); this.lines.visible = false; for (const t of this.tails) t.visible = false; for (const p of this.pp) p.t = 9; this.pieces.clear(); this.home?.mend?.();
   }
   settle(f) { f.grounded = false; f.float = f.spin = f.chained = f.dropV = 0; f.hover = 0; f.hoverT = 0; f.burst = 0; f.tilt = f.bank = 0; f.last = null; f.trailed = 0; const o = f.n.object; o.rotation.x = o.rotation.z = 0; o.rotation.order = 'YXZ'; if (f.base !== undefined) { f.n.model.position.y = f.base; f.base = undefined; } }
   // effects learn whether there is ground below

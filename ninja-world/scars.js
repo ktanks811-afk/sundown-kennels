@@ -14,28 +14,13 @@
 import * as THREE from 'three';
 import { gfx } from './gfx.js';
 import { Kit } from './kit.js';
+import { cut } from './cleave.js';
 import { Shape } from './surface.js';
 import { relief } from './relief.js';
 export const MAX = 44, TOWERS = 26;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, R = Math.random, clamp = THREE.MathUtils.clamp, sm = THREE.MathUtils.smoothstep, UP = V(0, 1, 0), Z = V(0, 0, 1);
 const toSeg = (s, x, z) => { const bx = s.x2 - s.x, bz = s.z2 - s.z, l = bx * bx + bz * bz, k = l ? clamp(((x - s.x) * bx + (z - s.z) * bz) / l, 0, 1) : 0; return Math.hypot(x - s.x - bx * k, z - s.z - bz * k); };
 const STUMP = { mesaA: 0.17, mesaB: 0.17, jadeA: 0.15, jadeB: 0.15, ancient: 0.13, ice: 0.22, gem: 0.2 }, STONE = { mesaA: ['#b5502f', '#d67444', '#9c3f2a'], mesaB: ['#b5502f', '#e09660', '#9c3f2a'], jadeA: ['#8c9c90', '#a3b2a2', '#5cb878'], jadeB: ['#8c9c90', '#7c8d84', '#5cb878'], ancient: ['#5f4030', '#7d5a3e', '#4b9a3f'], ice: ['#8fc4e8', '#f4fbff', '#bfe0f4'], gem: ['#5b3fd0', '#b79bff', '#d9c8ff'] };
-
-// cuts a painted shape at a height and closes the cut: [what stays, what falls]
-function cut(geo, h, slope) {
-  const A = ['position', 'normal', 'color', 'tint'].map(n => geo.attributes[n]), size = [3, 3, 3, 1], out = [0, 1].map(() => A.map(() => [])), edges = [[], []], P = A[0], side = i => P.getY(i) - h - slope * P.getX(i);
-  const read = i => A.map((a, k) => { const v = []; for (let j = 0; j < size[k]; j++) v.push(a.getComponent(i, j)); return v; }), mix = (p, q, u) => p.map((v, k) => v.map((x, j) => x + (q[k][j] - x) * u)), push = (o, v) => v.forEach((a, k) => out[o][k].push(...a));
-  for (let i = 0; i < P.count; i += 3) {
-    const v = [read(i), read(i + 1), read(i + 2)], d = [side(i), side(i + 1), side(i + 2)], up = d.filter(x => x > 0).length; if (!up || up === 3) { v.forEach(q => push(up ? 1 : 0, q)); continue; }
-    const lone = d.findIndex(x => (x > 0) === (up === 1)), a = v[lone], b = v[(lone + 1) % 3], c = v[(lone + 2) % 3], da = d[lone], ab = mix(a, b, da / (da - d[(lone + 1) % 3])), ac = mix(a, c, da / (da - d[(lone + 2) % 3])), o = up === 1 ? 1 : 0;
-    [a, ab, ac].forEach(q => push(o, q)); [ab, b, c, ab, c, ac].forEach(q => push(1 - o, q)); edges[0].push([ab[0], ac[0], ab[2]]);
-  }
-  // the cut runs in closed loops: each is filled from its middle
-  const key = p => p.map(x => Math.round(x * 2e3)).join(), at = new Map(), root = k => { while (at.get(k) !== k) k = at.get(k); return k; }; for (const [p, q] of edges[0]) { for (const x of [p, q]) if (!at.has(key(x))) at.set(key(x), key(x)); at.set(root(key(p)), root(key(q))); }
-  const loops = new Map(); for (const e of edges[0]) { const k = root(key(e[0])); if (!loops.has(k)) loops.set(k, []); loops.get(k).push(e); }
-  for (const L of loops.values()) { const m = [0, 1, 2].map(j => L.reduce((s, e) => s + e[0][j] + e[1][j], 0) / (2 * L.length)); for (const [p, q, c] of L) { const turn = (p[0] - m[0]) * (q[2] - m[2]) - (p[2] - m[2]) * (q[0] - m[0]) < 0, tone = c.map(x => Math.min(1, x * 1.25 + 0.05)); for (const o of [0, 1]) { const T = turn === (o === 0) ? [m, p, q] : [m, q, p]; for (const t of T) push(o, [t, [0, o ? -1 : 1, 0], tone, [0]]); } } }
-  return out.map(o => { const g = new THREE.BufferGeometry(); ['position', 'normal', 'color', 'tint'].forEach((n, k) => g.setAttribute(n, new THREE.Float32BufferAttribute(o[k], size[k]))); g.computeBoundingSphere(); return g; });
-}
 
 export function makeScars(G, W) {
   const { world, scene, camera, pos, fx, pieces, crack, puff, smash } = W, { sound, motion, calm } = G, L = world.land, { N, CELL, HALF, H, nd, SL } = L, U = world.uniforms, H0 = H.slice();

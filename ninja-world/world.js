@@ -18,6 +18,8 @@ import { makeMeadow } from './meadow.js';
 import { tile, TILE, FINE, SLOPE } from './relief.js';
 import { flora } from './flora.js';
 import { loadShade } from './shade.js';
+import { HEAT } from './heat.js';
+import { STRATA } from './stuff.js';
 import { MIST, airMap, soilMap, SOIL, makeMood, MOOD } from './region.js';
 import { gfx } from './gfx.js';
 import { Nearby } from './nearby.js';
@@ -100,17 +102,17 @@ export async function loadWorld(onProgress = () => {}) {
       ${shape}
       void main(){vec2 g=position.xz;float s=at.z/${Q.toFixed(1)};vec2 p=at.xy+g*s;float d=length(vec3(p-cameraPosition.xz,eye)),k=clamp((d-at.w*.72)/(at.w*.26),0.,1.);
         g-=fract(g*.5)*2.*k;p=at.xy+g*s;w=vec3(p.x,land(p)+bump(p),p.y);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-    fragmentShader: common + LIGHT + GLEAM + `uniform sampler2D rMap,fMap,soilT;uniform vec4 hot[3];uniform vec2 hotK[3];uniform vec3 hotC[3];varying vec3 w;void main(){vec2 uv=w.xz/S+.5;vec3 c=texture2D(gMap,uv).rgb,gr=c;vec4 q=texture2D(nMap,uv);vec3 n;n.xz=q.rg*2.-1.;n.y=sqrt(max(.02,1.-dot(n.xz,n.xz)));
+    fragmentShader: common + LIGHT + GLEAM + HEAT + STRATA + `uniform sampler2D rMap,fMap,soilT;uniform vec4 hot[3];uniform vec2 hotK[3];uniform vec3 hotC[3];varying vec3 w;void main(){vec2 uv=w.xz/S+.5;vec3 c=texture2D(gMap,uv).rgb,gr=c;vec4 q=texture2D(nMap,uv);vec3 n;n.xz=q.rg*2.-1.;n.y=sqrt(max(.02,1.-dot(n.xz,n.xz)));
       float d=distance(w,cameraPosition),near=1.-smoothstep(60.,420.,d),close=1.-smoothstep(12.,90.,d),flat_=smoothstep(.72,.86,n.y);
       // every noise only where it can be seen: this runs for half of all dots on the screen
       if(near*flat_>0.){float a=ns(w.xz*.11)+.5*ns(w.xz*.31);c*=1.+near*flat_*(.16*smoothstep(.72,.78,a)-.13*smoothstep(.52,.46,a));if(close>0.){float b=ns(w.xz*1.7+a*3.);c*=1.+close*flat_*(.13*step(.70,b)-.10*step(b,.26));}}
-      float cliff=(1.-smoothstep(.62,.80,n.y))*(1.-smoothstep(400.,2200.,d));if(cliff>0.){float st=ns(vec2(w.y*.34+2.*ns(w.xz*.06),dot(w.xz,vec2(.013))))+.35*ns(vec2(w.y*1.3,dot(w.xz,vec2(.21,.17))));c*=1.+cliff*(.20*smoothstep(.66,.72,st)-.24*smoothstep(.42,.36,st));}
+      float cliff=(1.-smoothstep(.62,.80,n.y))*(1.-smoothstep(400.,2200.,d));if(cliff>0.){float snowy=smoothstep(.55,.78,min(c.r,min(c.g,c.b)));c*=mix(vec3(1.),strata(w,.03+d*.0011),cliff*(1.-.7*snowy));}
       vec2 gn=vec2(0.);if(d<240.){${SOIL}}
       // broken ground: torn-up earth with a ragged edge and cracks, and embers in the cracks while it is fresh
       float ember=0.;vec3 emberC=vec3(0.);if(q.b>.03){float e1=ns(w.xz*.09),e2=ns(w.xz*.42),bk=q.b+(e1-.5)*.34+(e2-.5)*.16,torn=smoothstep(.20,.34,bk),burnt=smoothstep(.48,.66,bk),deep=smoothstep(.80,.99,q.b+(e1-.5)*.12);
         vec3 g=vec3(dot(c,vec3(.4,.45,.15)));c=mix(c,mix(c,g,.35)*vec3(.80,.62,.50),torn);c=mix(c,vec3(.125,.088,.092)+g*.15,burnt*.88);c*=1.-.42*deep;c*=1.+.35*smoothstep(.30,.36,bk)*(1.-smoothstep(.42,.50,bk));c*=1.-torn*(1.-burnt)*.22*step(.62,e2);
         float cr=abs(ns(w.xz*.13+e1*2.)-.5),c2=abs(ns(w.xz*.55+e2*1.6)-.5),fine=1.-smoothstep(90.,320.,d);float line=max(smoothstep(.045,.012,cr),smoothstep(.06,.015,c2)*fine*.8)*torn;c*=1.-.62*line;
-        for(int i=0;i<3;i++){float k=hotK[i].y;if(k>.005){float f=(1.-smoothstep(.35,1.05,toSeg(w.xz,hot[i])/hotK[i].x))*k;float g2=line*f*(.75+.25*sin(time*3.+w.x*.2+w.z*.13))+deep*f*f*.22*smoothstep(.45,.8,e2);emberC+=mix(hotC[i],vec3(1.,.93,.7),line*f*f*.6)*g2;ember+=g2;}}}
+        for(int i=0;i<3;i++){float k=hotK[i].y;if(k>.005){float f=(1.-smoothstep(.35,1.05,toSeg(w.xz,hot[i])/hotK[i].x))*k;float g2=line*f*(.75+.25*sin(time*3.+w.x*.2+w.z*.13))+deep*f*f*.22*smoothstep(.45,.8,e2);emberC+=mix(hotC[i],blaze(950.+2700.*f*f),.35+.65*line*f)*g2;ember+=g2;}}}
       // the noise of relief.js: big patches of warmer and cooler ground, and light and shade on the small bumps
       float ro=texture2D(rMap,uv).r*${FINE.toFixed(1)},p1=texture2D(fMap,w.xz/2900.+.37).a,p2=texture2D(fMap,w.zx/610.).a,pt=p1*.55+p2*.45+(ns(w.xz*.05)-.5)*.05,on=smoothstep(0.,.45,ro),hi=max(c.r,max(c.g,c.b)),sat=smoothstep(.12,.45,1.-min(c.r,min(c.g,c.b))/max(hi,.01));c*=1.+on*(mix(vec3(-.05,-.02,.02),vec3(.24,.10,-.12),sat)*(.5*smoothstep(.53,.55,pt)+.5*smoothstep(.60,.62,pt))-vec3(.24,.12,.06)*(.5*smoothstep(.47,.45,pt)+.5*smoothstep(.40,.38,pt)));
       vec2 g1=texture2D(fMap,w.xz/${TILE.toFixed(1)}).gb*2.-1.,g2=texture2D(fMap,w.zx/137.).bg*2.-1.;n.xz-=(g1+g2*.4*near)*1.3*ro*${SLOPE.toFixed(2)};n.xz+=gn;n=normalize(n);
@@ -118,8 +120,8 @@ export async function loadWorld(onProgress = () => {}) {
       float rk=max(smoothstep(.90,.72,n.y)*.8,smoothstep(1.3,1.9,ro)*smoothstep(.97,.88,n.y))*(1.-smoothstep(600.,2400.,d));if(rk>.02){float f2=1.-smoothstep(70.,420.,d);vec4 r1=texture2D(fMap,w.xz/310.+vec2(.13,.71)+w.y*.0006),r2=texture2D(fMap,w.zx/71.+w.y*.0021);vec2 k=vec2(r1.r,r2.r)*2.-1.,e=1.-abs(k);
         float h=e.x*e.x*.65+e.y*e.y*e.x*.5*f2;n.xz+=rk*((r1.gb*2.-1.)*sign(k.x)*e.x*.62+(r2.gb*2.-1.).yx*sign(k.y)*e.y*e.x*.42*f2);n=normalize(n);c*=1.+rk*(.20*smoothstep(.62,.95,h)-.26*smoothstep(.34,.10,h));}
       float l=dot(n,sunDir),r=.34*smoothstep(-.02,.06,l)+.36*smoothstep(.30,.38,l)+.24*smoothstep(.62,.72,l);
-      vec4 ld=landAt(w);float sun_=sunOn(w,ld,false);
-      vec3 lit=mix(1.,ld.g,lK.z)*mix(vec3(.50,.50,.62),mix(vec3(1.),hor,.25),.35)*.62*amb*mix(vec3(1.),vec3(.72,.86,1.35),night)+sunCol*r*.74*sun_;c*=lit;
+      vec4 ld=landAt(w);float sun_=sunOn(w,ld,false,l);
+      vec3 lit=mix(1.,ld.g,lK.z)*mix(vec3(.50,.50,.62),mix(vec3(1.),hor,.25),.35)*.62*amb*mix(vec3(1.),vec3(.72,.86,1.35),night)+sunCol*r*.74*sun_;if(lampP[0].w>0.)lit+=lampOn(w,n)*.9;c*=lit;
       float sd=length(w.xz-shade.xy)/shade.z;c*=1.-shade.w*(1.-.55*lK.y*(1.-night))*(1.-smoothstep(mix(.75,.25,lK.y),1.,sd));c+=(c*.8+.05)*sunCol*dance(w,n.y,1.,d)*(.25+.75*sun_)*1.5;
       // wet sand along the water and wet ground in the rain darken and shine; snow glitters
       if(d<700.){vec3 V=(cameraPosition-w)/d;float nr=1.-smoothstep(250.,700.,d),shore=smoothstep(2.3,.7,w.y+.6*ns(w.xz*.21))*smoothstep(-.6,.1,w.y),pud=gWet*(1.-smoothstep(30.,150.,d))*smoothstep(.80,.97,n.y)*(.35+.65*smoothstep(.50,.62,ns(w.xz*.16)*.7+ns(w.xz*.7)*.3)),wt=max(shore,pud)*nr;
@@ -247,10 +249,10 @@ export async function loadWorld(onProgress = () => {}) {
       for (const m of this.all) { m.visible = m.count > 0; if (m.count) for (const [t, q] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) { t.clearUpdateRanges(); t.addUpdateRange(0, m.count * q); t.needsUpdate = true; } }
     }
   }
-  // takes away what stands within r of a point, from its foot up to its crown, and says what it was: [kind, x, y, z, size, colour]
+  // takes away what stands within r of a point, from its foot up to its crown, and says what it was: [kind, x, y, z, size, colour, matrix]
   const smash = (x, y, z, r) => {
     const out = [], c = plants.cell, tall = { rock: 1.6, cactus: 6, shard: 4.4, log: 1.6, stump: 1 }, wide = { rock: 1.3, shard: 0.8, log: 1.4 }; for (let a = Math.floor((x - r - 3) / c); a <= Math.floor((x + r + 3) / c); a++) for (let b = Math.floor((z - r - 3) / c); b <= Math.floor((z + r + 3) / c); b++) { const s = plants.cache.get(key(a, b)); if (!s) continue;
-      for (const n in s) for (let m = s[n].m, i = 0; i < m.length; i += 16) { const X = m[i + 12] - x, Z = m[i + 14] - z; if (Math.abs(X) > r + 5 || Math.abs(Z) > r + 5 || !m[i + 5]) continue; const k = m[i + 5], far = Math.hypot(X, Z); if (far > r + (wide[n] || 0.5) * k || y < m[i + 13] - 2 || y > m[i + 13] + (tall[n] || 9) * k + 1) continue; plants.gone.push([m, i, m.slice(i, i + 16), U.time.value + 45]); for (let j = 0; j < 11; j++) m[i + j] = 0; const q = s[n].c, o = i / 16 * 3; out.push([n, m[i + 12], m[i + 13], m[i + 14], k, `#${TC.setRGB(q[o], q[o + 1], q[o + 2]).getHexString()}`]); if (out.length > 5) return plants.dirty = true, out; } } if (out.length) plants.dirty = true; return out;
+      for (const n in s) for (let m = s[n].m, i = 0; i < m.length; i += 16) { const X = m[i + 12] - x, Z = m[i + 14] - z; if (Math.abs(X) > r + 5 || Math.abs(Z) > r + 5 || !m[i + 5]) continue; const k = m[i + 5], far = Math.hypot(X, Z); if (far > r + (wide[n] || 0.5) * k || y < m[i + 13] - 2 || y > m[i + 13] + (tall[n] || 9) * k + 1) continue; plants.gone.push([m, i, m.slice(i, i + 16), U.time.value + 45]); for (let j = 0; j < 11; j++) m[i + j] = 0; const q = s[n].c, o = i / 16 * 3; out.push([n, m[i + 12], m[i + 13], m[i + 14], k, `#${TC.setRGB(q[o], q[o + 1], q[o + 2]).getHexString()}`, plants.gone.at(-1)[2]]); if (out.length > 5) return plants.dirty = true, out; } } if (out.length) plants.dirty = true; return out;
   };
   const clearings = [], cleared = (x, z, r) => clearings.some(c => (c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + r) ** 2), regrow = c => { meadow.mow(c.x, c.z, c.r + 14); for (const L of c.r > 40 ? [plants, grass, far] : [plants, grass]) { for (let a = Math.floor((c.x - c.r - 14) / L.cell); a <= Math.floor((c.x + c.r + 14) / L.cell); a++) for (let b = Math.floor((c.z - c.r - 14) / L.cell); b <= Math.floor((c.z + c.r + 14) / L.cell); b++) L.cache.delete(key(a, b)); if (L.at !== 'off') L.at = null; } };   // spots kept free of plants
   let fallen = null;   // scars.js: fallen(x, z, reach) gives { gone, away, burn } for spots near a scar, or null

@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import { PUFF, smoke as vapour } from './cutout.js';
 import { Motes, Arcs } from './swarm.js';
+import { Chips } from './chips.js';
+import { Lamp } from './lamps.js';
 import { gfx } from './gfx.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TAU = 6.28318;
 const clamp = x => Math.min(1, Math.max(0, x)), ease = t => 1 - (1 - clamp(t)) ** 3, smooth = t => { t = clamp(t); return t * t * (3 - 2 * t); }, rnd = (a = 1, b = 0) => b + Math.random() * (a - b);
@@ -17,15 +19,17 @@ const toon = c => new THREE.MeshLambertMaterial({ color: c, flatShading: true, e
 export class CombatFX {
   constructor(scene) { this.root = new THREE.Group(); scene.add(this.root); this.list = []; this.time = 0; }
   get motes() { return this.sparks_ ||= new Motes(this.root); }      // glowing sparks and lightning live on the graphics chip, see swarm.js
+  get chips() { return this.chips_ ||= new Chips(this.root, 700, { glow: 0.35 }); }      // splinters, see chips.js
   get arcs() { return this.arcs_ ||= new Arcs(this.root); }
-  clear() { for (const e of this.list) this.drop(e); this.list = []; this.sparks_?.clear(); this.arcs_?.clear(); this.also?.clear(); }      // also: blood, see gore.js
+  clear() { for (const e of this.list) this.drop(e); if (this.lamps) for (const l of this.lamps) l.intensity = 0; this.list = []; this.sparks_?.clear(); this.chips_?.clear(); this.arcs_?.clear(); this.also?.clear(); }      // also: blood, see gore.js
   drop(e) { e.g.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); o.dispose?.(); }); e.g.removeFromParent(); }
   // One effect: a group, how long it lives, and a function of its age.
   add(life, build, tick, at) { const g = new THREE.Group(); if (at) { g.position.copy(at); this.lift?.(g.position); } this.root.add(g); const put = (geo, mat, order = 6) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; m.frustumCulled = false; g.add(m); return m; }; const parts = build(put, g), e = { g, life, t: 0, tick: (t, u, dt) => tick(parts, u, t, dt, g) }; e.tick(0, 0, 0); this.list.push(e); return e; }
   update(dt) {
-    this.time += dt; this.sparks_?.step(dt); this.arcs_?.step(dt);
+    this.time += dt; this.sparks_?.step(dt); this.chips_?.step(dt); this.arcs_?.step(dt);
     for (const e of [...this.list]) { if (!e.g.parent) continue; e.t += dt; if (e.t >= e.life) { e.tick(e.life, 1, dt); e.end?.(); this.drop(e); e.dead = true; } else e.tick(e.t, e.t / e.life, dt); }
     this.list = this.list.filter(e => !e.dead); this.also?.step(dt);
+    if (this.lamps) for (const l of this.lamps) if (l.intensity) { l.age += dt; const u = l.age / l.life; l.intensity = u < 1 ? l.peak * (1 - u) ** 2 : 0; }
   }
   // ---------- small shared pieces
   // A cloud of little shapes thrown outwards. shape: chip, dot, petal, streak
@@ -33,15 +37,18 @@ export class CombatFX {
     if (shape === 'streak' || shape === 'dot') {
       const p = at.clone(); this.lift?.(p); const fine = shape === 'dot'; this.motes.burst(p, colors, { n: Math.round(n * gfx.pick(1, 1.5, 2, 3)), speed: speed * spread, life: life * 1.15, size: size * (fine ? 0.50 : 0.24), gravity, up, dir: dir && spread !== 1 ? dir.clone().divideScalar(spread) : dir, swirl: fine ? 0.10 : 0.05, floor: (this.floor ?? 0.02) + p.y - at.y }); return this.add(life, () => null, () => {});
     }
-    const geo = { chip: () => new THREE.TetrahedronGeometry(1), petal: () => new THREE.CircleGeometry(1, 6).scale(0.6, 1.1, 1) }[shape]();
+    if (shape === 'chip') { const p = at.clone(); this.lift?.(p); this.chips.floor = () => (this.floor ?? 0.02) + p.y - at.y; this.chips.burst(p, colors, { n, size: size * 0.8, speed: speed * spread * 0.9, up: speed * (0.5 + up) * 0.6, dir, life: life * 1.3, wide: 0, tall: 0 }); return this.add(life, () => null, () => {}); }
+    const geo = { petal: () => new THREE.CircleGeometry(1, 6).scale(0.6, 1.1, 1) }[shape]();
     const P = Array.from({ length: n }, () => ({ p: V(), v: V(rnd(1, -1), rnd(1, -1) + up, rnd(1, -1)).normalize().multiplyScalar(speed * rnd(1.2, 0.45) * spread).add(dir ? dir.clone().multiplyScalar(speed) : V()), s: size * rnd(1.4, 0.6), r: rnd(6) })), M = new THREE.Object3D(), A = colors.map(c => new THREE.Color(c));
-    return this.add(life, (put, g) => { const m = new THREE.InstancedMesh(geo, shape === 'chip' ? toon('#ffffff') : light('#ffffff', 0.95), n); m.frustumCulled = false; m.renderOrder = 7; P.forEach((_, i) => m.setColorAt(i, A[i % A.length])); g.add(m); return m; },
+    return this.add(life, (put, g) => { const m = new THREE.InstancedMesh(geo, light('#ffffff', 0.95), n); m.frustumCulled = false; m.renderOrder = 7; P.forEach((_, i) => m.setColorAt(i, A[i % A.length])); g.add(m); return m; },
       (m, u, t, dt) => { P.forEach((q, i) => { q.v.y -= gravity * dt; q.v.multiplyScalar(Math.exp(-dt * 2.4)); q.p.addScaledVector(q.v, dt); if (at.y + q.p.y < (this.floor ?? 0.02)) { q.p.y = 0.02 - at.y; q.v.y *= -0.35; } M.position.copy(q.p); M.rotation.set(q.r + t * 7, q.r * 2 + t * 5, 0); M.scale.setScalar(q.s * (1 - u * u) + 1e-4); M.updateMatrix(); m.setMatrixAt(i, M.matrix); }); m.instanceMatrix.needsUpdate = true; }, at);
   }
   ring(at, color, { size = 1.6, life = 0.4, width = 0.09, flat = true, dir = null } = {}) {
     return this.add(life, put => put(new THREE.RingGeometry(1 - width * 2, 1, 48), light(color, 0.9)), (m, u) => { if (flat) m.rotation.x = -Math.PI / 2; else if (dir) m.lookAt(dir); m.scale.setScalar(size * ease(u) + 0.01); m.material.opacity = 0.9 * (1 - u) ** 1.4; }, at);
   }
-  flash(at, color, size = 0.6, life = 0.18) { return this.add(life, put => [put(new THREE.IcosahedronGeometry(1, 2), light(color, 0.6)), put(new THREE.IcosahedronGeometry(0.6, 2), light('#ffffff', 0.9))], ([a, b], u) => { a.scale.setScalar(size * (0.4 + 0.8 * ease(u))); b.scale.setScalar(size * (0.5 + 0.4 * u)); a.material.opacity = 0.6 * (1 - u); b.material.opacity = 0.95 * (1 - u) ** 2; }, at); }
+  // a blast lights up everybody and everything around it for a moment
+  shine(at, color, strength, life) { if (gfx.level < 1) return; this.lamps ||= [0, 1, 2].map(() => { const l = new Lamp(new THREE.Color()); this.root.add(l); return l; }); const l = this.lamps[this.lampAt = ((this.lampAt || 0) + 1) % 3]; l.color.set(color); l.position.copy(at); l.position.y += 0.25; l.peak = l.intensity = strength; l.age = 0; l.life = life; l.updateMatrixWorld(); }
+  flash(at, color, size = 0.6, life = 0.18) { if (size > 0.45) this.shine(at, color, Math.min(26, size * size * 9), life * 1.6); return this.add(life, put => [put(new THREE.IcosahedronGeometry(1, 2), light(color, 0.6)), put(new THREE.IcosahedronGeometry(0.6, 2), light('#ffffff', 0.9))], ([a, b], u) => { a.scale.setScalar(size * (0.4 + 0.8 * ease(u))); b.scale.setScalar(size * (0.5 + 0.4 * u)); a.material.opacity = 0.6 * (1 - u); b.material.opacity = 0.95 * (1 - u) ** 2; }, at); }
   boom(at, colors, size = 2) { this.flash(at, colors[0], size * 0.8, 0.32); this.add(0.55, put => [put(new THREE.SphereGeometry(1, 28, 18), light(colors[0], 0.5)), put(new THREE.IcosahedronGeometry(1.02, 2), light(colors[1], 0.5))], ([a, b], u) => { b.material.wireframe = true; for (const m of [a, b]) { m.scale.setScalar(size * (0.25 + 0.75 * ease(u))); m.material.opacity = 0.5 * (1 - u) ** 1.3; } }, at); const f = at.clone(); f.y = 0.05; this.ring(f, colors[1], { size: size * 1.7, life: 0.55 }); this.spray(at, colors, { n: 26, speed: 5 + size * 1.6, life: 0.7, size: 0.045 * size });
     if (gfx.level) { const p = at.clone(); this.lift?.(p); this.motes.burst(p, colors, { n: Math.round(size * gfx.pick(0, 10, 18, 30)), speed: 1.5 + size * 0.9, life: 1.5, size: 0.010 + 0.003 * size, gravity: -0.9, up: 0.5, drag: 2.0, swirl: 0.22 + 0.06 * size, late: 0.12, wide: size * 0.7, floor: -1e4 }); } this.dust(f, size); }
   dust(at, size = 1) { if (this.lift) return this.ring(at.clone(), '#ffffff', { size: size * 1.2, life: 0.4, width: 0.05 }); return this.add(0.7, put => Array.from({ length: 9 }, (_, i) => { const m = put(DUST, vapour({ color: '#f0b487', opacity: 0.55, fog: false }), 2); m.userData = { a: i / 9 * TAU + rnd(0.5), k: rnd(1, 0.5) }; return m; }), (P, u) => P.forEach(m => { const { a, k } = m.userData, d = size * (0.2 + 0.75 * ease(u)) * k; m.position.set(Math.cos(a) * d, 0.10 + 0.25 * u * k * size, Math.sin(a) * d); m.scale.setScalar(size * k * (0.6 + 0.9 * ease(u))); m.material.opacity = 0.55 * (1 - u) ** 1.2; }), at); }

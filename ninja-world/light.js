@@ -15,6 +15,8 @@ const V = () => new THREE.Vector3(), clamp = THREE.MathUtils.clamp, none = new T
 const lone = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType); Object.assign(lone, { compareFunction: THREE.LessEqualCompare, needsUpdate: true });      // a shader that asks for a shadow must always have one to look at
 const thin = new THREE.Data3DTexture(new Uint8Array(2), 1, 1, 1); Object.assign(thin, { format: THREE.RGFormat, unpackAlignment: 1, needsUpdate: true });
 export const LU = { cloudT: { value: thin }, cloudW: { value: new THREE.Vector3(0, 0, 0.44) }, cloudK: { value: 0 }, deepC: { value: new THREE.Color(0.010, 0.155, 0.30) }, time: { value: 0 }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color('#fff') }, lMap: { value: none }, cMap: { value: lone }, aMap: { value: lone }, cMat: { value: new THREE.Matrix4() }, nMat: { value: new THREE.Matrix4() }, cS: { value: new THREE.Vector4() }, aS: { value: new THREE.Vector3() }, aMat: { value: new THREE.Matrix4() }, origin: { value: V() }, actor: { value: V() },
+  // the two brightest lamps of the stage (lamps.js), where they are in the world: xyz and how far they reach
+  lampP: { value: [0, 1].map(() => new THREE.Vector4()) }, lampC: { value: [0, 1].map(() => new THREE.Color(0)) },
   lK: { value: new THREE.Vector4() } };      // how much of cMap, aMap, lMap and the light in the water
 export const NOISE = `float hs(vec2 p){p=fract(p*vec2(.1031,.1137));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*37.);}
     float ns(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}`;
@@ -23,7 +25,9 @@ export const CLOUD_LOW = 900, CLOUD_TOP = 1620, COVER = `uniform highp sampler3D
     float cover(vec2 p){p+=cloudW.xy;float a=textureLod(cloudT,vec3(p/11500.,.31),0.).r*.62+textureLod(cloudT,vec3(p.yx/4300.,.77),0.).r*.38;return smoothstep(1.-cloudW.z,1.22-cloudW.z,a+.12);}
     `;
 export const LIGHT = COVER + `uniform float cloudK;uniform vec3 deepC;
-    uniform sampler2D lMap;uniform highp sampler2DShadow cMap,aMap;uniform highp mat4 cMat,nMat,aMat;uniform vec4 cS;uniform vec3 aS;uniform vec4 lK;uniform vec3 origin,actor;
+    uniform sampler2D lMap;uniform highp sampler2DShadow cMap,aMap;uniform highp mat4 cMat,nMat,aMat;uniform vec4 cS;uniform vec3 aS;uniform vec4 lK;uniform vec3 origin,actor;uniform vec4 lampP[2];uniform vec3 lampC[2];
+    // light of a lamp on the land and what stands on it: a quarter at twice the distance, and nothing at all where its reach ends. On the stage real lamps do it
+    vec3 lampOn(vec3 w,vec3 n){vec3 s=vec3(0.);if(lK.z>0.&&origin.x==0.)for(int i=0;i<2;i++)if(lampP[i].w>0.){vec3 l=lampP[i].xyz-w;float d=dot(l,l),k=d/(lampP[i].w*lampP[i].w);if(k<1.){k=1.-k*k;s+=lampC[i]*k*k/(d+.6)*(.25+.75*max(dot(n,l)*inversesqrt(d+1e-4),0.));}}return s;}
     // water swallows light on its way down to a thing and up again to the eye: red first, then green, blue last (Beer-Lambert). The way is bent at the surface, as in real water
     vec3 deep(vec3 c,vec3 w,vec3 eye){if(w.y>-.02||lK.w<=0.)return c;float dep=-w.y;vec3 v=eye-w;float l=length(v),s=v.y/l,way=eye.y>0.?dep/sqrt(1.-(1.-s*s)*.565):l,down=dep/sqrt(1.-(1.-sunDir.y*sunDir.y)*.565);vec3 T=exp(-vec3(.235,.052,.034)*(way+.45*down));return c*T+deepC*(1.-T);}
     // a shadow is sharp where it touches the thing that throws it, and softer the farther away that thing is, as under a real sun.
@@ -42,6 +46,8 @@ export const LIGHT = COVER + `uniform float cloudK;uniform vec3 deepC;
       if(lK.y>0.){vec3 q=(aMat*vec4(w-actor+sunDir*.03,1.)).xyz;vec2 e=min(q.xy,1.-q.xy);if(min(e.x,e.y)>0.&&q.z>0.&&q.z<1.)s=min(s,mix(1.,edge(aMap,q,aS,.085,.0011),lK.y));}
       if(cloudK>0.&&w.y<900.){vec2 q=w.xz+sunDir.xz/max(sunDir.y,.22)*(1000.-w.y);s*=1.-.46*cloudK*smoothstep(.10,.55,cover(q));}
       return .10+.90*s;}
+    // face: how much the surface looks at the sun. One that looks away is dark anyway, and needs no look at the shadows
+    float sunOn(vec3 w,vec4 l,bool tall,float face){return face<-.03?.10+.90*mix(1.,l.r,lK.z):sunOn(w,l,tall);}
     // the net of light that waves throw on what lies under them
     float net(vec2 p){p*=.42;vec2 q=p+vec2(ns(p*.8+time*.30),ns(p.yx*.8-time*.26))*1.5;float a=abs(ns(q*1.15+time*.18)-.5),b=abs(ns(q*1.9-time*.22+7.)-.5);return smoothstep(.13,.0,a)*.75+smoothstep(.11,.0,b)*.55;}
     // w a point, up: how much its surface looks up. Under water the net lies on the ground, just over it the light comes back up and dances on walls
@@ -89,9 +95,9 @@ export function makeLight({ renderer, scene, world, stage, base, hide = [], smal
   };
   const twin = o => { let t = twins.get(o); if (!t || t.geometry !== o.geometry) { if (o.isInstancedMesh) { t = new THREE.InstancedMesh(o.geometry, dark, 0); t.instanceMatrix = o.instanceMatrix; t.boundingSphere = o.boundingSphere; } else t = new THREE.Mesh(o.geometry, dark); t.matrixAutoUpdate = false; t.frustumCulled = o.frustumCulled; twins.set(o, t); } if (o.isInstancedMesh) t.count = o.count; t.matrixWorld.copy(o.matrixWorld); return t; };
   // of many copies only those whose shadow can fall into the picture are drawn: a list of their own for each of the two
-  const lists = [new WeakMap(), new WeakMap()], inv = new THREE.Matrix4(), size1 = new WeakMap(), sieve = (o, count, k, want) => {
+  const lists = [new WeakMap(), new WeakMap()], inv = new THREE.Matrix4(), size1 = new WeakMap(), reachOf = g => { let r = size1.get(g); if (r === undefined) { g.computeBoundingSphere(); const s = g.boundingSphere; size1.set(g, r = s.center.length() + s.radius); } return r; }, sieve = (o, count, k, want) => {
     let t = lists[k].get(o); if (!t || t.geometry !== o.geometry || t.instanceMatrix.count < count) { t?.dispose(); t = new THREE.InstancedMesh(o.geometry, dark, o.instanceMatrix.count); t.matrixAutoUpdate = false; t.frustumCulled = false; lists[k].set(o, t); } t.matrixWorld.copy(o.matrixWorld);
-    let r = size1.get(o.geometry); if (r === undefined) { o.geometry.computeBoundingSphere(); const s = o.geometry.boundingSphere; size1.set(o.geometry, r = s.center.length() + s.radius); }
+    const r = reachOf(o.geometry);
     const A = o.instanceMatrix.array, B = t.instanceMatrix.array, e = inv.multiplyMatrices(box.matrixWorldInverse, o.matrixWorld).elements; let n = 0;
     for (let i = 0; i < count * 16; i += 16) { const x = A[i + 12], y = A[i + 13], z = A[i + 14], q = want + r * Math.hypot(A[i + 4], A[i + 5], A[i + 6]); if (!A[i + 5] || Math.abs(e[0] * x + e[4] * y + e[8] * z + e[12]) > q || Math.abs(e[1] * x + e[5] * y + e[9] * z + e[13]) > q) continue; for (let c = 0; c < 16; c++) B[n * 16 + c] = A[i + c]; n++; }
     if (n) { t.instanceMatrix.clearUpdateRanges(); t.instanceMatrix.addUpdateRange(0, n * 16); t.instanceMatrix.needsUpdate = true; } t.count = n; return n ? t : null;
@@ -101,11 +107,13 @@ export function makeLight({ renderer, scene, world, stage, base, hide = [], smal
   const views = [0, 1].map(k => ({ half: 0, last: 0, was: V(), lit: V(), high: 0, seen: null, print: 0, look: 0, k })); let drawn = 0;
   // Shadow caching. What can throw a shadow is looked up once a second, not for every picture. And a picture is only drawn again when the camera has gone on, the sun has turned, or something in it has changed: `print` is a sum over all that could
   let known = [], asked = -1e9; const shown = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; }, throwers = now => { if (now - asked < 1000) return known; asked = now; known = []; scene.traverse(o => { if (o.isMesh && o.material.userData?.prop && !o.userData.far && !skip.has(o)) known.push(o); }); return known; };
-  const mark = now => { let h = 7; for (const o of throwers(now)) { if (!shown(o)) continue; const e = o.matrixWorld.elements; h = (h * 31 + (o.isInstancedMesh ? o.count * 97 + o.instanceMatrix.version : 1) + Math.round((e[12] + e[13] * 3 + e[14] * 7 + e[0] * 11 + e[2] * 13 + e[5] * 17) * 8)) % 1e9; } return h; };
+  // only what is near enough to throw a shadow into the picture counts: far away there is always something that turns or floats. Of many copies it is where they are that counts, not in which order they are listed
+  const mark = (now, v, want) => { let h = 7; for (const o of throwers(now)) { if (!shown(o)) continue; const e = o.matrixWorld.elements; if (!o.isInstancedMesh) { if (Math.hypot(e[12] - v.was.x, e[14] - v.was.z) > want * 1.6 + reachOf(o.geometry)) continue; h += (Math.round((e[12] + e[13] * 3 + e[14] * 7 + e[0] * 11 + e[2] * 13 + e[5] * 17) * 8) % 1e6) * (1 + o.id % 89); }
+    else if (o.count > 60) h += (o.count * 97 + o.instanceMatrix.version) * (1 + o.id % 89); else for (let A = o.instanceMatrix.array, r = want * 1.6 + reachOf(o.geometry), i = 0; i < o.count * 16; i += 16) if (A[i + 5] && Math.hypot(A[i + 12] + e[12] - v.was.x, A[i + 14] + e[14] - v.was.z) < r + 20 * A[i + 5]) h += Math.round(A[i + 12] * 8 + A[i + 14] * 56 + A[i + 5] * 1000) % 1e6; } return h; };
   const fill = (k, want, now) => { cast.clear(); for (const o of throwers(now)) { if (!shown(o)) continue; const t = o.isInstancedMesh && o.count > 6 ? sieve(o, o.count, k, want) : twin(o); if (t) cast.add(t); } for (const n in lite) { const m = lite[n], c = k ? m.count : m.userData.close, t = c && sieve(m, c, k, want); if (t) cast.add(t); } };
   const take = (v, camera, now, want, ahead) => {
     const p = camera.position; camera.getWorldDirection(look); look.y = 0; look.normalize(); at.copy(p).addScaledVector(look, want * ahead); const moved = Math.hypot(at.x - v.was.x, at.z - v.was.z) > want * 0.22 || Math.abs(p.y - v.high) > want * 0.5, turned = v.lit.dot(world.sunDir) < 0.99996, grown = v.seen !== L.plants.at || L.plants.dirty;
-    if (want === v.half && now - v.last < (v.k ? 90 : 140)) return false; if (want === v.half && !moved && !turned && !grown) { if (now - v.look < (quality > 1 ? 350 : 1200)) return false; v.look = now; if (mark(now) === v.print) return false; } v.last = v.look = now; v.print = mark(now); drawn++; v.half = want; v.was.copy(at); v.high = p.y; v.lit.copy(world.sunDir); v.seen = L.plants.at;
+    if (want === v.half && now - v.last < (v.k ? 90 : 140)) return false; if (want === v.half && !moved && !turned && !grown) { if (now - v.look < (quality > 1 ? 350 : 1200)) return false; v.look = now; if (mark(now, v, want) === v.print) return false; } v.last = v.look = now; drawn++; v.half = want; v.was.copy(at); v.print = mark(now, v, want); v.high = p.y; v.lit.copy(world.sunDir); v.seen = L.plants.at;
     at.y = Math.max(0, world.heightAt(at.x, at.z)); box.left = box.bottom = -want; box.right = box.top = want; box.updateProjectionMatrix(); look.copy(v.lit); look.y = Math.max(0.14, look.y); look.normalize(); box.position.set(0, 0, 0); box.lookAt(-look.x, -look.y, -look.z); box.updateMatrixWorld();
     // steps of whole dots, so that edges do not crawl while one walks
     const t = want * 2 / SIZE; at.applyQuaternion(box.quaternion.clone().invert()); at.x = Math.round(at.x / t) * t; at.y = Math.round(at.y / t) * t; at.z += 1200; at.applyQuaternion(box.quaternion); box.position.copy(at); box.updateMatrixWorld();
