@@ -32,7 +32,7 @@ export function smoke({ color = '#ffffff', opacity = 1, fog = true, lit = false 
       #ifdef USE_INSTANCING
       pm = modelMatrix * instanceMatrix;
       #endif
-      vec4 mvPosition = viewMatrix * vec4(pm[3].xyz, 1.); vNear = smoothstep(.8, 3.6, length(mvPosition.xyz) / max(length(pm[0].xyz), 1e-4)); float pS = length(pm[0].xyz), pH = fract(sin(float(gl_InstanceID) * 12.9898 + 4.1) * 43758.5453), pA = (pH - .5) * 1.1;
+      vec4 mvPosition = viewMatrix * vec4(pm[3].xyz, 1.); vNear = .82 * smoothstep(2.2, 9., length(mvPosition.xyz) / max(length(pm[0].xyz), 1e-4)); float pS = length(pm[0].xyz), pH = fract(sin(float(gl_InstanceID) * 12.9898 + 4.1) * 43758.5453), pA = (pH - .5) * 1.1;
       // what floats right before the eye thins out, or one puff would hide everything. And a little towards the eye, so that the ground does not cut through it in a hard line
       mvPosition.xyz += normalize(-mvPosition.xyz) * min(pS * .35, length(mvPosition.xyz) * .3); mvPosition.xy += mat2(cos(pA), sin(pA), -sin(pA), cos(pA)) * position.xy * pS; vAlphaMapUv = uv * .5 + vec2(step(.5, pH), step(.5, fract(pH * 2.))) * .5; gl_Position = projectionMatrix * mvPosition;`);
     // painted light: two flat tones with a soft step between them. As it fades it is eaten away from its thin edges, instead of only growing pale
