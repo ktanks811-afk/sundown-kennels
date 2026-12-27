@@ -19,7 +19,7 @@ export const ROOM = `vec3 room(vec2 q,vec3 d,float s,float t){vec3 o=vec3(q,0.),
       else if(d.y<0.){n=vec3(0.,1.,0.);c=vec3(.50,.29,.15)*(.82+.25*hs(vec2(floor(p.x*3.),s*31.)))*(1.-.4*step(.94,fract(p.x*3.)));}
       else{n=vec3(0.,-1.,0.);c=vec3(.26,.15,.09)*(1.-.45*step(.72,fract(p.x*1.1)));}
       // one lamp under the ceiling. What it lights gets darker with the square of the distance
-      vec3 l=vec3((a-.5)*1.6,.62,1.25);vec3 v=l-p;float r2=dot(v,v),flick=.94+.06*sin(t*5.+s*50.)*sin(t*3.1+s*20.);vec3 lamp=heat(2350.),lit=c*lamp*(.30+2.5*max(dot(n,v)*inversesqrt(r2),0.)/(.35+r2))*flick;
+      vec3 l=vec3((a-.5)*1.6,.62,1.25);vec3 v=l-p;float r2=dot(v,v),flick=.94+.06*sin(t*5.+s*50.)*sin(t*3.1+s*20.);vec3 lamp=heat(2350.),lit=c*lamp*(.42+2.9*max(dot(n,v)*inversesqrt(r2),0.)/(.35+r2))*flick;
       float u=dot(l-o,d);vec3 m=o+d*u-l;float g=dot(m,m);lit=mix(lit,heat(3100.)*1.7,smoothstep(.030,.022,g));lit+=lamp*.045/(g+.05)*step(0.,u);
       // somebody at home, in front of the lamp
       if(b>.45){float z=1.7,w=z*e.z;vec2 h=(o+d*w).xy-vec2(sin(t*.23+s*40.)*.7,-.62);float man=min(length(h-vec2(0.,.78))-.19,max(abs(h.x)-.27+.10*smoothstep(-.2,.6,h.y),abs(h.y+.10)-.66));if(w<k)lit=mix(lit,vec3(.075,.040,.035)+lit*.12,smoothstep(.02,0.,man));}
@@ -29,7 +29,7 @@ export const STUFF = STRATA + `float stuffH=0.;vec3 pattern(float kind,float own
       if(kind<1.5){if(side){if(own>.80){float x=u*2.4,i=floor(x),f=fract(x);c*=.90+.18*hs(vec2(i,own*37.))+.10*(ns(vec2(u*14.,y*.9))-.5);c*=1.-.42*step(.93,f);stuffH=-.8*step(.93,f);}
           else{float m=ns(vec2(u,y)*.62+own*41.)+.28*ns(vec2(u,y)*2.6),k=smoothstep(.93,.97,m+.10*step(y,1.3));if(k>0.){vec2 q=vec2(u/.52,y/.24);float r=floor(q.y);q.x+=.5*mod(r,2.);vec2 f=fract(q),g=min(f,1.-f)*vec2(.52,.24);float j=smoothstep(.012,.035,min(g.x,g.y));vec3 br=mix(vec3(.66,.52,.42),vec3(.78,.40,.30)*(.80+.40*hs(vec2(floor(q.x),r))),j);c=mix(c,br,k);stuffH=k*(j-1.2)*.55;}c*=1.-.12*smoothstep(.62,.40,ns(vec2(u*.8,y*.35)+own*9.));}}}
       else if(kind<2.5){float g=ns(vec2(dot(vIn.xz,vec2(9.,7.)),y*1.3)+own*20.);c*=.84+.32*g;stuffH=g*.5;}
-      else if(kind<3.5){vec2 q=side?vec2(u/.95,y/.46):vIn.xz/vec2(.95,.6);float r=floor(q.y);q.x+=.37*r;vec2 f=fract(q),g=min(f,1.-f)*vec2(.95,.46);float j=smoothstep(.015,.05,min(g.x,g.y));c*=(.86+.26*hs(vec2(floor(q.x),r+own*50.)))*mix(.66,1.,j);stuffH=j*.5;float m=smoothstep(.55,.70,ns(vec2(u,y)*1.1+own*30.)+(side?-.12:.02));c=mix(c,vec3(.62,.90,.42),m*.55);}
+      else if(kind<3.5){vec2 q=side?vec2(u/.95,y/.46):vIn.xz/vec2(.95,.6);float r=floor(q.y);q.x+=.37*r;vec2 f=fract(q),g=min(f,1.-f)*vec2(.95,.46);float j=smoothstep(.015,.05,min(g.x,g.y));c*=(.86+.26*hs(vec2(floor(q.x),r+own*50.)))*mix(.66,1.,j);stuffH=j*.5;float m=smoothstep(.55,.70,ns((side?vec2(u,y):vIn.xz)*1.1+own*30.)+(side?-.12:.02));c=mix(c,vec3(.62,.90,.42),m*.55);}
       else if(kind<4.5){if(own<.38){float g=hs(floor(vIn.xz*9.+vIn.y*7.));c*=1.+.20*step(.86,g)-.20*step(g,.14);}else if(own<.72){vec3 s=strata(vIn*3.2+own*70.,.10);c*=mix(vec3(1.),s,.9);}else c*=.86+.30*ns(vIn.xz*1.7+vIn.y*2.3);float grey=max(col.r,max(col.g,col.b))-min(col.r,min(col.g,col.b)),m=smoothstep(.50,.66,ns(vIn.xz*1.4+own*30.)+l.y*.0)*smoothstep(.25,.75,abs(l.y))*step(vIn.y,9.)*(1.-smoothstep(.45,.62,dot(col,vec3(.33))))*(1.-smoothstep(.16,.30,grey))*step(.3,own);c=mix(c,vec3(.50,.86,.30),m*.8);}
       return mix(vec3(1.),c,near_);}
     `;
