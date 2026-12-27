@@ -2,11 +2,11 @@
 //   const n = new Nearby({ group, shapes, items, hold, swap });    items: { n: kind, x, z, mesh, i }, where the plain copy is. Make their material with propMaterial({ swap: -1, uniforms: { swap } })
 //   n.update(camera.position)
 import * as THREE from 'three';
-import { propMaterial } from './kit.js';
+import { matFor, propMaterial } from './kit.js';
 export class Nearby {
   constructor({ group, shapes, items, hold = 48, swap, tall = false, step = 40, casts = true }) {
     Object.assign(this, { items, hold, swap, step, meshes: {}, plain: [...new Set(items.map(g => g.mesh))], at: new THREE.Vector3(1e9, 0, 0), marks: -1, was: 0 }); const mat = propMaterial({ tall, swap: 1, uniforms: { swap } });
-    for (const n in shapes) { const m = this.meshes[n] = new THREE.InstancedMesh(shapes[n], mat, hold); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(hold * 3), 3); m.frustumCulled = false; m.visible = false; m.count = 0; m.userData.far = !casts; group.add(m); }
+    for (const n in shapes) { const m = this.meshes[n] = new THREE.InstancedMesh(shapes[n], matFor(shapes[n], mat), hold); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(hold * 3), 3); m.frustumCulled = false; m.visible = false; m.count = 0; m.userData.far = !casts; group.add(m); }
   }
   update(p) {
     let v = 0; for (const m of this.plain) v += m.instanceMatrix.version; if (v === this.marks && this.was === this.swap.value && Math.hypot(p.x - this.at.x, p.z - this.at.z) < this.step) return; this.marks = v; this.was = this.swap.value; this.at.copy(p);

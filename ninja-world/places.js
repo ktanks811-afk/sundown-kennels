@@ -1,5 +1,6 @@
 // Villages, landmarks and the hidden scrolls. Adds everything to world.group and registers what is solid.
 import * as THREE from 'three';
+import { PUFF, smoke as vapour } from './cutout.js';
 import { Kit, propMaterial, rng, xf } from './kit.js';
 import { Shape } from './surface.js';
 import { gfx } from './gfx.js';
@@ -91,7 +92,7 @@ export function buildPlaces(world, scene) {
 
   // soft round puffs, for spray and smoke
   function puffs(n, f, color, opacity, bob, rise = 0) {
-    const m = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 2), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }), n), L = Array.from({ length: n }, (_, i) => f(i)); m.frustumCulled = false; m.renderOrder = 4; G.add(m);
+    const m = new THREE.InstancedMesh(PUFF, vapour({ color, opacity: Math.max(0.63, opacity) }), n), L = Array.from({ length: n }, (_, i) => f(i)); m.frustumCulled = false; m.renderOrder = 4; G.add(m);
     ticks.push((dt, t) => { L.forEach(([X, Y, Z, s, o], i) => { if (rise) { const u = (t * 0.035 * o + i / n) % 1; m.setMatrixAt(i, xf(X + u * u * 420 + Math.sin(i * 3 + t * 0.2) * 20 * u, Y + u * rise, Z + u * 90 + Math.cos(i * 5) * 40 * u, i, s * (0.5 + u * 2.6) * Math.min(1, (1 - u) * 4))); } else m.setMatrixAt(i, xf(X, Y + Math.sin(t * o + i) * bob, Z, i, s * (0.8 + 0.2 * Math.sin(t * o * 1.7 + i * 2)))); }); m.instanceMatrix.needsUpdate = true; });
   }
 

@@ -1,6 +1,7 @@
 // The living piece of each exclusive outfit (honors.js): the one big thing that moves on its own and is seen from far away. Built from code, like the bodies in relics.js.
 //   regalia({ id, tag, c1, c2, place }, attach, ctx)     attach(bone, x, y, z, object, tick(t, dt, going)) as in race-gear.js
 import * as THREE from 'three';
+import { cutout } from './cutout.js';
 import { glow, horn, inked, leaf, lit, toon } from './race-gear.js';
 import { swarm } from './relics.js';
 import { honor } from './honors.js';
@@ -18,7 +19,7 @@ function weld(g) {
 // a picture that reads the right way round from the front and from behind. seg: how finely it can wave
 function sign(w, h, draw, seg = [1, 1], px = 256) {
   const c = document.createElement('canvas'); c.width = Math.round(px * min(1, w / h)); c.height = Math.round(px * min(1, h / w)); draw(c.getContext('2d'), c.width, c.height); const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
-  const geo = new THREE.PlaneGeometry(w, h, ...seg), g = G([THREE.FrontSide, THREE.BackSide].map(side => { const q = side === THREE.FrontSide ? geo : geo.clone(); if (side !== THREE.FrontSide) { const U = q.attributes.uv; for (let i = 0; i < U.count; i++) U.setX(i, 1 - U.getX(i)); q.setAttribute('position', geo.attributes.position); } const m = M(q, new THREE.MeshBasicMaterial({ map, side, transparent: true, alphaTest: 0.35 })); m.material.addEventListener('dispose', () => map.dispose()); m.frustumCulled = false; return m; })); g.geo = geo; return g;
+  const geo = new THREE.PlaneGeometry(w, h, ...seg), g = G([THREE.FrontSide, THREE.BackSide].map(side => { const q = side === THREE.FrontSide ? geo : geo.clone(); if (side !== THREE.FrontSide) { const U = q.attributes.uv; for (let i = 0; i < U.count; i++) U.setX(i, 1 - U.getX(i)); q.setAttribute('position', geo.attributes.position); } const m = M(q, cutout(new THREE.MeshBasicMaterial({ map, side, alphaTest: 0.35 }))); m.material.addEventListener('dispose', () => map.dispose()); m.frustumCulled = false; return m; })); g.geo = geo; return g;
 }
 const word = (g, t, x, y, size, fill, line, wide) => { g.font = `900 italic ${size}px Impact, "Arial Black", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = size * 0.2; g.strokeStyle = line; g.strokeText(t, x, y, wide); g.fillStyle = fill; g.fillText(t, x, y, wide); };
 // a crown as one sheet of gold, small enough to have ten of

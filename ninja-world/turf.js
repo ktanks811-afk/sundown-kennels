@@ -6,6 +6,7 @@
 //   turf.line                          the claimed dojos for the line, '025'
 // Online everybody sees the signs of the others; a dojo the player has claimed always wears the own one.
 import * as THREE from 'three';
+import { cutout } from './cutout.js';
 import { loadNinja, FORMS } from './ninja-fighter.js';
 import { Arms } from './ninja-arms.js';
 import { teach } from './poses.js';
@@ -25,7 +26,7 @@ export function makeTurf(G, X, P) {
   const word = (x, t, cx, cy, size, wide) => { x.font = `400 ${size}px Bangers,Impact,sans-serif`; const k = Math.min(1, wide / x.measureText(t).width); x.save(); x.translate(cx, cy); x.scale(k, 1); x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round'; x.lineWidth = size * 0.2; x.strokeStyle = '#0d0b14'; x.strokeText(t, 0, 0); x.fillStyle = '#fff'; x.fillText(t, 0, 0); x.restore(); };
   const sign = (i, c) => {
     const key = c ? JSON.stringify(c) : '', had = signs.get(i); if ((had?.key || '') === key) return; if (had) { had.g.removeFromParent(); had.g.traverse(o => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); signs.delete(i); } if (!c) return;
-    const g = new THREE.Group(), d = halls[i], two = (x, w, h) => { x.fillStyle = c.c1; x.fillRect(0, 0, w, h); x.fillStyle = c.c2; x.beginPath(); x.moveTo(w * 0.62, 0); x.lineTo(w, 0); x.lineTo(w, h); x.lineTo(w * 0.38, h); x.fill(); }, plane = (w, h, map, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, transparent: true, alphaTest: 0.4 })), back = new THREE.Mesh(m.geometry, m.material); back.rotation.y = Math.PI; back.position.z = -0.03; m.add(back); m.position.set(x, y, z); g.add(m); return m; };      // readable from inside as well
+    const g = new THREE.Group(), d = halls[i], two = (x, w, h) => { x.fillStyle = c.c1; x.fillRect(0, 0, w, h); x.fillStyle = c.c2; x.beginPath(); x.moveTo(w * 0.62, 0); x.lineTo(w, 0); x.lineTo(w, h); x.lineTo(w * 0.38, h); x.fill(); }, plane = (w, h, map, x, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), cutout(new THREE.MeshBasicMaterial({ map, alphaTest: 0.4 }))), back = new THREE.Mesh(m.geometry, m.material); back.rotation.y = Math.PI; back.position.z = -0.03; m.add(back); m.position.set(x, y, z); g.add(m); return m; };      // readable from inside as well
     plane(8.8, 2.2, cloth(704, 176, (x, w, h) => { two(x, w, h); word(x, c.name, w / 2, h / 2 + 6, 124, w - 60); }), 0, 10.1, 14.4);
     const flag = cloth(256, 384, (x, w, h) => { x.beginPath(); x.moveTo(0, 0); x.lineTo(w, 0); x.lineTo(w, h - 60); x.lineTo(w / 2, h); x.lineTo(0, h - 60); x.clip(); two(x, w, h); word(x, c.tag, w / 2, h * 0.42, 130, w - 40); }); const waves = [-12, 12].map(x => plane(3.6, 5.4, flag, x, 5.3, 13.7));
     g.position.set(d.x, d.y, d.z); world.group.add(g); signs.set(i, { key, g, waves });

@@ -14,7 +14,7 @@ import { skyFrom, skyHome } from './gleam.js';
 const V = () => new THREE.Vector3(), clamp = THREE.MathUtils.clamp, none = new THREE.DataTexture(new Uint8Array([255, 255, 0, 0]), 1, 1); none.needsUpdate = true;
 const lone = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType); Object.assign(lone, { compareFunction: THREE.LessEqualCompare, needsUpdate: true });      // a shader that asks for a shadow must always have one to look at
 const thin = new THREE.Data3DTexture(new Uint8Array(2), 1, 1, 1); Object.assign(thin, { format: THREE.RGFormat, unpackAlignment: 1, needsUpdate: true });
-export const LU = { cloudT: { value: thin }, cloudW: { value: new THREE.Vector3(0, 0, 0.44) }, cloudK: { value: 0 }, deepC: { value: new THREE.Color(0.010, 0.155, 0.30) }, time: { value: 0 }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color('#fff') }, lMap: { value: none }, cMap: { value: lone }, aMap: { value: lone }, cMat: { value: new THREE.Matrix4() }, aMat: { value: new THREE.Matrix4() }, origin: { value: V() }, actor: { value: V() },
+export const LU = { cloudT: { value: thin }, cloudW: { value: new THREE.Vector3(0, 0, 0.44) }, cloudK: { value: 0 }, deepC: { value: new THREE.Color(0.010, 0.155, 0.30) }, time: { value: 0 }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color('#fff') }, lMap: { value: none }, cMap: { value: lone }, aMap: { value: lone }, cMat: { value: new THREE.Matrix4() }, nMat: { value: new THREE.Matrix4() }, cS: { value: new THREE.Vector4() }, aS: { value: new THREE.Vector3() }, aMat: { value: new THREE.Matrix4() }, origin: { value: V() }, actor: { value: V() },
   lK: { value: new THREE.Vector4() } };      // how much of cMap, aMap, lMap and the light in the water
 export const NOISE = `float hs(vec2 p){p=fract(p*vec2(.1031,.1137));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*37.);}
     float ns(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}`;
@@ -23,15 +23,23 @@ export const CLOUD_LOW = 900, CLOUD_TOP = 1620, COVER = `uniform highp sampler3D
     float cover(vec2 p){p+=cloudW.xy;float a=textureLod(cloudT,vec3(p/11500.,.31),0.).r*.62+textureLod(cloudT,vec3(p.yx/4300.,.77),0.).r*.38;return smoothstep(1.-cloudW.z,1.22-cloudW.z,a+.12);}
     `;
 export const LIGHT = COVER + `uniform float cloudK;uniform vec3 deepC;
-    uniform sampler2D lMap;uniform highp sampler2DShadow cMap,aMap;uniform highp mat4 cMat,aMat;uniform vec4 lK;uniform vec3 origin,actor;
+    uniform sampler2D lMap;uniform highp sampler2DShadow cMap,aMap;uniform highp mat4 cMat,nMat,aMat;uniform vec4 cS;uniform vec3 aS;uniform vec4 lK;uniform vec3 origin,actor;
     // water swallows light on its way down to a thing and up again to the eye: red first, then green, blue last (Beer-Lambert). The way is bent at the surface, as in real water
     vec3 deep(vec3 c,vec3 w,vec3 eye){if(w.y>-.02||lK.w<=0.)return c;float dep=-w.y;vec3 v=eye-w;float l=length(v),s=v.y/l,way=eye.y>0.?dep/sqrt(1.-(1.-s*s)*.565):l,down=dep/sqrt(1.-(1.-sunDir.y*sunDir.y)*.565);vec3 T=exp(-vec3(.235,.052,.034)*(way+.45*down));return c*T+deepC*(1.-T);}
-    float soft9(highp sampler2DShadow m,vec3 q,float s){float a=0.;for(int j=-1;j<2;j++)for(int i=-1;i<2;i++)a+=texture(m,vec3(q.xy+vec2(i,j)*s,q.z))*(i==0?2.:1.)*(j==0?2.:1.);return a/16.;}
+    // a shadow is sharp where it touches the thing that throws it, and softer the farther away that thing is, as under a real sun.
+    // q: the point as the sun sees it, m: how much of the picture one metre is (x, y) and one metre of depth (z). far: how wide the softest edge may get, dot_: one dot of the picture
+    // first four wide looks: all light or all dark, and most of the ground is, needs no more. Then two that ask only for what stands farther off than 1.2 m and 5 m, which says how wide the edge is here
+    float edge(highp sampler2DShadow t,vec3 q,vec3 m,float far,float dot_){vec2 a=vec2(.92,.38)*far*m.xy,b=vec2(-.38,.92)*far*m.xy;float s=texture(t,vec3(q.xy+a,q.z))+texture(t,vec3(q.xy-a,q.z))+texture(t,vec3(q.xy+b,q.z))+texture(t,vec3(q.xy-b,q.z));if(s<.01||s>3.99)return s*.25;
+      float w=dot_*1.3,z1=q.z-1.2*m.z*far*2.5,z2=q.z-5.*m.z*far*2.5;float n1=texture(t,vec3(q.xy+a*.45,z1))+texture(t,vec3(q.xy-a*.45,z1)),n2=texture(t,vec3(q.xy+b*.6,z2))+texture(t,vec3(q.xy-b*.6,z2));w=max(w,far*m.x*(.42*(1.-n1*.5)+.50*(1.-n2*.5)));vec2 r=vec2(w,w*m.y/m.x);
+      s=0.;for(int i=0;i<12;i++){float k=sqrt((float(i)+.5)/12.),h=float(i)*2.39996;s+=texture(t,vec3(q.xy+vec2(cos(h),sin(h))*k*r,q.z));}s/=12.;return s*s*(3.-2.*s);}
+    // the two pictures of what stands near: the sharp one of the closest ground lies left, the wide one right
+    float nearSun(vec3 w){vec3 q=(nMat*vec4(w+sunDir*.10,1.)).xyz;vec2 e=min(q.xy,1.-q.xy);float k=smoothstep(.02,.10,min(e.x,e.y))*step(q.z,1.),s=1.;if(k>0.)s=edge(cMap,vec3(q.x*.5,q.yz),vec3(cS.x*.5,cS.x,cS.z),.42,cS.w*.5);if(k>=1.)return s;
+      q=(cMat*vec4(w+sunDir*.25,1.)).xyz;e=min(q.xy,1.-q.xy);float f=smoothstep(.01,.08,min(e.x,e.y));if(f<=0.||q.z>=1.)return k>0.?s:1.;return mix(mix(1.,edge(cMap,vec3(q.x*.5+.5,q.yz),vec3(cS.y*.5,cS.y,cS.z),.55,cS.w*.5),f),s,k);}
     vec4 landAt(vec3 w){return texture2D(lMap,w.xz/12288.+.5);}
     // how much sun reaches a point: 1 all of it. l: landAt, tall: for things that carry their own shadow in lMap
     float sunOn(vec3 w,vec4 l,bool tall){float s=1.;if(lK.z>0.&&!tall)s=mix(1.,l.r,lK.z*(1.-smoothstep(30.,90.,w.y-l.b*1480.+80.)));
-      if(lK.x>0.){vec3 q=(cMat*vec4(w+sunDir*.25,1.)).xyz;vec2 e=min(q.xy,1.-q.xy);float k=lK.x*smoothstep(0.,.08,min(e.x,e.y));if(k>0.&&q.z<1.)s=min(s,mix(1.,soft9(cMap,q,.0009),k));}
-      if(lK.y>0.){vec3 q=(aMat*vec4(w-actor+sunDir*.03,1.)).xyz;vec2 e=min(q.xy,1.-q.xy);if(min(e.x,e.y)>0.&&q.z>0.&&q.z<1.)s=min(s,mix(1.,soft9(aMap,q,.0035),lK.y));}
+      if(lK.x>0.)s=min(s,mix(1.,nearSun(w),lK.x));
+      if(lK.y>0.){vec3 q=(aMat*vec4(w-actor+sunDir*.03,1.)).xyz;vec2 e=min(q.xy,1.-q.xy);if(min(e.x,e.y)>0.&&q.z>0.&&q.z<1.)s=min(s,mix(1.,edge(aMap,q,aS,.085,.0011),lK.y));}
       if(cloudK>0.&&w.y<900.){vec2 q=w.xz+sunDir.xz/max(sunDir.y,.22)*(1000.-w.y);s*=1.-.46*cloudK*smoothstep(.10,.55,cover(q));}
       return .10+.90*s;}
     // the net of light that waves throw on what lies under them
@@ -66,9 +74,12 @@ export function makeLight({ renderer, scene, world, stage, base, hide = [], smal
   lRT.texture.minFilter = THREE.LinearFilter;
 
   // ---------- what stands near the camera, as the sun sees it. Copies that share everything with the real things
-  const SIZE = small ? 1536 : 2048, cRT = new THREE.WebGLRenderTarget(SIZE, SIZE, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(SIZE, SIZE, THREE.UnsignedIntType) }); Object.assign(cRT.depthTexture, { compareFunction: THREE.LessEqualCompare, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-  const box = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2400), cast = new THREE.Scene(), twins = new WeakMap(), at = V(), was = V(), lit = V(), look = V(), BIAS = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1); let half = 0, seen = null, last = 0, far0 = 0; cast.matrixWorldAutoUpdate = false;
-  const dark = new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4, vertexShader: 'void main(){vec4 p=vec4(position,1.);\n#ifdef USE_INSTANCING\np=instanceMatrix*p;\n#endif\ngl_Position=projectionMatrix*modelViewMatrix*p;}', fragmentShader: 'void main(){gl_FragColor=vec4(1.);}' });
+  const SIZE = small ? 1536 : 2048, cRT = new THREE.WebGLRenderTarget(SIZE * 2, SIZE, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(SIZE * 2, SIZE, THREE.UnsignedIntType) }); Object.assign(cRT.depthTexture, { compareFunction: THREE.LessEqualCompare, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  const box = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2400), cast = new THREE.Scene(), twins = new WeakMap(), at = V(), look = V(), BIAS = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1); cast.matrixWorldAutoUpdate = false;
+  const dark = new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4, vertexShader: `attribute float tint;varying float leaf;varying vec2 at;void main(){leaf=step(.9985,tint);vec4 p=vec4(position,1.);\n#ifdef USE_INSTANCING\np=instanceMatrix*p;\n#endif
+      p=modelMatrix*p;at=(mat3(viewMatrix)*p.xyz).xy;gl_Position=projectionMatrix*viewMatrix*p;}`,
+    // between leaves the sun comes through. The gaps are laid out across the light, not across the tree, so that front and back of a crown have them in the same places and real spots of light reach the ground
+    fragmentShader: `varying float leaf;varying vec2 at;${NOISE}void main(){if(leaf>.99&&ns(at*1.05)*.62+ns(at*2.3+7.)*.38>.60)discard;gl_FragColor=vec4(1.);}` });
   // the plants near the camera on their own: all 700 m of them would be too much for the shadows and the mirror. They are only shown in the mirror
   const CAP = 700, few = new THREE.Group(), lite = {}; few.visible = false; scene.add(few); for (const n of L.plants.names) { const m = lite[n] = new THREE.InstancedMesh(L.thin[n] || L.small[n], L.plantMat, CAP); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3); m.frustumCulled = false; m.count = 0; few.add(m); }
   const gather = (x, z, r) => {
@@ -78,15 +89,22 @@ export function makeLight({ renderer, scene, world, stage, base, hide = [], smal
   };
   const twin = o => { let t = twins.get(o); if (!t || t.geometry !== o.geometry) { if (o.isInstancedMesh) { t = new THREE.InstancedMesh(o.geometry, dark, 0); t.instanceMatrix = o.instanceMatrix; t.boundingSphere = o.boundingSphere; } else t = new THREE.Mesh(o.geometry, dark); t.matrixAutoUpdate = false; t.frustumCulled = o.frustumCulled; twins.set(o, t); } if (o.isInstancedMesh) t.count = o.count; t.matrixWorld.copy(o.matrixWorld); return t; };
   const skip = new Set([...L.plants.all, ...L.far.all, ...L.grass.all, few]);
-  const casters = (camera, now) => {
-    const p = camera.position, up = Math.max(0, p.y - Math.max(0, world.heightAt(p.x, p.z))), want = 120 * 2 ** clamp(Math.round(Math.log2(1 + up / 110)), 0, 1); if (up > 900) { U.lK.value.x = 0; return; }
-    camera.getWorldDirection(look); look.y = 0; look.normalize(); at.copy(p).addScaledVector(look, want * 0.55); const moved = Math.hypot(at.x - was.x, at.z - was.z) > want * 0.22 || Math.abs(p.y - far0) > want * 0.5, turned = lit.dot(world.sunDir) < 0.99996, grown = seen !== L.plants.at || L.plants.dirty;
-    if (want === half && !moved && !turned && !grown && now - last < (quality > 1 ? 2500 : 6000) || now - last < 90 && want === half) return; last = now; half = want; was.copy(at); far0 = p.y; lit.copy(world.sunDir); seen = L.plants.at;
-    at.y = Math.max(0, world.heightAt(at.x, at.z)); box.left = box.bottom = -half; box.right = box.top = half; box.updateProjectionMatrix(); look.copy(lit); look.y = Math.max(0.14, look.y); look.normalize(); box.position.set(0, 0, 0); box.lookAt(-look.x, -look.y, -look.z); box.updateMatrixWorld();
+  // two pictures side by side: 0 the closest 32 m, four times as sharp, 1 as far as 120 m, or 240 m from high up
+  const views = [0, 1].map(k => ({ half: 0, last: 0, was: V(), lit: V(), high: 0, seen: null, k })), fill = () => { cast.clear(); scene.traverseVisible(o => { if (o.isMesh && o.material.userData?.prop && !o.userData.far && !skip.has(o)) cast.add(twin(o)); }); for (const n in lite) if (lite[n].count) cast.add(twin(lite[n])); };
+  const take = (v, camera, now, want, ahead) => {
+    const p = camera.position; camera.getWorldDirection(look); look.y = 0; look.normalize(); at.copy(p).addScaledVector(look, want * ahead); const moved = Math.hypot(at.x - v.was.x, at.z - v.was.z) > want * 0.22 || Math.abs(p.y - v.high) > want * 0.5, turned = v.lit.dot(world.sunDir) < 0.99996, grown = v.seen !== L.plants.at || L.plants.dirty;
+    if (want === v.half && !moved && !turned && !grown && now - v.last < (quality > 1 ? 2500 : 6000) || now - v.last < (v.k ? 90 : 140) && want === v.half) return false; v.last = now; v.half = want; v.was.copy(at); v.high = p.y; v.lit.copy(world.sunDir); v.seen = L.plants.at;
+    at.y = Math.max(0, world.heightAt(at.x, at.z)); box.left = box.bottom = -want; box.right = box.top = want; box.updateProjectionMatrix(); look.copy(v.lit); look.y = Math.max(0.14, look.y); look.normalize(); box.position.set(0, 0, 0); box.lookAt(-look.x, -look.y, -look.z); box.updateMatrixWorld();
     // steps of whole dots, so that edges do not crawl while one walks
-    const t = half * 2 / SIZE; at.applyQuaternion(box.quaternion.clone().invert()); at.x = Math.round(at.x / t) * t; at.y = Math.round(at.y / t) * t; at.z += 1200; at.applyQuaternion(box.quaternion); box.position.copy(at); box.updateMatrixWorld();
-    gather(was.x, was.z, half * 1.5); cast.clear(); scene.traverseVisible(o => { if (o.isMesh && o.material.userData?.prop && !o.userData.far && !skip.has(o)) cast.add(twin(o)); }); for (const n in lite) if (lite[n].count) cast.add(twin(lite[n]));
-    renderer.setRenderTarget(cRT); renderer.render(cast, box); U.cMat.value.copy(BIAS).multiply(box.projectionMatrix).multiply(box.matrixWorldInverse); U.cMap.value = cRT.depthTexture; U.lK.value.x = 1;
+    const t = want * 2 / SIZE; at.applyQuaternion(box.quaternion.clone().invert()); at.x = Math.round(at.x / t) * t; at.y = Math.round(at.y / t) * t; at.z += 1200; at.applyQuaternion(box.quaternion); box.position.copy(at); box.updateMatrixWorld();
+    if (v.k) gather(v.was.x, v.was.z, want * 1.5); fill(); cRT.scissorTest = true; cRT.scissor.set(v.k * SIZE, 0, SIZE, SIZE); cRT.viewport.set(v.k * SIZE, 0, SIZE, SIZE); renderer.setRenderTarget(cRT); renderer.render(cast, box);
+    (v.k ? U.cMat : U.nMat).value.copy(BIAS).multiply(box.projectionMatrix).multiply(box.matrixWorldInverse); U.cS.value[v.k ? 'y' : 'x'] = 1 / (want * 2); return true;
+  };
+  const casters = (camera, now) => {
+    const p = camera.position, up = Math.max(0, p.y - Math.max(0, world.heightAt(p.x, p.z))); if (up > 900) { U.lK.value.x = 0; return; }
+    const wide = take(views[1], camera, now, 120 * 2 ** clamp(Math.round(Math.log2(1 + up / 110)), 0, 1), 0.55); U.cS.value.z = 1 / (box.far - box.near); U.cS.value.w = 1 / SIZE; U.cMap.value = cRT.depthTexture; U.lK.value.x = 1;
+    // the sharp one not in the same frame as the wide one, and not at all where nobody could tell
+    if (quality < 2 || up > 45) { if (views[0].half) { views[0].half = 0; U.nMat.value.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0); } } else if (!wide) take(views[0], camera, now, 32, 0.25);
   };
 
   // ---------- the mirror: seen from below the sea, cut off at its surface
@@ -106,17 +124,17 @@ export function makeLight({ renderer, scene, world, stage, base, hide = [], smal
   };
   U.mirror.value = mRT.texture;
   // a phone can take the graphics away and give them back empty
-  renderer.domElement.addEventListener('webglcontextrestored', () => { done = false; half = 0; mRT.used = false; });
+  renderer.domElement.addEventListener('webglcontextrestored', () => { done = false; for (const v of views) v.half = 0; mRT.used = false; });
 
   const a = V(), b = V(); let done = false;
   return {
-    get quality() { return quality; }, set quality(q) { quality = q; }, indoors: false, cap, targets: { lRT, cRT, mRT }, debug: () => ({ half, few: Object.fromEntries(Object.entries(lite).map(([n, m]) => [n, m.count])), casters: cast.children.length, wet: world.wet, row }),
+    get quality() { return quality; }, set quality(q) { quality = q; }, indoors: false, cap, targets: { lRT, cRT, mRT }, debug: () => ({ half: views[1].half, near: views[0].half, few: Object.fromEntries(Object.entries(lite).map(([n, m]) => [n, m.count])), casters: cast.children.length, wet: world.wet, row }),
     before(camera) {
       skyFrom(world); const wa = U.amb.value, wn = U.night.value; LU.deepC.value.setRGB(0.010, 0.155 - 0.06 * wn, 0.30 - 0.06 * wn).multiplyScalar(wa);
-      const back = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; frame++; const k = U.lK.value; shine(!done); done = true; U.lMap.value = lRT.texture; k.set(U.cMap.value === lone ? 0 : 1, 0, 1, quality ? 1 : 0); if (quality) casters(camera, performance.now()); else { k.x = 0; half = 0; }      // smooth: no shadows of trees and houses, no light net in the water
+      const back = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false; frame++; const k = U.lK.value; shine(!done); done = true; U.lMap.value = lRT.texture; k.set(U.cMap.value === lone ? 0 : 1, 0, 1, quality ? 1 : 0); if (quality) casters(camera, performance.now()); else { k.x = 0; for (const v of views) v.half = 0; }      // smooth: no shadows of trees and houses, no light net in the water
       if (this.indoors) k.x = 0;      // under a roof the lamps do what the sun did
       // the fighters' shadow is the one of the frame before: it hangs on the stage, so it does not trail behind
-      const s = stage.sun.shadow; if (s.map?.depthTexture) { U.aMap.value = s.map.depthTexture; U.aMat.value.copy(s.matrix); k.y = 1; } LU.origin.value.set(0, 0, 0); U.actor.value.copy(base); reflect(camera); renderer.shadowMap.autoUpdate = auto; renderer.setRenderTarget(back);
+      const s = stage.sun.shadow; if (s.map?.depthTexture) { U.aMap.value = s.map.depthTexture; U.aMat.value.copy(s.matrix); const c = s.camera; U.aS.value.set(1 / (c.right - c.left), 1 / (c.top - c.bottom), 1 / (c.far - c.near)); k.y = 1; } LU.origin.value.set(0, 0, 0); U.actor.value.copy(base); reflect(camera); renderer.shadowMap.autoUpdate = auto; renderer.setRenderTarget(back);
     },
     // the stage stands at its own origin: tell the shaders where that is in the world. off: the world is done, and nothing of it reaches the dojo
     onStage() { LU.origin.value.copy(base); }, off() { LU.origin.value.set(0, 0, 0); U.lK.value.set(0, 0, 0, 0); LU.cloudK.value = 0; skyHome(); },

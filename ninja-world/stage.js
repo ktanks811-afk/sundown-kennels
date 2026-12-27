@@ -3,6 +3,17 @@
 import * as THREE from 'three';
 import { hangLamps } from './lamps.js';
 import { gfx } from './gfx.js';
+import { mixGrade, newGrade } from './film.js';
+// The shadows of the dojo and the duel rings: sharp at the feet, softer the farther away what throws them is (see edge() in light.js, which does the same outdoors). radius is the sharp end, in dots of the shadow map
+{ const C = THREE.ShaderChunk, a = C.shadowmap_pars_fragment, i = a.indexOf('float getShadow( sampler2DShadow'), j = a.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )', i); if (i > 0 && j > i) C.shadowmap_pars_fragment = a.slice(0, i) + `float getShadow( sampler2DShadow t, vec2 size, float strength, float bias, float radius, vec4 q ) {
+    q.xyz /= q.w; q.z += bias; if ( q.x < 0. || q.x > 1. || q.y < 0. || q.y > 1. || q.z > 1. ) return 1.;
+    vec2 m = radius / size, a = vec2(.92, .38) * m * 6., b = vec2(-.38, .92) * m * 6.; float s = texture(t, vec3(q.xy + a, q.z)) + texture(t, vec3(q.xy - a, q.z)) + texture(t, vec3(q.xy + b, q.z)) + texture(t, vec3(q.xy - b, q.z)); if ( s < .01 || s > 3.99 ) return mix(1., s * .25, strength);
+    float n1 = texture(t, vec3(q.xy + a * .45, q.z - .0006)) + texture(t, vec3(q.xy - a * .45, q.z - .0006)), n2 = texture(t, vec3(q.xy + b * .6, q.z - .0022)) + texture(t, vec3(q.xy - b * .6, q.z - .0022)), w = max(.75, 6. * (.42 * (1. - n1 * .5) + .50 * (1. - n2 * .5)));
+    s = 0.; for ( int i = 0; i < 12; i ++ ) { float k = sqrt((float(i) + .5) / 12.), h = float(i) * 2.39996; s += texture(t, vec3(q.xy + vec2(cos(h), sin(h)) * k * m * w, q.z)); } s /= 12.; return mix(1., s * s * (3. - 2. * s), strength);
+  }
+  ` + a.slice(j); }
+// the colours of the dojo as on a film: gold in the light, violet in the shade; colder and harder while somebody powers up
+const EVENING = { ...newGrade(), light: 0.93, contrast: 0.10, rich: 1.04, lively: 0.15, low: [0.012, -0.004, 0.030], mid: [0.006, 0, 0], high: [0.030, 0.012, -0.030] }, DEEP = { ...newGrade(), light: 0.98, contrast: 0.12, rich: 1.10, lively: 0.1, low: [-0.004, 0, 0.028], mid: [-0.006, 0, 0.012], high: [0, 0.006, 0.012] };
 export function makeStage() {
   const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#f7a765', 14, 60);
   // sunset sky that darkens during a power-up
@@ -20,7 +31,7 @@ export function makeStage() {
       }` }));
   const hemi = new THREE.HemisphereLight('#ffe9d2', '#7a4a6a', 1.5), sun = new THREE.DirectionalLight('#fff1dc', 2.5), sunAt = new THREE.Vector3(-2.5, 5, 4);
   sun.position.copy(sunAt); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.normalBias = 0.03; sun.shadow.radius = 2.5; scene.add(hemi, sun, sun.target); hangLamps(scene);
-  gfx.follow(l => { const n = [512, 1024, 1024, 2048][l], s = sun.shadow; if (s.mapSize.x === n) return; s.mapSize.set(n, n); s.map?.dispose(); s.map = null; });
+  gfx.follow(l => { const n = [512, 1024, 1024, 2048][l], s = sun.shadow; if (s.mapSize.x === n) return; s.mapSize.set(n, n); s.radius = 2.5 * n / 1024; s.map?.dispose(); s.map = null; });
   const shadowSize = wide => { Object.assign(sun.shadow.camera, wide ? { left: -6, right: 6, top: 6, bottom: -6 } : { left: -2, right: 2, top: 3, bottom: -1.5 }); sun.shadow.camera.updateProjectionMatrix(); }; shadowSize(false);
 
   // canyon floor and rock towers
@@ -45,10 +56,10 @@ export function makeStage() {
   const ground = new THREE.Group(); scene.add(ground);
   let dark = 0, clock = 0; const earth = [groundMat, rockMat].map(m => [m, m.color.clone(), m.color.clone().multiplyScalar(0.30)]), c1 = new THREE.Color().setRGB(1, 0.74, 0.42), c2 = new THREE.Color(), tone = new THREE.Color('#35e0e6');
   return {
-    scene, sunset: { dir: new THREE.Vector3(-0.42, 0.10, -0.90).normalize(), color: new THREE.Color('#ffc27a'), k: 0, clouds: null, sky: 62 }, ground, rocks: spires, broken(r) { if (r.o) r.o.visible = false; }, mend() { for (const r of this.rocks) r.o.visible = true; }, sun, hemi, tone, catcher, shadowSize, get dark() { return dark; },
+    scene, grade: newGrade(), sunset: { dir: new THREE.Vector3(-0.42, 0.10, -0.90).normalize(), color: new THREE.Color('#ffc27a'), k: 0, clouds: null, sky: 62 }, ground, rocks: spires, broken(r) { if (r.o) r.o.visible = false; }, mend() { for (const r of this.rocks) r.o.visible = true; }, sun, hemi, tone, catcher, shadowSize, get dark() { return dark; },
     // the canyon and its light. at: middle of the action, hero: position the loose rocks stay around, deep: 0 to 1 darkness
     dojo(dt, { at, hero, deep, fighting, camera, glow, life = 0, tall = 700 }) {
-      clock += dt; ray.set(glow?.[0] || '#ffd060'); alive += (life - alive) * (1 - Math.exp(-dt * 2)); sky.material.uniforms.t.value = clock; sky.material.uniforms.ray.value.lerp(ray, 1 - Math.exp(-dt * 3)); { const m = motes.material.uniforms; m.t.value = clock; m.tall.value = tall; m.k.value = alive; m.c.value.lerp(ray, 1 - Math.exp(-dt * 3)); motes.position.copy(at); } canyon.visible = true; catcher.visible = false; dark += (deep - dark) * (1 - Math.exp(-dt * 4)); const u = sky.material.uniforms; u.p.value = dark; u.tone.value.lerp(tone, 1 - Math.exp(-dt * 3)); c2.setRGB(0.10, 0.11, 0.20).lerp(u.tone.value, 0.16);
+      clock += dt; ray.set(glow?.[0] || '#ffd060'); alive += (life - alive) * (1 - Math.exp(-dt * 2)); sky.material.uniforms.t.value = clock; sky.material.uniforms.ray.value.lerp(ray, 1 - Math.exp(-dt * 3)); { const m = motes.material.uniforms; m.t.value = clock; m.tall.value = tall; m.k.value = alive; m.c.value.lerp(ray, 1 - Math.exp(-dt * 3)); motes.position.copy(at); } canyon.visible = true; catcher.visible = false; dark += (deep - dark) * (1 - Math.exp(-dt * 4)); mixGrade(this.grade, EVENING, DEEP, dark); const u = sky.material.uniforms; u.p.value = dark; u.tone.value.lerp(tone, 1 - Math.exp(-dt * 3)); c2.setRGB(0.10, 0.11, 0.20).lerp(u.tone.value, 0.16);
       scene.fog.near = 14; scene.fog.far = 60; scene.fog.color.lerpColors(c1, c2, dark); for (const [m, day, night] of earth) m.color.lerpColors(day, night, dark);
       hemi.color.set('#ffe9d2'); hemi.groundColor.set('#7a4a6a'); sun.color.set('#fff1dc'); hemi.intensity = 1.5 - 0.6 * dark; sun.intensity = 2.5 - 0.9 * dark;
       for (const [i, c] of chips.entries()) { const k = c.userData, p = c.position, up = Math.max(dark, i % 3 || fighting ? 0 : alive * 0.55); p.y = k.y + up * k.h * (0.7 + 0.3 * Math.sin(clock * k.v * 1.4 + k.o)); c.rotation.x += dt * up * k.v; c.visible = !fighting || p.distanceToSquared(camera.position) > 14; if (!fighting) { if (p.x - hero.x > 6) p.x -= 12; if (p.x - hero.x < -6) p.x += 12; if (p.z - hero.z > 6) p.z -= 12; if (p.z - hero.z < -6) p.z += 12; } }

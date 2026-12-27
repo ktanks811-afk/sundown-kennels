@@ -7,6 +7,7 @@
 //   fight.sky.env                what is around: { inside(p), floor(x, z), high, top, room, reach, tones, broke(solid, dir), dent(p), fell(p) }, all measured from the ring. explore.js and dojo.js give one each
 // Everything drawn at height 0 still fits: while somebody casts, both come to the same height, and that height is 0.
 import * as THREE from 'three';
+import { PUFF, smoke as vapour } from './cutout.js';
 import { Kit, propMaterial, rng } from './kit.js';
 import { Pieces, Craters } from './wreck.js';
 import { Shatter } from './fracture.js';
@@ -23,7 +24,7 @@ export class Sky {
   build(scene, earth, riders = []) {
     this.scene = scene; this.earth = earth; this.riders = riders; scene.add(this.group); this.pieces = new Pieces(this.group, 170, () => -1e5); this.craters = new Craters(this.group, 8); this.crack = new Shatter(this.group, 6); this.rock = propMaterial(); this.wall = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false }); this.scars = [];
     const N = this.N = 84, m = this.lines = new THREE.InstancedMesh(new THREE.BoxGeometry(0.035, 0.035, 1), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0, depthWrite: false, fog: false }), N); m.frustumCulled = false; m.renderOrder = 8; m.visible = false; scene.add(m); this.lp = Array.from({ length: N }, () => V((R() - 0.5) * 26, (R() - 0.5) * 18, (R() - 0.5) * 60)); this.wind = V(0, 0, 1);
-    const D = this.puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.86, fog: false }), 72); D.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(72 * 3).fill(1), 3); D.frustumCulled = false; D.count = 0; this.group.add(D); this.pp = Array.from({ length: 72 }, () => ({ p: V(), v: V(), t: 9, life: 1, s: 1 })); this.pn = 0;
+    const D = this.puffs = new THREE.InstancedMesh(PUFF, vapour({ opacity: 0.86, fog: false, lit: true }), 72); D.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(72 * 3).fill(1), 3); D.frustumCulled = false; D.count = 0; this.group.add(D); this.pp = Array.from({ length: 72 }, () => ({ p: V(), v: V(), t: 9, life: 1, s: 1 })); this.pn = 0;
     // the tail of light behind somebody flying fast
     const tail = c => { const t = new THREE.Mesh(new THREE.ConeGeometry(0.95, 13, 18, 8, true).rotateX(-Math.PI / 2).translate(0, 0, -5.2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 }, k: { value: 0 }, c: { value: new THREE.Color(c) } }, vertexShader: 'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float t,k;uniform vec3 c;varying vec3 p;void main(){float a=atan(p.y,p.x),z=(1.3-p.z)/13.;float f=.55+.45*sin(a*5.+sin(p.z*1.1+t*22.)*1.5);gl_FragColor=vec4(c*smoothstep(.25,.8,f)*smoothstep(0.,.08,z)*pow(max(0.,1.-z),1.3)*k,1.);}' })); t.visible = false; t.frustumCulled = false; t.renderOrder = 6; scene.add(t); return t; }; this.tails = [tail('#fff'), tail('#fff')];
   }

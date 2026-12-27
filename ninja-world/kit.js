@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { LU, LIGHT, NOISE } from './light.js';
 import { MIST } from './region.js';
+import { LEAFED, LEAF_T, cutout } from './cutout.js';
 import { GU, GLEAM, BUMP, WORLDLY } from './gleam.js';
 export const rng = seed => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const C = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3();
@@ -9,7 +10,7 @@ export const xf = (x = 0, y = 0, z = 0, ry = 0, s = 1, rx = 0, rz = 0) => new TH
 
 // tint: 0 keeps the painted colour, 1 lets each copy choose its own colour, -1 glows.
 export class Kit {
-  constructor() { this.p = []; this.n = []; this.c = []; this.t = []; this.base = null; }
+  constructor() { this.p = []; this.n = []; this.c = []; this.t = []; this.leaf = new Map(); this.base = null; }
   add(geo, color, m, { tint = 0, smooth = false, top = null } = {}) {
     let g = geo.index ? geo.toNonIndexed() : geo.clone(); if (m) g.applyMatrix4(m); if (this.base) g.applyMatrix4(this.base); if (!smooth) g.computeVertexNormals();
     const p = g.attributes.position, n = g.attributes.normal; g.computeBoundingBox(); const y0 = g.boundingBox.min.y, y1 = g.boundingBox.max.y, a = C.set(color).toArray(), b = top ? C.set(top).toArray() : a;
@@ -34,18 +35,23 @@ export class Kit {
     g.computeVertexNormals(); return this.add(g, color, null, { smooth: true, ...o });
   }
   geometry() {
-    const g = new THREE.BufferGeometry(), f = (n, a, k) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); f('position', this.p, 3); f('normal', this.n, 3); f('color', this.c, 3); f('tint', this.t, 1); return g;
+    const g = new THREE.BufferGeometry(), f = (n, a, k) => g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(a), k)); f('position', this.p, 3); f('normal', this.n, 3); f('color', this.c, 3); f('tint', this.t, 1);
+    // where the picture of a twig lies on it (cutout.js): corner -> place in the picture. Shapes without leaves do not carry it
+    if (this.leaf.size) { const a = new Float32Array(this.t.length * 2).fill(-1); for (const [i, p] of this.leaf) { a[i * 2] = p[0]; a[i * 2 + 1] = p[1]; } g.setAttribute('twig', new THREE.BufferAttribute(a, 2)); g.userData.leafed = true; } return g;
   }
 }
 // One painted material for all props. far/near make instanced copies grow in and out instead of popping.
 // swap: 1 only nearer than uniforms.swap, -1 only farther: the detailed and the plain copy of one thing.
 // tall: it throws its own long shadow in the picture of the whole land (light.js), so it must not stand in it.
-export function propMaterial({ near = 0, far = 0, wind = 0, uniforms = {}, side = THREE.FrontSide, tall = false, swap = 0 } = {}) {
+// leaf: for shapes with twigs on them, which are cut out by a picture. Not to be asked for: matFor(shape, material) gives the right one of the two
+export const matFor = (geo, mat) => geo.userData.leafed && mat.userData.leafy ? mat.userData.leafy() : mat;
+export function propMaterial(o = {}) {
+  const { near = 0, far = 0, wind = 0, uniforms = {}, side = THREE.FrontSide, tall = false, swap = 0, leaf = false } = o;
   const leafy = wind || tall || near;      // these draw trees and bushes: what has a tint of 1 there is a leaf (stone has 0.998, flora.js)
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side }); m.userData.prop = true;
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, side }); m.userData.prop = true; if (leaf) cutout(m); else { let twin = null; m.userData.leafy = () => twin ||= propMaterial({ ...o, leaf: true }); }
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, LU, GU, uniforms);
-    s.vertexShader = 'attribute float tint;varying float vGlow,vLeaf;varying vec3 vAt;uniform float time' + (swap ? ',swap' : '') + ';uniform vec3 origin;\n' + s.vertexShader.replace('#include <color_vertex>', `vGlow = tint < 0. ? 1. : 0.; vColor = vec4(color, 1.); vLeaf = ${leafy ? 'step(.9985, tint)' : '0.'};
+    Object.assign(s.uniforms, LU, GU, uniforms); if (leaf) s.uniforms.leafT = LEAF_T;
+    s.vertexShader = (leaf ? 'attribute vec2 twig;varying vec2 vTwig;' : '') + 'attribute float tint;varying float vGlow,vLeaf;varying vec3 vAt;uniform float time' + (swap ? ',swap' : '') + ';uniform vec3 origin;\n' + s.vertexShader.replace('#include <color_vertex>', `vGlow = tint < 0. ? 1. : 0.; vColor = vec4(color, 1.); vLeaf = ${leafy ? 'step(.9985, tint)' : '0.'};${leaf ? 'vTwig = twig;' : ''}
       #ifdef USE_INSTANCING_COLOR
       vColor.rgb *= mix(vec3(1.), instanceColor.rgb, max(tint, 0.));
       ${leafy ? `{ vec2 q = instanceMatrix[3].xz; float v = sin(q.x * .021 + sin(q.y * .017) * 2.) * sin(q.y * .019 + sin(q.x * .013) * 1.7) * .5 + .5, h = fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); vColor.rgb *= mix(vec3(1.), mix(vec3(.84, .98, 1.03), vec3(1.24, 1.07, .66), clamp(v * .75 + h * .45 - .1, 0., 1.)), vLeaf * .8); }` : ''}
@@ -62,7 +68,8 @@ export function propMaterial({ near = 0, far = 0, wind = 0, uniforms = {}, side 
       q = instanceMatrix * q;
       #endif
       vAt = (modelMatrix * q).xyz + origin; }`);
-    s.fragmentShader = `varying float vGlow,vLeaf;varying vec3 vAt;uniform float time;uniform vec3 sunDir,sunCol;${NOISE}\n${LIGHT}\n${GLEAM}\n${MIST}\n${BUMP}\n${WORLDLY}\nfloat propSun=1.;\n` + s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    s.fragmentShader = `${leaf ? LEAFED + 'float twigA = 1.;' : ''}varying float vGlow,vLeaf;varying vec3 vAt;uniform float time;uniform vec3 sunDir,sunCol;${NOISE}\n${LIGHT}\n${GLEAM}\n${MIST}\n${BUMP}\n${WORLDLY}\nfloat propSun=1.;\n` + s.fragmentShader.replace('#include <normal_fragment_maps>', `${leaf ? `if (vTwig.x >= 0.) { vec2 q = texture2D(leafT, vTwig).rg; twigA = clamp((q.r - .5) / max(fwidth(q.r), .02) + .5, 0., 1.); if (twigA < .02) discard; diffuseColor.rgb *= mix(1., .42 + .80 * q.g, 1. - smoothstep(60., 260., length(vViewPosition))); }
+` : ''}#include <normal_fragment_maps>
       { /* bright plaster and paint stay smooth */ float far_ = length(vViewPosition), k = (1. - smoothstep(25., 150., far_)) * (1. - vGlow); if (k > .01) { vec3 p = vAt * 1.6; k *= 1. - smoothstep(.10, .45, length(fwidth(p))); k *= 1. - .72 * smoothstep(.34, .66, dot(diffuseColor.rgb, vec3(.3, .6, .1))); float h = ns(p.xz + p.y * .6) + .55 * ns(p.zy * 2.3 + p.x) + .22 * ns(p.yx * 3.7 + p.z * 3.1); normal = bumped(normal, -vViewPosition, h, .085 * k); diffuseColor.rgb *= 1. + k * .22 * (h - .95); } }`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       if (lK.x + lK.y + lK.z > 0.) { vec4 l = landAt(vAt); float s = sunOn(vAt, l, ${tall}); reflectedLight.directDiffuse *= s; propSun = s; float up = dot(normal, mat3(viewMatrix) * vec3(0., 1., 0.)); reflectedLight.directDiffuse += diffuseColor.rgb * sunCol * dance(vAt, clamp(up, 0., 1.), l.a, distance(vAt, cameraPosition + origin)) * s * .5; }`).replace('#include <opaque_fragment>', `outgoingLight = mix(outgoingLight, vColor.rgb * 1.15, vGlow);
       if (gRim > 0. && lK.z > 0.) { vec3 N = worldly(normal), V = worldly(vViewPosition); float e = 1. - max(dot(N, V), 0.), r = e * e * e, back = pow(max(dot(-V, sunDir), 0.), 3.), s = mix(.3, 1., propSun);
@@ -70,7 +77,7 @@ export function propMaterial({ near = 0, far = 0, wind = 0, uniforms = {}, side 
         ${leafy ? 'outgoingLight += vLeaf * diffuseColor.rgb * sunCol * (vec3(1.05, 1.10, .42) * back * s * .85 + r * s * (.16 + .5 * back)) * gRim;' : ''}
         outgoingLight += (1. - vGlow) * gRim * r * (diffuseColor.rgb * .7 + .06) * (gHi * .16 * smoothstep(-.2, .7, N.y) + sunCol * s * .34 * back); }
       { vec3 N = worldly(normal); float wt = max(gWet * smoothstep(-.1, .7, N.y), lK.z * smoothstep(1.8, .4, vAt.y)) * (1. - vGlow) * (1. - smoothstep(200., 500., length(vViewPosition))), k = max(wt, vGlow); if (k > .01) { vec3 g = shineOf(N, worldly(vViewPosition), vColor.rgb, vGlow * .35, mix(.5, .2, k), propSun); outgoingLight = outgoingLight * (1. - .35 * wt) + g * k * (1. - .25 * vGlow); } }
-      outgoingLight = deep(outgoingLight, vAt, cameraPosition + origin); if (lK.z > 0.) outgoingLight = misted(outgoingLight, vAt, cameraPosition + origin, length(vViewPosition));\n#include <opaque_fragment>\ngl_FragColor.a = 1. - vGlow * .7;`);
+      outgoingLight = deep(outgoingLight, vAt, cameraPosition + origin); if (lK.z > 0.) outgoingLight = misted(outgoingLight, vAt, cameraPosition + origin, length(vViewPosition));\n#include <opaque_fragment>\ngl_FragColor.a = ${leaf ? 'twigA' : '1. - vGlow * .7'};`);
   };
-  m.customProgramCacheKey = () => [near, far, wind, tall, swap].join(); return m;
+  m.customProgramCacheKey = () => [near, far, wind, tall, swap, leaf].join(); return m;
 }

@@ -1,6 +1,7 @@
 // The weapon shop: a real building in the open world, open at the front, with a forge and the weapons themselves on the back wall.
 // Walking up to the counter opens the shop screen, which is in market.js.
 import * as THREE from 'three';
+import { PUFF, smoke as vapour } from './cutout.js';
 import { Kit, propMaterial, xf } from './kit.js';
 import { tiled } from './houses.js';
 import { shade } from './shade.js';
@@ -42,7 +43,7 @@ export function buildShop(world, hall) {
   // the weapons on the wall are the real ones, drawn only from close by
   const wares = new THREE.Group(); wares.visible = false; wares.position.set(x, y, z); world.group.add(wares); let hung = false;
   const hang = () => { hung = true; ['sickle', 'katana', 'club', 'naginata', 'ki', 'great', 'staff', 'twin', 'chucks'].forEach((id, i) => { const o = display(id), g = new THREE.Group(), b = new THREE.Box3(); o.rotation.y = -Math.PI / 2; g.add(o); g.rotation.z = (i - 4) * -0.06; g.updateMatrixWorld(true); b.setFromObject(g); const s = Math.min(1.9, 3 / (b.max.y - b.min.y)); g.scale.setScalar(s); g.position.set((i - 4) * 1.75 - (b.min.x + b.max.x) / 2 * s, 2.85 - (b.min.y + b.max.y) / 2 * s, -D + 0.95); wares.add(g); }); };
-  const smoke = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#d8d0e4', transparent: true, opacity: 0.5, depthWrite: false }), 9), M = new THREE.Matrix4(); smoke.position.set(x - 11, y + 17, z - 6); smoke.frustumCulled = false; world.group.add(smoke); let t = 0;
+  const smoke = new THREE.InstancedMesh(PUFF, vapour({ color: '#d8d0e4', opacity: 0.6 }), 9), M = new THREE.Matrix4(); smoke.position.set(x - 11, y + 17, z - 6); smoke.frustumCulled = false; world.group.add(smoke); let t = 0;
   const inside = (p, n = 0) => Math.abs(p.x - x) < W + n && Math.abs(p.z - z) < D + n && p.y > y - 1.5 && p.y < y + H;
   return {
     x, y, z, inside, id: 'shop', name: 'Weapon shop', sub: 'Weapons and items for coins', shop: true, start: { x, y, z: z + 8.5 }, counter: { x, y, z: z - 1.5 },

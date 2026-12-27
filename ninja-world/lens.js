@@ -1,10 +1,12 @@
 // What happens between the drawn picture and the screen: soft dark corners where things meet (ambient occlusion) and a glow round everything that gives light (bloom),
 // rays of sun through whatever stands before it (god rays), and what a wide film lens does with strong light: long level streaks and a row of pale ovals (anamorphic flare).
 //   const lens = makeLens(renderer);   lens.begin();  ...draw as always...  lens.end(camera, { glow, sun })    lens.quality = 2 all of it, 1 without the dark corners and the streaks, 0 straight to the screen
+//   grade: how the finished picture is graded, see newGrade() in film.js. Tone mapping (ACES) and grade happen together, at the very end
 //   sun: { dir, color, k, clouds, sky }    where it stands, its colour, how strong, the small picture of vapor.js or null, and from how far away on (metres) something counts as sky
 // What gives light says so in the alpha of the picture: 1 is ordinary, 0 is pure light, and 0.85 is something see-through in front, like smoke or water: no light, but no dark corners on it either. Additive effects do it by themselves while the lens is on, solid things write it in their shaders.
 // The picture is kept in screen colours, so everything blends exactly as it does without the lens.
 import * as THREE from 'three';
+import { FILM, makeFilm } from './film.js';
 const VERT = 'varying vec2 v;void main(){v=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}';
 
 export function makeLens(renderer) {
@@ -17,7 +19,7 @@ export function makeLens(renderer) {
   const half = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float') ? THREE.HalfFloatType : THREE.UnsignedByteType, small = (type = THREE.UnsignedByteType, filter = THREE.LinearFilter) => new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false, type, minFilter: filter, magFilter: filter });
   const shot = new THREE.WebGLRenderTarget(4, 4, { samples: 4, internalFormat: 'RGBA8', colorSpace: THREE.SRGBColorSpace, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }); shot.isXRRenderTarget = true;
   const ao = small(undefined, THREE.NearestFilter), ao2 = small(undefined, THREE.NearestFilter), veil = [0, 1, 2].map(() => small(half)), line = [0, 1, 2].map(() => small(half)), glow = [0, 1, 2, 3].map(() => small(half)), rise = [0, 1, 2].map(() => small(half));
-  const mat = (uniforms, fragmentShader, vertexShader = VERT) => new THREE.ShaderMaterial({ uniforms: Object.fromEntries(Object.entries(uniforms).map(([k, value]) => [k, { value }])), vertexShader, fragmentShader: 'precision highp float;precision highp sampler2D;varying vec2 v;' + fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+  const film = makeFilm(renderer), mat = (uniforms, fragmentShader, vertexShader = VERT) => new THREE.ShaderMaterial({ uniforms: Object.fromEntries(Object.entries(uniforms).map(([k, value]) => [k, { value }])), vertexShader, fragmentShader: 'precision highp float;precision highp sampler2D;varying vec2 v;' + fragmentShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
   const PACK = 'vec2 pk(float z){float a=clamp(log2(z+1.)/15.,0.,.9999)*255.;return vec2(floor(a)/255.,fract(a));}float un(vec2 p){return p.x*255.+p.y;}';
   const DEPTH = 'uniform sampler2D dMap;uniform vec4 P;uniform vec2 Q;float far(vec2 u){return Q.y/(texture2D(dMap,u).r*2.-1.+Q.x);}vec3 pos(vec2 u,float z){return vec3((u*2.-1.+P.zw)/P.xy*z,z);}';
   // half size: around every point, how much of what is near stands in front of its surface
@@ -37,7 +39,7 @@ export function makeLens(renderer) {
   // eighth size: lights that are small from top to bottom, drawn out to both sides
   const mEdge = mat({ tMap: glow[0].texture, px: new THREE.Vector2() }, 'uniform sampler2D tMap;uniform vec2 px;void main(){vec3 c=texture2D(tMap,v).rgb,o=max(texture2D(tMap,v+vec2(0.,px.y*7.)).rgb,texture2D(tMap,v-vec2(0.,px.y*7.)).rgb);c=max(c-o*.8-.10,0.);gl_FragColor=vec4(min(c,2.),1.);}');
   const mLine = mat({ tMap: null, step_: 1 }, 'uniform sampler2D tMap;uniform float step_;void main(){vec3 c=vec3(0.);float w=0.;for(int i=-4;i<5;i++){float k=exp(-abs(float(i))*.42);c+=texture2D(tMap,v+vec2(float(i)*step_,0.)).rgb*k;w+=k;}gl_FragColor=vec4(c/w,1.);}');
-  const mEnd = mat({ rMap: veil[2].texture, vMap: veil[0].texture, lMap: line[2].texture, sun: new THREE.Vector4(), sunC: new THREE.Color(), fx: new THREE.Vector3(), tMap: shot.texture, dMap: shot.depthTexture, aMap: ao2.texture, bMap: rise[0].texture, gA: new THREE.Vector4(1, 1, 1, 1), gB: new THREE.Vector4(), P: new THREE.Vector4(), Q: new THREE.Vector2(), k: new THREE.Vector2() }, DEPTH + PACK + `uniform sampler2D tMap,aMap,bMap,rMap,lMap,vMap;uniform vec4 sun;uniform vec3 sunC,fx;varying float seen;uniform vec2 k;uniform vec4 gA,gB;void main(){vec4 q=texture2D(tMap,v);vec3 c=q.rgb;
+  const mEnd = mat({ rMap: veil[2].texture, vMap: veil[0].texture, lMap: line[2].texture, sun: new THREE.Vector4(), sunC: new THREE.Color(), fx: new THREE.Vector3(), tMap: shot.texture, dMap: shot.depthTexture, aMap: ao2.texture, bMap: rise[0].texture, filmT: film.table, P: new THREE.Vector4(), Q: new THREE.Vector2(), k: new THREE.Vector2() }, DEPTH + PACK + FILM + `uniform sampler2D tMap,aMap,bMap,rMap,lMap,vMap;uniform vec4 sun;uniform vec3 sunC,fx;varying float seen;uniform vec2 k;void main(){vec4 q=texture2D(tMap,v);vec3 c=q.rgb;
       if(k.x>0.){float z=log2(far(v)+1.)/15.*255.;vec2 s=vec2(textureSize(aMap,0)),u=v*s-.5,f=fract(u);ivec2 i=ivec2(floor(u)),m=ivec2(s)-1;float o=0.,w=0.;for(int y=0;y<2;y++)for(int x=0;x<2;x++){vec4 t=texelFetch(aMap,clamp(i+ivec2(x,y),ivec2(0),m),0);float b=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)*(1./(.04+abs(un(t.gb)-z)*4.))+1e-5;o+=t.r*b;w+=b;}
         o=mix(1.,o/w,k.x*clamp((q.a-.85)/.14,0.,1.));c*=mix(vec3(.30,.25,.40),vec3(1.),o);}
       // the light itself keeps its colour, what lies round it gets the glow
@@ -48,15 +50,15 @@ export function makeLens(renderer) {
       if(fx.z*seen>.002){float z=fx.z*seen;vec2 q=(v-sun.xy)*vec2(sun.z,1.);float x=abs(q.x),y=abs(q.y);vec3 o=vec3(.34,.62,1.)*(exp(-y*130.)*exp(-x*2.1)*.34+exp(-y*420.)*exp(-x*1.1)*.42);o+=sunC*exp(-dot(q,q)*30.)*.20;
         for(int i=0;i<5;i++){float f=float(i),t=i==0?.55:i==1?1.25:i==2?1.55:i==3?1.9:2.35,r=i==0?.035:i==1?.075:i==2?.028:i==3?.115:.055;vec2 g=(v-mix(sun.xy,vec2(.5),t))*vec2(sun.z*1.55,1.);float e=length(g)/r;o+=mix(vec3(.35,.70,1.),i==2?vec3(1.,.72,.42):vec3(.55,.45,1.),fract(f*.5)*2.)*(1.-smoothstep(.86,1.,e))*(.35+.65*smoothstep(.3,1.,e))*.11;}
         c+=o*z*(1.-c*.7);}
-      // the colours of the region, like the grading of a film (region.js): contrast, tint, what the dark parts lean to, and how colourful
-      c=mix(c,c*c*(3.-2.*c),gB.w);float lum=dot(c,vec3(.30,.59,.11));c=max(vec3(0.),mix(vec3(lum),c,gA.w)*gA.rgb+gB.rgb*(1.-lum)*(1.-lum)*smoothstep(0.,.12,lum));c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.*step(.004,b.r+b.g+b.b);gl_FragColor=vec4(c,1.);}`,
+      // the film: tone mapping and grade in one look into a table (film.js), and a breath of noise, so that no sky shows steps
+      c=filmed(c);c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;gl_FragColor=vec4(c,1.);}`,
     // is the sun itself to be seen? Asked once for the whole picture, not at every dot
     'uniform sampler2D vMap;uniform vec4 sun;uniform vec3 fx;varying vec2 v;varying float seen;void main(){v=position.xy*.5+.5;seen=0.;if(fx.z>0.){for(int i=0;i<9;i++){float a=float(i)*.785;vec2 u=sun.xy+(i<8?vec2(cos(a)/sun.z,sin(a))*.016:vec2(0.));seen+=u==clamp(u,0.,1.)?textureLod(vMap,u,0.).r/1.8:0.;}seen/=9.;}gl_Position=vec4(position.xy,0.,1.);}');
 
   const at = new THREE.Vector4(), to = new THREE.Vector3(), pass = (m, to) => { sheet.material = m; renderer.setRenderTarget(to); renderer.render(page, flat); };
   const fit = () => { renderer.getDrawingBufferSize(size); const { x: w, y: h } = size; if (shot.width === w && shot.height === h) return; const d = n => [Math.max(2, Math.ceil(w / n)), Math.max(2, Math.ceil(h / n))]; shot.setSize(w, h); ao.setSize(...d(2)); ao2.setSize(...d(2)); glow.forEach((g, i) => g.setSize(...d(4 << i))); veil.forEach(g => g.setSize(...d(4))); line.forEach(g => g.setSize(...d(8))); rise.forEach((g, i) => g.setSize(...d(4 << i))); };
   const api = {
-    get quality() { return broken ? 0 : quality; }, set quality(q) { quality = q; }, get on() { return on; }, targets: { shot, ao, ao2, glow, rise, veil, line },
+    get quality() { return broken ? 0 : quality; }, set quality(q) { quality = q; }, get on() { return on; }, targets: { shot, ao, ao2, glow, rise, veil, line, film: film.target }, film,
     begin() {
       if (!api.quality) return; fit(); renderer.setRenderTarget(shot);
       // a phone whose graphics cannot do this gets the picture as it was before
@@ -81,7 +83,7 @@ export function makeLens(renderer) {
         }
       }
       if (dark) { mEdge.uniforms.px.value.set(1 / glow[0].width, 1 / glow[0].height); pass(mEdge, line[0]); const L = mLine.uniforms; L.tMap.value = line[0].texture; L.step_.value = 1.3 / line[0].width; pass(mLine, line[1]); L.tMap.value = line[1].texture; L.step_.value = 8.5 / line[0].width; pass(mLine, line[2]); fx.y = 0.8; }
-      mEnd.uniforms.k.value.set(dark ? 1 : 0, g); if (grade) { mEnd.uniforms.gA.value.copy(grade.a); mEnd.uniforms.gB.value.copy(grade.b); } else { mEnd.uniforms.gA.value.set(1, 1, 1, 1); mEnd.uniforms.gB.value.set(0, 0, 0, 0); } pass(mEnd, null); renderer.autoClear = clear; renderer.shadowMap.autoUpdate = shade;
+      mEnd.uniforms.k.value.set(dark ? 1 : 0, g); film.look(grade); pass(mEnd, null); renderer.autoClear = clear; renderer.shadowMap.autoUpdate = shade;
     },
   };
   return api;
