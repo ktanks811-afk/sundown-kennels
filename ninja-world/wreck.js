@@ -12,11 +12,15 @@ import { Shatter, plates } from './fracture.js';
 import { gfx } from './gfx.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 
+const clip = x => Math.max(-2.5, Math.min(2.5, x));
 // loose pieces that fly, bounce once or twice and shrink away
 export class Pieces {
   constructor(scene, n = 120, floor = () => 0) { this.floor = floor; this.n = n; this.i = 0; this.p = Array.from({ length: n }, () => ({ t: 9, life: 1, s: 1, at: V(), v: V(), spin: V(), r: new THREE.Euler() })); const m = this.mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial(), n); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); m.frustumCulled = false; m.count = 0; scene.add(m); this.M = new THREE.Matrix4(); this.Q = new THREE.Quaternion(); this.S = V(); this.C = new THREE.Color(); }
   burst(at, colors, { n = 12, size = 0.18, speed = 5, up = 4, dir = null, life = 1.5 } = {}) { for (let k = 0; k < n; k++) { const i = this.i++ % this.n, p = this.p[i], a = Math.random() * TAU; p.t = 0; p.life = life * (0.7 + Math.random() * 0.6); p.s = size * (0.5 + Math.random()); p.at.copy(at).add(V((Math.random() - 0.5) * size * 5, Math.random() * size * 7, (Math.random() - 0.5) * size * 5)); p.v.set(Math.cos(a) * speed * Math.random(), up * (0.4 + Math.random()), Math.sin(a) * speed * Math.random()); if (dir) p.v.addScaledVector(dir, speed * (0.4 + Math.random() * 0.8)); p.spin.set(Math.random() * 14 - 7, Math.random() * 14 - 7, 0); p.long = 0.5 + Math.random() * 1.3; this.mesh.setColorAt(i, this.C.set(colors[k % colors.length]).multiplyScalar(0.75 + Math.random() * 0.4)); } this.mesh.instanceColor.needsUpdate = true; this.live = true; }
-  step(dt) { if (!this.live) return; let any = false; this.p.forEach((p, i) => { p.t += dt; const u = p.t / p.life; if (u < 1) { any = true; p.v.y -= 17 * dt; p.at.addScaledVector(p.v, dt); const f = this.floor(p.at.x, p.at.z, p.at.y) + p.s * 0.4; if (p.at.y < f) { p.at.y = f; if (p.v.y < 0) p.v.y *= -0.35; p.v.x *= 0.6; p.v.z *= 0.6; p.spin.multiplyScalar(0.5); } p.r.x += p.spin.x * dt; p.r.y += p.spin.y * dt; } const s = u < 1 ? p.s * Math.min(1, (1 - u) * 4) * (this.eye ? Math.min(1, Math.max(0, (p.at.distanceTo(this.eye) - 3) / 11)) : 1) : 0; this.mesh.setMatrixAt(i, this.M.compose(p.at, this.Q.setFromEuler(p.r), this.S.set(s, s * (p.long || 1), s * 0.8))); }); this.mesh.count = any ? this.n : 0; this.mesh.instanceMatrix.needsUpdate = true; this.live = any; }
+  step(dt) { if (!this.live) return; let any = false; this.p.forEach((p, i) => { p.t += dt; const u = p.t / p.life; if (u < 1) { any = true; p.v.y -= 17 * dt; p.at.addScaledVector(p.v, dt); const f = this.floor(p.at.x, p.at.z, p.at.y) + p.s * 0.4; if (p.at.y < f) {
+      // thrown back off the ground as it lies there, not straight up, and what slides along it begins to roll
+      p.at.y = f; if (p.v.y < -0.6) { const d = 0.4, a = clip((f - p.s * 0.4 - this.floor(p.at.x + d, p.at.z, p.at.y)) / d), b = clip((f - p.s * 0.4 - this.floor(p.at.x, p.at.z + d, p.at.y)) / d), l = 1 / Math.hypot(a, 1, b), n = (p.v.x * a + p.v.y + p.v.z * b) * l; if (n < 0) { p.v.x -= 1.35 * n * a * l; p.v.y -= 1.35 * n * l; p.v.z -= 1.35 * n * b * l; } const k = 0.72; p.v.x *= k; p.v.z *= k; } else { p.v.y = Math.max(0, p.v.y); const k = Math.exp(-dt * 3.5); p.v.x *= k; p.v.z *= k; }
+      p.spin.x += (p.v.z / p.s - p.spin.x) * 0.5; p.spin.z = (p.spin.z || 0) + (-p.v.x / p.s - (p.spin.z || 0)) * 0.5; p.spin.y *= 0.6; } p.r.x += p.spin.x * dt; p.r.y += p.spin.y * dt; p.r.z += p.spin.z * dt; } const s = u < 1 ? p.s * Math.min(1, (1 - u) * 4) * (this.eye ? Math.min(1, Math.max(0, (p.at.distanceTo(this.eye) - 3) / 11)) : 1) : 0; this.mesh.setMatrixAt(i, this.M.compose(p.at, this.Q.setFromEuler(p.r), this.S.set(s, s * (p.long || 1), s * 0.8))); }); this.mesh.count = any ? this.n : 0; this.mesh.instanceMatrix.needsUpdate = true; this.live = any; }
 }
 
 // broken ground: a dark hole with cracks, and slabs standing up round it
@@ -56,7 +60,7 @@ const SPLIT = { rock: ['rock', [1.9, 1.35, 1.7]], wall: ['wall', [1.85, 1.75, 0.
 const SPOTS = [[6.7, -3.3], [-5.9, -4.6], [7.4, 1.3]];
 
 export function makeWreck({ scene, fx, sound }) {
-  const pieces = new Pieces(scene, 130), craters = new Craters(scene, 9), crack = new Shatter(scene, 7), mat = propMaterial(), made = {}, props = []; let look = LOOKS.canyon; const line = V(), v = V();
+  const pieces = new Pieces(scene, 130), craters = new Craters(scene, 9), crack = new Shatter(scene, 7, {}), mat = propMaterial(), made = {}, props = []; let look = LOOKS.canyon; const line = V(), v = V();
   const clear = () => { for (const p of props) scene.remove(p.o); props.length = 0; craters.clear(); crack.clear(); };
   const model = (name, kind) => made[name + kind] ||= (() => { const k = new Kit(), [r, h] = MAKE[kind](k, LOOKS[name]); return { g: k.geometry(), r, h }; })();
   const tones = p => p.kind === 'tree' ? [look.wood, look.leaf, look.leaf] : p.kind === 'pine' ? [look.wood, look.leaf, '#5f8f86'] : p.kind === 'wall' ? [look.wood, look.wood, '#3a2630'] : p.kind === 'dummy' ? [look.rock, look.leaf, look.wood] : p.kind === 'shard' ? ['#b79bff', '#7c5fe6'] : [look.rock, '#fff4e0', look.rock];
@@ -69,11 +73,11 @@ export function makeWreck({ scene, fx, sound }) {
       fx.dust(p.at.clone().setY(0.1), 1.8); fx.ring(p.at.clone().setY(0.06), '#fff3d0', { size: 2.2, life: 0.35 }); if (loud) sound?.play('crash');
     },
     mind(f) {
-      if (api.air) return null;
+      if (api.air) return null; const ov = f.rubble ||= V(); crack.push(f.pos, v.copy(f.pos).sub(ov).multiplyScalar(60)); ov.copy(f.pos);
       const at = f.pos; let hit = null; for (const p of [...props]) { v.copy(at).sub(p.at).setY(0); const d = v.length(), m = p.r + 0.42; if (d >= m) continue;
         if (f.down && !(f.n.current === 'GetUp')) { if (d < m - 0.1) { v.negate().normalize(); api.break(p, v.clone()); hit = p; } } else if (!f.away) at.copy(p.at).addScaledVector(d > 1e-3 ? v.divideScalar(d) : v.set(1, 0, 0), m).setY(0); } return hit;
     },
-    blast(at, r) { let n = 0; if (api.air) return n; for (const p of [...props]) if (Math.hypot(p.at.x - at.x, p.at.z - at.z) < r + p.r) { v.copy(p.at).sub(at).setY(0).normalize(); api.break(p, v.clone(), !n++); } return n; },
+    blast(at, r) { let n = 0; if (api.air) return n; crack.blast(at, r * 1.4, 8); for (const p of [...props]) if (Math.hypot(p.at.x - at.x, p.at.z - at.z) < r + p.r) { v.copy(p.at).sub(at).setY(0).normalize(); api.break(p, v.clone(), !n++); } return n; },
     swipe(at, dir) { if (api.air) return null; const p = props.find(p => Math.hypot(p.at.x - at.x, p.at.z - at.z) < p.r + 0.45); if (p) api.break(p, dir); return p; },
     crater(at, size) { if (api.air) return; v.copy(at).setY(0); if (Math.hypot(v.x, v.z) > 9.2) return; craters.add(v, size, look.ground); pieces.burst(v.clone(), [look.ground, look.rock], { n: Math.round(6 + size * 8), size: 0.07 + size * 0.05, speed: 3 + size * 2, up: 3 + size * 2, life: 1.1 }); },
     // a thing between the camera and the hero is not drawn

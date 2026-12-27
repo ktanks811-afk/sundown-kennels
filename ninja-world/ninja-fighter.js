@@ -15,6 +15,7 @@
 // loadNinja(null, { from: ninja, moves: ninja }) makes another one from what is already loaded, for other players.
 // The character faces +Z, stands on y = 0 and is about 2 units tall.
 import * as THREE from 'three';
+import { MOVERS } from './smear.js';
 import { GU, rim, RIM_U } from './gleam.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as copyRig } from 'three/addons/utils/SkeletonUtils.js';
@@ -178,6 +179,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     }
     const isHair = m.name.includes('Hair');
     if (isHair) { hair = m; comb(m.geometry); m.material.onBeforeCompile = sh => { swayHair(sh, sway); recolourHair(sh, paint); }; } else { suit = m; m.material.onBeforeCompile = sh => recolour(sh, { ...paint, ...battle }); }
+    m.onBeforeRender = (r, s, cam) => MOVERS.see(api, cam, r);
     if (toon) lines.push(outline(m, isHair ? 0.0045 : 0.0034, '#0d0b1f', isHair ? sway : null));
   }
   const glow = new THREE.Color(color), baseGlow = glow.clone(), baseEye = new THREE.Color(palette ? color : '#ffffff');
@@ -403,7 +405,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     const S = new THREE.SkinnedMesh(look.suit, suitMaterial(ramp, { cloth0: paint.cloth0, cloth1: paint.cloth1, cloth2: paint.cloth2, wornBy, glowC, evoC, evoEye, markK: paint.markK, markT: paint.markT, markKind: paint.markKind, markC: paint.markC, tintK: paint.tintK, tintC: paint.tintC, auraC: paint.auraC, ...battle, ...drape.u, ...visage.u })), hm = new THREE.MeshToonMaterial({ name: 'Hair', color: '#ffffff', gradientMap: ramp, map: white }), H = new THREE.SkinnedMesh(look.hair, hm);
     hm.onBeforeCompile = sh => { swayHair(sh, sway); recolourHair(sh, paint); };
     look.hairColors.forEach((c, i) => ownCols[3 + i].set(c)); const I = new THREE.Matrix4(); dressed = [];
-    for (const m of [S, H]) { m.bind(bones53, I); m.boundingSphere = ROOM; m.castShadow = true; model.add(m); dressed.push(m); }
+    for (const m of [S, H]) { m.onBeforeRender = (r, s, cam) => MOVERS.see(api, cam, r); m.bind(bones53, I); m.boundingSphere = ROOM; m.castShadow = true; model.add(m); dressed.push(m); }
     const was = hair.morphTargetInfluences.slice(); hair = H; suit = S; H.updateMorphTargets(); was.forEach((v, i) => { H.morphTargetInfluences[i] = v; });
     dressed.push(outline(S, 0.0030, '#0d0b1f', null, true, drape.u, visage.u), outline(H, 0.0045, '#0d0b1f', sway));
   };
