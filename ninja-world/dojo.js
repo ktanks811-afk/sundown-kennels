@@ -29,14 +29,14 @@ export function makeDojo(G) {
     camera.setViewOffset(w, h, page ? w * .255 : 0, (below - above) / 2, w, h);
     return Math.max(2.45 * h / Math.max(200, h - below - above), 1.75 * h / w) / (2 * Math.tan(Math.PI / 12));
   };
-  const home = () => { camera.fov = 30; const d = Math.min(8.8, place() * 0.93), p = hero.object.position; camera.position.copy(p).add(controls.v.set(0.42 * d, 0.68, 0.90 * d)); controls.target.copy(p).setY(1.02); controls.spin.set(0, 0); controls.update(); };
+  const home = () => { camera.fov = 30; const d = Math.min(8.8, place() * 0.93), p = hero.object.position; camera.position.copy(p).add(controls.v.set(0.42 * d, 1.35, 0.90 * d)); controls.target.copy(p).setY(1.02); controls.spin.set(0, 0); controls.update(); };
 
   // ---------- the home screen never stands still: the camera arrives in a sweep and then drifts, and the ninja trains while nobody is pressing anything
   const alone = () => active && !fighting() && !making() && !document.body.classList.contains('first') && !G.kin?.on && !G.origins?.on && !document.querySelector('dialog[open]');
-  const arrive = () => { home(); if (calm || making()) return; intro = 0; was0 = 1; const s = controls.off.setFromVector3(controls.v.copy(camera.position).sub(controls.target)); s.theta += 1.3; s.radius *= 0.6; camera.position.setFromSpherical(s).add(controls.target); camera.lookAt(controls.target); };
+  const arrive = () => { home(); if (calm || making()) return; intro = 0; was0 = 1; const s = controls.off.setFromVector3(controls.v.copy(camera.position).sub(controls.target)); s.theta += 0.7; s.radius *= 0.6; camera.position.setFromSpherical(s).add(controls.target); camera.lookAt(controls.target); };
   const drift = dt => {
     if (calm || making()) return; const s = controls.off.setFromVector3(controls.v.copy(camera.position).sub(controls.target)); hands -= dt; if (Math.abs(controls.spin.x) > 0.003) hands = 3;
-    if (intro < 1) { intro = Math.min(1, intro + dt / 1.5); const left = (1 - intro) ** 3; s.theta -= 1.3 * (was0 - left); s.radius *= (1 - 0.4 * left) / (1 - 0.4 * was0); was0 = left; }
+    if (intro < 1) { intro = Math.min(1, intro + dt / 1.5); const left = (1 - intro) ** 3; s.theta -= 0.7 * (was0 - left); s.radius *= (1 - 0.4 * left) / (1 - 0.4 * was0); was0 = left; }
     sway += ((hands < 0 && intro >= 1 ? 1 : 0) - sway) * (1 - Math.exp(-dt * 1.5)); swing += dt; s.theta += sway * 0.17 * 0.42 * Math.cos(swing * 0.42) * dt; s.radius *= 1 + sway * 0.05 * 0.3 * Math.cos(swing * 0.3) * dt; camera.position.setFromSpherical(s).add(controls.target);
   };
   const train = dt => {

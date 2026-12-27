@@ -1,8 +1,9 @@
 // The stage: the scene both fighters stand in, always close to its own origin.
-//   In the dojo it also holds the canyon. In the open world only the fighters are drawn, on top of the land (see game.js).
+//   In the dojo it also holds what is around them: the village on the home screen (lobby.js), the canyon in a practice fight. In the open world only the fighters are drawn, on top of the land (see game.js).
 import * as THREE from 'three';
 import { hangLamps } from './lamps.js';
 import { gfx } from './gfx.js';
+import { makeLobby } from './lobby.js';
 export function makeStage() {
   const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#f7a765', 14, 60);
   // sunset sky that darkens during a power-up
@@ -41,23 +42,24 @@ export function makeStage() {
   // catches the fighters' shadows on a duel ring
   const catcher = new THREE.Mesh(new THREE.CircleGeometry(9.6, 40).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ color: '#1a1238', opacity: 0.38, depthWrite: false })); catcher.position.y = 0.03; catcher.receiveShadow = true; catcher.visible = false; scene.add(catcher);
 
+  const lobby = makeLobby(scene), stone = new THREE.Color('#a89c8a'), haze = new THREE.Color('#bfe6d8');
   // things standing on the ground during a fight; it stays behind when the fight takes off
   const ground = new THREE.Group(); scene.add(ground);
-  let dark = 0, clock = 0; const earth = [groundMat, rockMat].map(m => [m, m.color.clone(), m.color.clone().multiplyScalar(0.30)]), c1 = new THREE.Color().setRGB(1, 0.74, 0.42), c2 = new THREE.Color(), tone = new THREE.Color('#35e0e6');
+  let dark = 0, clock = 0; const earth = [groundMat, rockMat].map(m => [m, m.color.clone(), m.color.clone().multiplyScalar(0.30)]), c1 = new THREE.Color().setRGB(1, 0.74, 0.42), c2 = new THREE.Color(), c3 = new THREE.Color(), tone = new THREE.Color('#35e0e6');
   return {
-    scene, ground, rocks: spires, broken(r) { if (r.o) r.o.visible = false; }, mend() { for (const r of this.rocks) r.o.visible = true; }, sun, hemi, tone, catcher, shadowSize, get dark() { return dark; },
+    scene, ground, lobby, rocks: spires, broken(r) { if (r.o) r.o.visible = false; }, mend() { for (const r of this.rocks) r.o.visible = true; }, sun, hemi, tone, catcher, shadowSize, get dark() { return dark; },
     // the canyon and its light. at: middle of the action, hero: position the loose rocks stay around, deep: 0 to 1 darkness
     dojo(dt, { at, hero, deep, fighting, camera, glow, life = 0, tall = 700 }) {
-      clock += dt; ray.set(glow?.[0] || '#ffd060'); alive += (life - alive) * (1 - Math.exp(-dt * 2)); sky.material.uniforms.t.value = clock; sky.material.uniforms.ray.value.lerp(ray, 1 - Math.exp(-dt * 3)); { const m = motes.material.uniforms; m.t.value = clock; m.tall.value = tall; m.k.value = alive; m.c.value.lerp(ray, 1 - Math.exp(-dt * 3)); motes.position.copy(at); } canyon.visible = true; catcher.visible = false; dark += (deep - dark) * (1 - Math.exp(-dt * 4)); const u = sky.material.uniforms; u.p.value = dark; u.tone.value.lerp(tone, 1 - Math.exp(-dt * 3)); c2.setRGB(0.10, 0.11, 0.20).lerp(u.tone.value, 0.16);
-      scene.fog.near = 14; scene.fog.far = 60; scene.fog.color.lerpColors(c1, c2, dark); for (const [m, day, night] of earth) m.color.lerpColors(day, night, dark);
-      hemi.color.set('#ffe9d2'); hemi.groundColor.set('#7a4a6a'); sun.color.set('#fff1dc'); hemi.intensity = 1.5 - 0.6 * dark; sun.intensity = 2.5 - 0.9 * dark;
+      clock += dt; ray.set(glow?.[0] || '#ffd060'); alive += (life - alive) * (1 - Math.exp(-dt * 2)); sky.material.uniforms.t.value = clock; sky.material.uniforms.ray.value.lerp(ray, 1 - Math.exp(-dt * 3)); { const m = motes.material.uniforms; m.t.value = clock; m.tall.value = tall; m.k.value = alive; m.c.value.lerp(ray, 1 - Math.exp(-dt * 3)); motes.position.copy(at); } canyon.visible = true; const home = lobby.show(!fighting); sky.visible = towers.visible = !home; catcher.visible = false; dark += (deep - dark) * (1 - Math.exp(-dt * 4)); const u = sky.material.uniforms; u.p.value = dark; u.tone.value.lerp(tone, 1 - Math.exp(-dt * 3)); c2.setRGB(0.10, 0.11, 0.20).lerp(u.tone.value, 0.16);
+      scene.fog.near = 14; scene.fog.far = 60; scene.fog.color.lerpColors(home ? haze : c1, c2, dark); for (const [m, day, night] of earth) if (home) m.color.copy(stone).lerp(c3.copy(stone).multiplyScalar(0.35), dark); else m.color.lerpColors(day, night, dark);
+      hemi.color.set(home ? '#f2f3e6' : '#ffe9d2'); hemi.groundColor.set(home ? '#6b6a5a' : '#7a4a6a'); sun.color.set('#fff1dc'); hemi.intensity = 1.5 - 0.6 * dark; sun.intensity = 2.5 - 0.9 * dark;
       for (const [i, c] of chips.entries()) { const k = c.userData, p = c.position, up = Math.max(dark, i % 3 || fighting ? 0 : alive * 0.55); p.y = k.y + up * k.h * (0.7 + 0.3 * Math.sin(clock * k.v * 1.4 + k.o)); c.rotation.x += dt * up * k.v; c.visible = !fighting || p.distanceToSquared(camera.position) > 14; if (!fighting) { if (p.x - hero.x > 6) p.x -= 12; if (p.x - hero.x < -6) p.x += 12; if (p.z - hero.z > 6) p.z -= 12; if (p.z - hero.z < -6) p.z += 12; } }
-      if (fighting) towers.position.copy(ground.position); else towers.position.copy(at); sky.position.copy(at); sun.position.copy(at).add(sunAt); sun.target.position.copy(at);
+      if (fighting) towers.position.copy(ground.position); else towers.position.copy(at); sky.position.copy(at); if (home) lobby.step(dt, { at, dark, tone: u.tone.value, calm: !life, tall, camera }); sun.position.copy(at).add(sunAt); sun.target.position.copy(at);
     },
     // light for the open world, matched to the region
     outdoors(world, at, shade = 1) {
       // the land and everything built on it take the fighters' shadow themselves (light.js); shade: how much sun gets to where they stand
-      canyon.visible = false; catcher.visible = false; scene.fog.near = 1e6; scene.fog.far = 2e6; hemi.color.copy(world.hemi.color); hemi.groundColor.copy(world.hemi.groundColor); hemi.intensity = Math.max(0.85, world.hemi.intensity); sun.color.copy(world.sun.color); sun.intensity = Math.max(0.55, world.sun.intensity * (0.30 + 0.70 * shade));
+      canyon.visible = false; lobby.show(false); catcher.visible = false; scene.fog.near = 1e6; scene.fog.far = 2e6; hemi.color.copy(world.hemi.color); hemi.groundColor.copy(world.hemi.groundColor); hemi.intensity = Math.max(0.85, world.hemi.intensity); sun.color.copy(world.sun.color); sun.intensity = Math.max(0.55, world.sun.intensity * (0.30 + 0.70 * shade));
       sun.position.copy(at).addScaledVector(world.sunDir, 7); sun.target.position.copy(at);
     },
   };
