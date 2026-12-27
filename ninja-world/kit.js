@@ -44,6 +44,8 @@ export class Kit {
 // swap: 1 only nearer than uniforms.swap, -1 only farther: the detailed and the plain copy of one thing.
 // tall: it throws its own long shadow in the picture of the whole land (light.js), so it must not stand in it.
 // leaf: for shapes with twigs on them, which are cut out by a picture. Not to be asked for: matFor(shape, material) gives the right one of the two
+// BAND: for that part of the distance on either side both are drawn, and the one that leaves shrinks a little into the one that comes
+export const BAND = 0.07;
 export const matFor = (geo, mat) => geo.userData.leafed && mat.userData.leafy ? mat.userData.leafy() : mat;
 export function propMaterial(o = {}) {
   const { near = 0, far = 0, wind = 0, uniforms = {}, side = THREE.FrontSide, tall = false, swap = 0, leaf = false } = o;
@@ -59,7 +61,7 @@ export function propMaterial(o = {}) {
       #ifdef USE_INSTANCING
       { vec3 at = instanceMatrix[3].xyz; float d = distance(at.xz, cameraPosition.xz);
         ${far ? `transformed *= 1. - smoothstep(${(far * 0.86).toFixed(1)}, ${far.toFixed(1)}, d);` : ''} ${near ? `transformed *= smoothstep(${(near * 0.86).toFixed(1)}, ${near.toFixed(1)}, d);` : ''}
-        ${swap ? `if (d ${swap > 0 ? '>=' : '<'} swap) transformed *= 0.;` : ''} ${wind ? `float w = position.y * position.y * ${wind.toFixed(4)}; transformed.x += w * sin(time * 1.7 + at.x * .05 + at.z * .03); transformed.z += w * .6 * sin(time * 1.3 + at.z * .06);
+        ${swap > 0 ? `{ float e = d / swap; transformed *= e > ${(1 + BAND).toFixed(3)} ? 0. : 1. - .05 * smoothstep(1., ${(1 + BAND).toFixed(3)}, e); }` : swap < 0 ? `{ float e = d / swap; transformed *= e < ${(1 - BAND).toFixed(3)} ? 0. : 1. - .05 * smoothstep(1., ${(1 - BAND).toFixed(3)}, e); }` : ''} ${wind ? `float w = position.y * position.y * ${wind.toFixed(4)}; transformed.x += w * sin(time * 1.7 + at.x * .05 + at.z * .03); transformed.z += w * .6 * sin(time * 1.3 + at.z * .06);
           // leaves tremble on their own, more when a gust runs through
           if (vLeaf > .5 && d < 130.) { float g = sin(time * .7 + at.x * .021 + at.z * .013); transformed += vec3(sin(time * 4.1 + position.y * 3.3 + position.z * 2.1), .7 * sin(time * 5.3 + position.x * 3.7), sin(time * 3.7 + position.x * 2.9 + position.y)) * ${wind > 0.05 ? '.012' : '.035'} * (.6 + g * g); }` : ''} }
       #endif`).replace('#include <project_vertex>', `#include <project_vertex>

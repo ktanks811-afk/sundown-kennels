@@ -24,7 +24,7 @@ const STUMP = { mesaA: 0.17, mesaB: 0.17, jadeA: 0.15, jadeB: 0.15, ancient: 0.1
 // cuts a painted shape at a height and closes the cut: [what stays, what falls]
 function cut(geo, h, slope) {
   const A = ['position', 'normal', 'color', 'tint'].map(n => geo.attributes[n]), size = [3, 3, 3, 1], out = [0, 1].map(() => A.map(() => [])), edges = [[], []], P = A[0], side = i => P.getY(i) - h - slope * P.getX(i);
-  const read = i => A.map((a, k) => { const v = []; for (let j = 0; j < size[k]; j++) v.push(a.array[i * size[k] + j]); return v; }), mix = (p, q, u) => p.map((v, k) => v.map((x, j) => x + (q[k][j] - x) * u)), push = (o, v) => v.forEach((a, k) => out[o][k].push(...a));
+  const read = i => A.map((a, k) => { const v = []; for (let j = 0; j < size[k]; j++) v.push(a.getComponent(i, j)); return v; }), mix = (p, q, u) => p.map((v, k) => v.map((x, j) => x + (q[k][j] - x) * u)), push = (o, v) => v.forEach((a, k) => out[o][k].push(...a));
   for (let i = 0; i < P.count; i += 3) {
     const v = [read(i), read(i + 1), read(i + 2)], d = [side(i), side(i + 1), side(i + 2)], up = d.filter(x => x > 0).length; if (!up || up === 3) { v.forEach(q => push(up ? 1 : 0, q)); continue; }
     const lone = d.findIndex(x => (x > 0) === (up === 1)), a = v[lone], b = v[(lone + 1) % 3], c = v[(lone + 2) % 3], da = d[lone], ab = mix(a, b, da / (da - d[(lone + 1) % 3])), ac = mix(a, c, da / (da - d[(lone + 2) % 3])), o = up === 1 ? 1 : 0;

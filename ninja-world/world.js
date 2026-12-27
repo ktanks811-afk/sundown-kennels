@@ -21,6 +21,7 @@ import { loadShade } from './shade.js';
 import { MIST, airMap, soilMap, SOIL, makeMood, MOOD } from './region.js';
 import { gfx } from './gfx.js';
 import { Nearby } from './nearby.js';
+import { Sight, behind } from './sight.js';
 
 const image = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('Could not load ' + src)); i.src = src; });
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
@@ -218,27 +219,30 @@ export async function loadWorld(onProgress = () => {}) {
     5: [['firn', 0.9, 0.8, 1.6, ['#4f8a86', '#3f7478', '#6a9c9a']], ['rock', 0.35, 0.8, 2.6, ['#8f9cb8']]], 6: [['rock', 1.0, 0.8, 3.4, ['#4a3440', '#5c414a']], ['dead', 0.35, 0.8, 1.5, ['#fff']]],
     7: [['bamboo', 1.5, 0.9, 1.6, ['#79c860', '#5fb46a', '#9ad86a']], ['round', 0.5, 0.8, 1.3, ['#52b27c', '#66c48c']], ['rock', 0.3, 0.8, 2, ['#8fa39c']]], 8: [['round', 2.0, 0.8, 1.5, ['#f59cbf', '#ffb9d2', '#ec7fae', '#ffd3e0']], ['bamboo', 0.25, 0.8, 1.2, ['#8fcf62']]],
     9: [['shard', 1.3, 0.8, 2.8, ['#fff']], ['rock', 0.5, 0.8, 2.6, ['#5d5496', '#4c4484']]], 10: [['palm', 1.6, 0.9, 1.7, ['#4fae4a', '#3f9a4c', '#6cc052']], ['round', 2.2, 0.8, 1.7, ['#2f8a48', '#3f9f4c']]] };
-  const LOOK = new THREE.Vector3(), D = new THREE.Matrix4(), TC = new THREE.Color(), UP = { time: U.time };
+  const D = new THREE.Matrix4(), TC = new THREE.Color(), UP = { time: U.time };
   // Fills a circle around the camera, one square at a time, but only the squares it looks at. The shapes come in up to three sizes of work: each entry of kinds is { shapes, reach, cap }, where reach(name)
   // says up to how many squares away it is used; the last one takes the rest. It is filled anew when the camera has left its square, or has turned far enough
-  const TURN = 0.16; class Scatter {
+  const ground = (x, z) => H[clamp(Math.floor((z + HALF) / CELL), 0, N - 1) * N + clamp(Math.floor((x + HALF) / CELL), 0, N - 1)]; class Scatter {
     constructor(kinds, cell, radius, gen, mat) {
-      Object.assign(this, { cell, radius, gen, cache: new Map(), at: null, gone: [], wait: 0, all: [], mat, yaw: 9, wide: 9 }); this.names = Object.keys(kinds.at(-1).shapes);
+      Object.assign(this, { cell, radius, gen, cache: new Map(), at: null, gone: [], wait: 0, all: [], mat, sight: new Sight({ step: Math.min(40, cell * 0.5) }), left: 0 }); this.names = Object.keys(kinds.at(-1).shapes);
       const put = (geo, cap) => { const m = new THREE.InstancedMesh(geo, matFor(geo, mat), cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.frustumCulled = false; m.count = 0; m.visible = false; group.add(m); this.all.push(m); return m; };
       this.kinds = kinds.map(({ shapes, reach, cap }) => ({ reach, mesh: Object.fromEntries(this.names.filter(n => shapes[n]).map(n => [n, put(shapes[n], cap)])) }));
     }
     square(a, b) {
       const k = key(a, b); let s = this.cache.get(k); if (s) return s; const tmp = {}; this.gen(a, b, rng(a * 73856093 ^ b * 19349663), (n, x, y, z, r, sc, col, tip = 0) => { const t = tmp[n] ||= { m: [], c: [] }; D.copy(xf(x, y, z, r, sc, tip)); t.m.push(...D.elements); TC.set(col).toArray(t.c, t.c.length); });
-      s = {}; for (const n in tmp) s[n] = { m: new Float32Array(tmp[n].m), c: new Float32Array(tmp[n].c) }; this.cache.set(k, s); return s;
+      s = {}; let lo = 1e9, up = -1e9; for (const n in tmp) { s[n] = { m: new Float32Array(tmp[n].m), c: new Float32Array(tmp[n].c) }; for (let i = 13; i < s[n].m.length; i += 16) { lo = Math.min(lo, s[n].m[i]); up = Math.max(up, s[n].m[i] + 13 * s[n].m[i - 8]); } } Object.defineProperty(s, 'high', { value: [lo, up] }); this.cache.set(k, s); return s;
     }
-    update(x, z, off, yaw = 0, wide = 9) {
+    // only squares in the picture that no mountain hides. New ones are planted when they are first looked at
+    update(camera, off, under) {
       if (off) { if (this.at !== 'off') for (const m of this.all) { m.count = 0; m.visible = false; } this.at = 'off'; return; }
-      const a = Math.floor(x / this.cell), b = Math.floor(z / this.cell), id = a + ',' + b, d = Math.abs(Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw))); if (id === this.at && (d < TURN || this.wide > 3) && Math.abs(wide - this.wide) < 0.1) return; this.at = id; this.yaw = yaw; this.wide = wide;
-      const n = Math.ceil(this.radius / this.cell), c = Math.sin(yaw), s = Math.cos(yaw), cut = Math.cos(Math.min(3.14, wide + TURN)); for (const m of this.all) m.count = 0;
+      const { x, y, z } = camera.position, C = this.cell, a = Math.floor(x / C), b = Math.floor(z / C), id = a + ',' + b, turned = this.sight.moved(camera); if (id === this.at && !turned) return; this.at = id; this.left = 0;
+      const n = Math.ceil(this.radius / C), S = this.sight, rise = S.step + 4; for (const m of this.all) m.count = 0;
       if (this.cache.size > n * n * 14 && !this.gone.length) this.cache.clear();
       for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
-        const far = i * i + j * j; if (far > (n + 0.5) ** 2) continue; if (far > 6 && wide < 3) { const X = (a + i + 0.5) * this.cell - x + c * this.cell * 1.5, Z = (b + j + 0.5) * this.cell - z + s * this.cell * 1.5; if (X * c + Z * s < cut * Math.hypot(X, Z)) continue; }
-        const q = this.square(a + i, b + j); for (const k in q) { const c = q[k].m.length / 16; for (const { mesh, reach } of this.kinds) { const m = mesh[k]; if (!m || reach && far > reach(k) ** 2 || m.count + c > m.instanceMatrix.count) continue; m.instanceMatrix.array.set(q[k].m, m.count * 16); m.instanceColor.array.set(q[k].c, m.count * 3); m.count += c; break; } }
+        const far = i * i + j * j; if (far > (n + 0.5) ** 2) continue; const X = (a + i + 0.5) * C, Z = (b + j + 0.5) * C, wide = C * 0.71 + 6, flat = ground(X, Z);
+        if (far > 6 && !S.sees(X, flat, Z, wide + 40)) continue; const q = this.square(a + i, b + j), [lo, up] = q.high; if (up < lo) continue; if (far > 2 && !S.sees(X, (lo + up) / 2, Z, Math.hypot(wide, (up - lo) / 2))) continue;
+        if (under && far > 20) { const l = Math.hypot(X - x, Z - z), sx = (Z - z) / l * wide, sz = (x - X) / l * wide, e = y + rise; if (behind(ground, x, e, z, X, up, Z) && behind(ground, x, e, z, X + sx, up, Z + sz) && behind(ground, x, e, z, X - sx, up, Z - sz)) { this.left++; continue; } }
+        for (const k in q) { const c = q[k].m.length / 16; for (const { mesh, reach } of this.kinds) { const m = mesh[k]; if (!m || reach && far > reach(k) ** 2 || m.count + c > m.instanceMatrix.count) continue; m.instanceMatrix.array.set(q[k].m, m.count * 16); m.instanceColor.array.set(q[k].c, m.count * 3); m.count += c; break; } }
       }
       for (const m of this.all) { m.visible = m.count > 0; if (m.count) for (const [t, q] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) { t.clearUpdateRanges(); t.addUpdateRange(0, m.count * q); t.needsUpdate = true; } }
     }
@@ -308,8 +312,8 @@ export async function loadWorld(onProgress = () => {}) {
     U.time.value += dt; const p = camera.position; cx = p.x; cz = p.z; ey = Math.max(0, p.y - Math.max(0, heightAt(p.x, p.z))) * 0.9; U.eye.value = ey;
     camera.updateMatrixWorld(); frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); count = 0; wet = Math.max(Math.abs(p.x), Math.abs(p.z)) > HALF - 800; pick(0, 0, LEVELS - 1); patch.instanceCount = count; pa.clearUpdateRanges(); pa.addUpdateRange(0, count * 4); pa.needsUpdate = true;
     sea.position.set(p.x, 0, p.z); placeClouds(U.time.value);
-    if (plants.gone.length && plants.gone[0][3] < U.time.value) { const [m, i, was] = plants.gone.shift(); m.set(was, i); plants.dirty = true; } if ((plants.wait -= dt) < 0 && plants.dirty) { plants.dirty = false; plants.wait = 0.08; if (plants.at !== 'off') plants.at = null; } const agl = p.y - heightAt(p.x, p.z); camera.getWorldDirection(LOOK); const yaw = Math.atan2(LOOK.x, LOOK.z), E5 = camera.projectionMatrix.elements, steep = Math.abs(LOOK.y) + 1 / E5[5] * 0.5 > 0.9, wide = steep ? 9 : Math.atan(1 / E5[0] / Math.sqrt(1 - LOOK.y * LOOK.y) * (1 + Math.abs(LOOK.y))) + 0.10; plants.update(p.x, p.z, agl > 900, yaw, wide); far.update(p.x, p.z, false, yaw, wide); grass.update(p.x, p.z, agl > 45 || !gfx.level, yaw, wide); meadow.update(camera, meadow.on && agl < 45);
-    tallOnes.update(p); const m = mood.at(p.x, p.z, 1 - Math.exp(-dt * 1.3)), own = [...m.sky, m.sun]; const { night, storm, gold, flash } = light;
+    if (plants.gone.length && plants.gone[0][3] < U.time.value) { const [m, i, was] = plants.gone.shift(); m.set(was, i); plants.dirty = true; } if ((plants.wait -= dt) < 0 && plants.dirty) { plants.dirty = false; plants.wait = 0.08; if (plants.at !== 'off') plants.at = null; } const agl = p.y - heightAt(p.x, p.z); plants.update(camera, agl > 900, agl < 260); far.update(camera, false, agl < 260); grass.update(camera, agl > 45 || !gfx.level); meadow.update(camera, meadow.on && agl < 45);
+    tallOnes.update(camera); const m = mood.at(p.x, p.z, 1 - Math.exp(-dt * 1.3)), own = [...m.sky, m.sun]; const { night, storm, gold, flash } = light;
     ['hor', 'mid', 'top', 'sunCol'].forEach((n, i) => { const c = U[n].value.copy(own[i]); if (gold > 0) c.lerp(light.warm, gold * [0.88, 0.62, 0.22, 0.6][i]); if (night > 0) c.lerp(NIGHT[i], night * [0.90, 0.92, 0.95, 1][i]); if (storm > 0) { const d = storm * [0.78, 0.84, 0.88, 0.6][i], l = 1 - 0.72 * night; c.r += (GREY[i].r * l - c.r) * d; c.g += (GREY[i].g * l - c.g) * d; c.b += (GREY[i].b * l - c.b) * d; } });
     // somebody's power darkens the day and gives it a breath of its colour (omen.js)
     const om = light.omen; if (om > 0) ['hor', 'mid', 'top', 'sunCol'].forEach((n, i) => { const d = om * [0.86, 0.92, 0.94, 0.5][i], g = [0.17, 0.07, 0.03, 0.9][i], c = U[n].value; c.r += (light.tint.r * g + 0.02 - c.r) * d; c.g += (light.tint.g * g + 0.015 - c.g) * d; c.b += (light.tint.b * g + 0.04 - c.b) * d; });

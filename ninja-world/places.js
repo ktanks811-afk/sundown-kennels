@@ -146,7 +146,7 @@ export function buildPlaces(world, scene) {
   // homes are drawn in neighbourhoods, so towns behind the camera cost nothing; the ones close by in detail
   const swap = { value: 0 }, plain = propMaterial({ swap: -1, uniforms: { swap } }), all = []; gfx.follow(() => { swap.value = gfx.pick(24, 60, 105, 210); });
   for (const n in list) for (const near of new Set(list[n].map(h => h[2]))) { const L = list[n].filter(h => h[2] === near), m = new THREE.InstancedMesh(homes[n].plain, plain, L.length), c = new THREE.Color(); L.forEach(([q, col], i) => { m.setMatrixAt(i, q); m.setColorAt(i, c.set(col)); all.push({ n, x: q.elements[12], z: q.elements[14], mesh: m, i }); }); m.computeBoundingSphere(); G.add(m); }
-  const close = new Nearby({ group: G, shapes: Object.fromEntries(Object.entries(homes).map(([n, h]) => [n, h.fine])), items: all, swap, step: 14, casts: false }); ticks.push((dt, t, camera) => close.update(camera.position));
+  const close = new Nearby({ group: G, shapes: Object.fromEntries(Object.entries(homes).map(([n, h]) => [n, h.fine])), items: all, swap, step: 14, casts: false }); ticks.push((dt, t, camera) => close.update(camera));
 
   // ---------- hidden spirit scrolls: each sits on the highest surface at its spot
   // new ones only at the end: their order is saved progress. The last ones glow blue and are only out at night
