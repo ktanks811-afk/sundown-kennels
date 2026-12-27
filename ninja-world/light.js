@@ -33,8 +33,8 @@ export const LIGHT = COVER + `uniform float cloudK;uniform vec3 deepC;
       float w=dot_*1.3,z1=q.z-1.2*m.z*far*2.5,z2=q.z-5.*m.z*far*2.5;float n1=texture(t,vec3(q.xy+a*.45,z1))+texture(t,vec3(q.xy-a*.45,z1)),n2=texture(t,vec3(q.xy+b*.6,z2))+texture(t,vec3(q.xy-b*.6,z2));w=max(w,far*m.x*(.42*(1.-n1*.5)+.50*(1.-n2*.5)));vec2 r=vec2(w,w*m.y/m.x);
       s=0.;for(int i=0;i<9;i++){float k=sqrt((float(i)+.5)/9.),h=float(i)*2.39996;s+=texture(t,vec3(q.xy+vec2(cos(h),sin(h))*k*r,q.z));}s/=9.;return s*s*(3.-2.*s);}
     // the two pictures of what stands near: the sharp one of the closest ground lies left, the wide one right
-    float nearSun(vec3 w){vec3 q=(nMat*vec4(w+sunDir*.10,1.)).xyz;vec2 e=min(q.xy,1.-q.xy);float k=smoothstep(.02,.10,min(e.x,e.y))*step(q.z,1.),s=1.;if(k>0.)s=edge(cMap,vec3(q.x*.5,q.yz),vec3(cS.x*.5,cS.x,cS.z),.42,cS.w*.5);if(k>=1.)return s;
-      q=(cMat*vec4(w+sunDir*.25,1.)).xyz;e=min(q.xy,1.-q.xy);float f=smoothstep(.01,.08,min(e.x,e.y));if(f<=0.||q.z>=1.)return k>0.?s:1.;return mix(mix(1.,edge(cMap,vec3(q.x*.5+.5,q.yz),vec3(cS.y*.5,cS.y,cS.z),.55,cS.w*.5),f),s,k);}
+    float nearSun(vec3 w){vec3 q=(nMat*vec4(w+sunDir*.10,1.)).xyz;vec2 e=min(q.xy,1.-q.xy);float k=smoothstep(.02,.10,min(e.x,e.y))*step(q.z,1.),s=1.;if(k>0.)s=edge(cMap,vec3(q.x*.5,q.yz),vec3(cS.x*.5,cS.x,cS.z),.34,cS.w*.5);if(k>=1.)return s;
+      q=(cMat*vec4(w+sunDir*.25,1.)).xyz;e=min(q.xy,1.-q.xy);float f=smoothstep(.01,.08,min(e.x,e.y));if(f<=0.||q.z>=1.)return k>0.?s:1.;return mix(mix(1.,edge(cMap,vec3(q.x*.5+.5,q.yz),vec3(cS.y*.5,cS.y,cS.z),.42,cS.w*.5),f),s,k);}
     vec4 landAt(vec3 w){return texture2D(lMap,w.xz/12288.+.5);}
     // how much sun reaches a point: 1 all of it. l: landAt, tall: for things that carry their own shadow in lMap
     float sunOn(vec3 w,vec4 l,bool tall){float s=1.;if(lK.z>0.&&!tall)s=mix(1.,l.r,lK.z*(1.-smoothstep(30.,90.,w.y-l.b*1480.+80.)));
@@ -79,7 +79,7 @@ export function makeLight({ renderer, scene, world, stage, base, hide = [], smal
   const dark = new THREE.ShaderMaterial({ side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 4, vertexShader: `attribute float tint;varying float leaf;varying vec2 at;void main(){leaf=step(.9985,tint);vec4 p=vec4(position,1.);\n#ifdef USE_INSTANCING\np=instanceMatrix*p;\n#endif
       p=modelMatrix*p;at=(mat3(viewMatrix)*p.xyz).xy;gl_Position=projectionMatrix*viewMatrix*p;}`,
     // between leaves the sun comes through. The gaps are laid out across the light, not across the tree, so that front and back of a crown have them in the same places and real spots of light reach the ground
-    fragmentShader: `varying float leaf;varying vec2 at;${NOISE}void main(){if(leaf>.99&&ns(at*1.05)*.62+ns(at*2.3+7.)*.38>.60)discard;gl_FragColor=vec4(1.);}` });
+    fragmentShader: `varying float leaf;varying vec2 at;${NOISE}void main(){if(leaf>.99&&ns(at*1.05)*.62+ns(at*2.3+7.)*.38>.70)discard;gl_FragColor=vec4(1.);}` });
   // the plants near the camera on their own: all 700 m of them would be too much for the shadows and the mirror. They are only shown in the mirror
   const CAP = 700, few = new THREE.Group(), lite = {}; few.visible = false; scene.add(few); for (const n of L.plants.names) { const m = lite[n] = new THREE.InstancedMesh(L.thin[n] || L.small[n], L.plantMat, CAP); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3), 3); m.frustumCulled = false; m.count = 0; few.add(m); }
   const gather = (x, z, r) => {
