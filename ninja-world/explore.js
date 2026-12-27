@@ -45,7 +45,7 @@ const $ = id => document.getElementById(id), FISTS = { id: 'fists' }, KEY = 'nin
 export async function makeExplore(G, saved) {
   const A = G.armory, { hero, sound, fx, stage, view, camera: near, renderer, touch, calm } = G, canvas = renderer.domElement, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.8, 30000);
   const world = await loadWorld(), sky = makeSky({ world, scene, sound, calm }); scene.add(world.group); scene.fog = world.fog; await G.breathe(); const places = buildPlaces(world, scene); await G.breathe(); const rings = buildRivals(world), hall = buildHall(world), shop = buildShop(world, hall), market = makeMarket(G), camps = makeCamps(G, world, rings, hall, shop, G.campsKept), S = world.size, P = world.info.places;
-  let stride = null, emoting = '', front = 0, brow = 1.9, active = false, play = null, stood = null; const duel = () => G.duel?.on, busyScreen = () => market.on || !!play || !!document.querySelector('dialog[open]') || $('atlas').classList.contains('on'), usable = () => active && !duel() && !busyScreen();
+  let stride = null, emoting = '', front = 0, brow = 1.9, active = false, play = null, stood = null; const duel = () => G.duel?.on, busyScreen = () => market.on || !!play || !!document.querySelector('dialog[open]') || $('atlas').classList.contains('on') || document.body.classList.contains('shooting'), usable = () => active && !duel() && !busyScreen();
 
   // ---------- what the player has found is kept on this device
   let store = {}; try { store = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {} if (saved?.found) store = saved;
@@ -382,6 +382,7 @@ export async function makeExplore(G, saved) {
       stride.step(dt);
       crowd.step(dt, camera, play || market.on || G.story?.racing ? 'away' : dueling ? crowd.fight ? 'duel' : 'away' : beast.on || titans.on || busyScreen() ? 'busy' : 'free');
       G.online?.step(dt, base, camera, !!dueling || busyScreen());
+      G.freecam?.aim();      // the ground is picked for what the camera sees, so the free cam goes first
       G.dojo.flash(dt, camera); notice(dt); collect(dt); events.step(dt, camera, !!dueling || busyScreen() || titans.on || !!G.story?.racing); scars.step(dt); grounds.step(dt); hall.update(dt); shop.update(dt, camera.position); sky.step(dt, camera, market.on || hall.inside(pos) || shop.inside(pos)); if (market.on) Object.assign(world.light, { sun: Math.max(0.85, world.light.sun), amb: Math.max(0.95, world.light.amb) }); omen.step(dt, !!dueling, !market.on && !play && !hall.inside(pos)); drift.step(dt, camera, !market.on && !stride.deep && !hall.inside(pos) && !shop.inside(pos)); world.update(dt, camera); stride.under(camera); places.update(dt, camera); stage.outdoors(world, dueling ? G.duel.fight.hero.pos : market.on || play ? hero.object.position : seat, sunny = damp(sunny, light.shadeAt(pos.x, pos.y, pos.z), 9, dt));
       if (!beast.on) beast.idle(dt); ripple.step(dt); senses(dt);
       if ((saveT -= dt) < 0 && !dueling) { saveT = 5; save(); }

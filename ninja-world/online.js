@@ -204,6 +204,7 @@ export function makeOnline(G, enter) {
   };
 
   return {
+    badge: c => social.badge(c),
     social, play, jump, shows, waves, draw(renderer, camera) { if (joined()) shows.draw(renderer, camera); }, quit, challenge, lobby, players: () => joined() ? [...others.values()].filter(o => o.there) : [], get joined() { return joined(); }, get dueling() { return !!duel; }, get closest() { return closest; }, get bodies() { return pool.filter(b => b.o).length; }, others,
     step(dt, base, cam, busy) {
       document.body.classList.toggle('online', joined());
