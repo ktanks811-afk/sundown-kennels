@@ -10,6 +10,7 @@
 // A beast (beasts.js) sets G.giant while it is out: then it is the beast that is hit, through G.giant.hurt and G.giant.shove, and the camera is left alone.
 // Six parts can be broken: knees, shoulders, crown and back. Each takes something away from the titan. At half health it goes mad: the chest bursts open,
 // it gets faster, and the core behind the chest is where it hurts most. Saved as `titans` in ninja-game-v1: how often each has fallen, and when.
+import { Shake } from './shake.js';
 import * as THREE from 'three';
 import { loadPieces, TitanBody, KINDS, HIP, TALL } from './titan-body.js';
 import { open, shut } from './duel.js';
@@ -24,7 +25,7 @@ export const might = (i, n) => ({ full: 13000 + 4000 * i + 2600 * n, hurt: 1.3 +
 export function makeTitans(G, W) {
   const { world, scene, pos, vel, smash, pieces, craters, puff, hoop, banner, sky, view } = W, { hero, sound, motion, calm } = G, A = G.armory, ray = new THREE.Raycaster(), H = (x, z) => Math.max(0, world.heightAt(x, z));
   const lens = new THREE.Vector3(), fx = { ...W.fx, flash: (at, size, color, life) => W.fx.flash(at, Math.min(size, lens.distanceTo(at) * (size > 40 ? 0.42 : 0.2)), color, life) };      // a flash never fills the picture, however close the camera is
-  let pieceSet = null, making = null, T = null, clock = 0, declined = null, asked = null, stance = null; const list = [], bodies = [], junk = [], shots = [];
+  const shaker = new Shake(); let pieceSet = null, making = null, T = null, clock = 0, declined = null, asked = null, stance = null; const list = [], bodies = [], junk = [], shots = [];
   const near2 = (p, x, z) => Math.hypot(p.x - x, p.z - z), loud = d => clamp(1 - d / 420, 0, 1), quakeBy = (k, at) => W.shakeBy(k * loud(at.distanceTo(pos)));
 
   // ---------- where they sleep: wide, level, dry ground with nothing tall on it
@@ -234,7 +235,7 @@ export function makeTitans(G, W) {
     else {
       if (idle && !me()) { if (on) { const n = g.w; if (Math.abs(n.y) < 0.8) view.yaw += turnOf(Math.atan2(-n.x, -n.z) - view.yaw) * (1 - Math.exp(-dt * 2.4)); view.pitch += (clamp(-0.28 - n.y * 0.35, -0.75, 0.3) - view.pitch) * (1 - Math.exp(-dt * 2)); } else { b.point('torso', 0, 12, 0, aim); const d = Math.max(18, near2(aim, pos.x, pos.z)); view.yaw += turnOf(Math.atan2(aim.x - pos.x, aim.z - pos.z) - view.yaw) * (1 - Math.exp(-dt * 2.2)); view.pitch += (clamp(Math.atan2(lerp(aim.y, pos.y, 0.35) - pos.y, d) * 0.8, -0.8, 0.62) - view.pitch) * (1 - Math.exp(-dt * 1.8)); } }
       const want = on ? 14 : g ? 12 : 17 + Math.min(W.speed(), 270) * 0.022, cp = Math.cos(view.pitch); back += (want * view.zoom - back) * (1 - Math.exp(-dt * 4)); aim.set(Math.sin(view.yaw) * cp, Math.sin(view.pitch), Math.cos(view.yaw) * cp); eye.copy(pos); if (on) eye.addScaledVector(g.w, 2.2); else eye.y += 1.9; look.copy(aim); cam.copy(eye).addScaledVector(aim, -back); cam.y += back * 0.10; if (on) cam.addScaledVector(g.w, 2.5); V1.copy(cam).sub(eye); const l = V1.length(), h = first(eye.clone(), V1.divideScalar(l).clone(), l + 1); if (h) cam.copy(eye).addScaledVector(V1, Math.max(2.6, h.distance - 1)); const f = Math.max(0.5, world.heightAt(cam.x, cam.z) + 0.9); if (cam.y < f) cam.y = f; if (fresh) camera.position.copy(cam); camera.position.lerp(cam, 1 - Math.exp(-dt * 22)); camera.lookAt(eye.x + look.x * 40, eye.y + look.y * 40, eye.z + look.z * 40); fov += (62 + (calm ? 0 : clamp((W.speed() - 60) / 210, 0, 1) * 14) - fov) * (1 - Math.exp(-dt * 4)); if (T.state === 'dying') { b.point('torso', 0, 10, 0, V2); V2.y = Math.max(V2.y, b.pos.y + 20); camera.lookAt(V2); view.yaw = Math.atan2(V2.x - pos.x, V2.z - pos.z); view.pitch = 0.2; }
-    } fresh = false; const k = W.shake(); if (k > 0.01) { camera.position.x += Math.sin(clock * 71) * k * 0.32; camera.position.y += Math.sin(clock * 83) * k * 0.32; } if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    } fresh = false; const k = W.shake(); shaker.move(camera, k, dt, { metres: 0.34, turn: 0.006 }); if (Math.abs(camera.fov - fov) > 0.02) { camera.fov = fov; camera.updateProjectionMatrix(); }
   };
   const me = () => T.me.dead;
 

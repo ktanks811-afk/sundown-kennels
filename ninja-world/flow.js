@@ -29,7 +29,9 @@ const Q = new THREE.Quaternion(), P = new THREE.Quaternion(), R = new THREE.Quat
 export class Flex {
   constructor(ninja) { this.n = ninja; this.bones = SHARE.map(([b, k]) => ({ b: ninja.model.getObjectByName(b), k })); this.head = this.bones[3].b; this.x = new THREE.Vector3(); this.v = new THREE.Vector3(); this.lean = new THREE.Vector3(); this.was = null; this.speed = new THREE.Vector3(); this.look = null; this.eyes = new THREE.Vector2(); this.k = 0; this.rest = ninja.model.getObjectByName('Head').getWorldQuaternion(new THREE.Quaternion()); this.root = ninja.model.getWorldQuaternion(new THREE.Quaternion()).invert(); }
   jolt(dir, k) { ax.set(dir.z, 0, -dir.x); if (ax.lengthSq() < 1e-6) return; this.v.addScaledVector(ax.normalize(), k * 7); this.v.y += k * 4 * (Math.random() - 0.5); this.v.clampLength(0, 11); }
-  still() { this.x.set(0, 0, 0); this.v.set(0, 0, 0); this.lean.set(0, 0, 0); this.was = null; this.eyes.set(0, 0); }
+  // the part that was hit is thrown back by itself: a head snaps round, an arm is knocked aside
+  snap(bone, dir, k = 1) { const b = (this.named ||= {})[bone] ||= this.n.model.getObjectByName(bone); ax.set(dir.z, 0, -dir.x); if (!b || ax.lengthSq() < 1e-6) return; ax.normalize(); ax.y = (Math.random() - 0.5) * 0.9; this.blow = { b, axis: ax.clone(), t: 0, k: k * ({ Head: 0.62, Chest: 0.26 }[bone] || 0.46) }; }
+  still() { this.blow = null; this.x.set(0, 0, 0); this.v.set(0, 0, 0); this.lean.set(0, 0, 0); this.was = null; this.eyes.set(0, 0); }
   apply(dt, steady) {
     const o = this.n.object; if (dt > 0) {
       // a change of speed pulls at the body
@@ -37,6 +39,7 @@ export class Flex {
       for (let h = Math.min(dt, 0.05), i = 0, m = Math.ceil(h / 0.0085), s = h / m; i < m; i++) { this.v.addScaledVector(this.x, -210 * s).multiplyScalar(Math.exp(-13 * s)); this.x.addScaledVector(this.v, s); } this.x.clampLength(0, 0.55);
     }
     const m = this.x.length() + this.lean.length(); if (m > 0.003) for (const { b, k } of this.bones) { v.copy(this.x).multiplyScalar(k).addScaledVector(this.lean, Math.abs(k)); this.turn(b, v); }
+    const B = this.blow; if (B) { B.t += dt; const a = B.k * Math.exp(-B.t * 9) * Math.sin(Math.min(1, B.t * 24) * 1.57) * Math.cos(B.t * 11); if (B.t > 0.5) this.blow = null; else this.turn(B.b, v.copy(B.axis).multiplyScalar(a)); }
     // eyes on the other one, as far as a neck turns
     let yaw = 0, nod = 0, on = 0; if (this.look && steady) { b0.setFromMatrixPosition(this.head.matrixWorld); v.copy(this.look).sub(b0); this.n.model.getWorldQuaternion(P); v.applyQuaternion(Q.copy(P).invert()); this.face(ax); yaw = Math.atan2(v.x, v.z) - Math.atan2(ax.x, ax.z); yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); nod = Math.atan2(v.y, Math.hypot(v.x, v.z)) - Math.asin(THREE.MathUtils.clamp(ax.y, -1, 1)); on = Math.abs(yaw) < 1.5 && ax.y > -0.6 ? 1 : 0; }
     if (dt > 0) { const e = 1 - Math.exp(-dt * 9); this.eyes.x += (on * THREE.MathUtils.clamp(yaw, -0.6, 0.6) * 0.8 - this.eyes.x) * e; this.eyes.y += (on * THREE.MathUtils.clamp(nod, -UPSIDE, UPSIDE) * 0.7 - this.eyes.y) * e; }

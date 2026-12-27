@@ -4,6 +4,9 @@
 //   grade: how the finished picture is graded, see newGrade() in film.js. Tone mapping (ACES) and grade happen together, at the very end
 //   plate: what stands behind everything is a finished picture (the village of the home screen): the film leaves it alone
 //   sun: { dir, color, k, clouds, sky }    where it stands, its colour, how strong, the small picture of vapor.js or null, and from how far away on (metres) something counts as sky
+//   lens.impact({ x, y, z, color })      an impact frame, as in hand drawn anime: for a few pictures the blow is printed in black, white and one colour, with ink lines rushing away from it. x, y: where, from 0 to 1; z: how far from the camera. Never more than one a second
+//   lens.still = true                    the eye keeps the exposure it has, and no impact frame is shown (for photos)
+// The eye gets used to the light (eye adaptation): out of a dark wood into the sun everything is too bright for a moment, and in the dark it slowly sees more. The brightness is measured and remembered on the graphics chip, one dot in size, so nothing waits for it.
 // What gives light says so in the alpha of the picture: 1 is ordinary, 0 is pure light, and 0.85 is something see-through in front, like smoke or water: no light, but no dark corners on it either. Additive effects do it by themselves while the lens is on, solid things write it in their shaders.
 // The picture is kept in screen colours, so everything blends exactly as it does without the lens.
 import * as THREE from 'three';
@@ -40,7 +43,17 @@ export function makeLens(renderer) {
   // eighth size: lights that are small from top to bottom, drawn out to both sides
   const mEdge = mat({ tMap: glow[0].texture, px: new THREE.Vector2() }, 'uniform sampler2D tMap;uniform vec2 px;void main(){vec3 c=texture2D(tMap,v).rgb,o=max(texture2D(tMap,v+vec2(0.,px.y*7.)).rgb,texture2D(tMap,v-vec2(0.,px.y*7.)).rgb);c=max(c-o*.8-.10,0.);gl_FragColor=vec4(min(c,2.),1.);}');
   const mLine = mat({ tMap: null, step_: 1 }, 'uniform sampler2D tMap;uniform float step_;void main(){vec3 c=vec3(0.);float w=0.;for(int i=-4;i<5;i++){float k=exp(-abs(float(i))*.42);c+=texture2D(tMap,v+vec2(float(i)*step_,0.)).rgb*k;w+=k;}gl_FragColor=vec4(c/w,1.);}');
-  const mEnd = mat({ rMap: veil[2].texture, vMap: veil[0].texture, lMap: line[2].texture, sun: new THREE.Vector4(), sunC: new THREE.Color(), fx: new THREE.Vector3(), tMap: shot.texture, dMap: shot.depthTexture, aMap: ao2.texture, bMap: rise[0].texture, filmT: film.table, plate: 0, P: new THREE.Vector4(), Q: new THREE.Vector2(), k: new THREE.Vector2() }, DEPTH + PACK + FILM + `uniform sampler2D tMap,aMap,bMap,rMap,lMap,vMap;uniform vec4 sun;uniform vec3 sunC,fx;uniform float plate;varying float seen;uniform vec2 k;void main(){vec4 q=texture2D(tMap,v);vec3 c=q.rgb;
+  // the brightness of the whole picture, its middle counting most; then one dot that follows it, quickly into the light and slowly into the dark
+  const meter = small(half), sight = [0, 1].map(() => small(half, THREE.NearestFilter)); meter.setSize(16, 9); sight.forEach(t => t.setSize(1, 1)); let seen_ = 0, lastT = 0, waking = true, print = null, printed = -1e9;
+  const mMeter = mat({ tMap: shot.texture }, 'uniform sampler2D tMap;float l(vec2 o){vec2 u=v+o/vec2(64.,36.);vec3 c=texture2D(tMap,u).rgb;return log(dot(c*c,vec3(.25,.65,.10))+.004);}void main(){gl_FragColor=vec4((l(vec2(-1.))+l(vec2(1.,-1.))+l(vec2(-1.,1.))+l(vec2(1.)))*.25,0.,0.,1.);}');
+  const mSight = mat({ tMap: meter.texture, was: null, k: new THREE.Vector3() }, 'uniform sampler2D tMap,was;uniform vec3 k;void main(){float s=0.,w=0.;for(int j=0;j<9;j++)for(int i=0;i<16;i++){vec2 q=(vec2(i,j)+.5)/vec2(16.,9.)*2.-1.;float a=exp(-dot(q,q)*1.1);s+=texelFetch(tMap,ivec2(i,j),0).r*a;w+=a;}s/=w;float o=texelFetch(was,ivec2(0),0).r;gl_FragColor=vec4(k.z>.5?s:o+(s-o)*(s>o?k.x:k.y),0.,0.,1.);}');
+  const mEnd = mat({ eMap: null, eye: 0, hit: new THREE.Vector4(), hitC: new THREE.Color(), hitK: new THREE.Vector4(), rMap: veil[2].texture, vMap: veil[0].texture, lMap: line[2].texture, sun: new THREE.Vector4(), sunC: new THREE.Color(), fx: new THREE.Vector3(), tMap: shot.texture, dMap: shot.depthTexture, aMap: ao2.texture, bMap: rise[0].texture, filmT: film.table, plate: 0, P: new THREE.Vector4(), Q: new THREE.Vector2(), k: new THREE.Vector2() }, DEPTH + PACK + FILM + `uniform sampler2D tMap,aMap,bMap,rMap,lMap,vMap;uniform vec4 sun;uniform vec3 sunC,fx;uniform float plate;varying float seen,expo;uniform vec2 k;uniform vec4 hit,hitK;uniform vec3 hitC;
+      // hit: where, how far away, which of the pictures (1 black on white, 2 white on black). Whoever is near the blow is a dark shape with bright edges, everything else is paper with ink lines
+      float hn(float n){return fract(sin(n*91.17)*4375.85);}
+      vec3 inked(vec3 c){float l=dot(c,vec3(.3,.59,.11)),z=far(v);vec2 p=(v-hit.xy)*vec2(hitK.x,1.);float r=length(p),a=atan(p.y,p.x)*20.,i=floor(a),n=hn(i+hitK.y),near_=1.-smoothstep(hit.z+1.6,hit.z+2.2,z);
+        float line=step(.50,n)*step(abs(fract(a)-.5),.5*smoothstep(.10+.34*hn(i+5.+hitK.y),1.1,r));float w=(atan(p.y,p.x)/6.28319+.5)*13.,sp=1.-abs(fract(w)-.5)*2.,R=.035+.105*pow(sp,2.2)*(.45+.55*hn(floor(w)+hitK.y)),star=step(r,R),rim_=step(r,R*1.35+.012);vec2 e=1./vec2(textureSize(tMap,0));float edge=abs(far(v+e*1.5)-far(v-e*1.5))/z;
+        float body=max(smoothstep(.52,.58,l),step(.05,edge)),ink=mix(1.-line,body,near_);vec3 o=vec3(ink);if(hit.w>1.5)o=1.-o;o=mix(o,hitC,rim_);o=mix(o,hitC,line*(1.-near_)*step(.80,n));return mix(o,vec3(1.),star);}
+      void main(){vec4 q=texture2D(tMap,v);vec3 c=q.rgb;
       if(k.x>0.){float z=log2(far(v)+1.)/15.*255.;vec2 s=vec2(textureSize(aMap,0)),u=v*s-.5,f=fract(u);ivec2 i=ivec2(floor(u)),m=ivec2(s)-1;float o=0.,w=0.;for(int y=0;y<2;y++)for(int x=0;x<2;x++){vec4 t=texelFetch(aMap,clamp(i+ivec2(x,y),ivec2(0),m),0);float b=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)*(1./(.04+abs(un(t.gb)-z)*4.))+1e-5;o+=t.r*b;w+=b;}
         o=mix(1.,o/w,k.x*clamp((q.a-.85)/.14,0.,1.));c*=mix(vec3(.30,.25,.40),vec3(1.),o);}
       // the light itself keeps its colour, what lies round it gets the glow
@@ -52,9 +65,9 @@ export function makeLens(renderer) {
         for(int i=0;i<5;i++){float f=float(i),t=i==0?.55:i==1?1.25:i==2?1.55:i==3?1.9:2.35,r=i==0?.035:i==1?.075:i==2?.028:i==3?.115:.055;vec2 g=(v-mix(sun.xy,vec2(.5),t))*vec2(sun.z*1.55,1.);float e=length(g)/r;o+=mix(vec3(.35,.70,1.),i==2?vec3(1.,.72,.42):vec3(.55,.45,1.),fract(f*.5)*2.)*(1.-smoothstep(.86,1.,e))*(.35+.65*smoothstep(.3,1.,e))*.11;}
         c+=o*z*(1.-c*.7);}
       // the film: tone mapping and grade in one look into a table (film.js), and a breath of noise, so that no sky shows steps
-      if(plate<.5||texture2D(dMap,v).r<.99999)c=filmed(c);c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;gl_FragColor=vec4(c,1.);}`,
+      if(plate<.5||texture2D(dMap,v).r<.99999){c=c*expo/(1.+c*(expo-1.));c=filmed(c);}if(hit.w>.5)c=mix(c,inked(c),hitK.z);c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;gl_FragColor=vec4(c,1.);}`,
     // is the sun itself to be seen? Asked once for the whole picture, not at every dot
-    'uniform sampler2D vMap;uniform vec4 sun;uniform vec3 fx;varying vec2 v;varying float seen;void main(){v=position.xy*.5+.5;seen=0.;if(fx.z>0.){for(int i=0;i<9;i++){float a=float(i)*.785;vec2 u=sun.xy+(i<8?vec2(cos(a)/sun.z,sin(a))*.016:vec2(0.));seen+=u==clamp(u,0.,1.)?textureLod(vMap,u,0.).r/1.8:0.;}seen/=9.;}gl_Position=vec4(position.xy,0.,1.);}');
+    'uniform sampler2D vMap;uniform vec4 sun;uniform vec3 fx;uniform sampler2D eMap;uniform float eye;varying vec2 v;varying float seen,expo;void main(){v=position.xy*.5+.5;expo=1.;if(eye>0.){float l=texelFetch(eMap,ivec2(0),0).r;expo=mix(1.,clamp(exp((-1.5-l)*.20),.82,1.28),eye);}seen=0.;if(fx.z>0.){for(int i=0;i<9;i++){float a=float(i)*.785;vec2 u=sun.xy+(i<8?vec2(cos(a)/sun.z,sin(a))*.016:vec2(0.));seen+=u==clamp(u,0.,1.)?textureLod(vMap,u,0.).r/1.8:0.;}seen/=9.;}gl_Position=vec4(position.xy,0.,1.);}');
 
   const at = new THREE.Vector4(), to = new THREE.Vector3(), pass = (m, to) => { sheet.material = m; renderer.setRenderTarget(to); renderer.render(page, flat); };
   const fit = () => { renderer.getDrawingBufferSize(size); const { x: w, y: h } = size; if (shot.width === w && shot.height === h) return; const d = n => [Math.max(2, Math.ceil(w / n)), Math.max(2, Math.ceil(h / n))]; shot.setSize(w, h); ao.setSize(...d(2)); ao2.setSize(...d(2)); glow.forEach((g, i) => g.setSize(...d(4 << i))); veil.forEach(g => g.setSize(...d(4))); line.forEach(g => g.setSize(...d(8))); rise.forEach((g, i) => g.setSize(...d(4 << i))); };
@@ -66,6 +79,10 @@ export function makeLens(renderer) {
       if (!checked) { checked = true; renderer.clear(); if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { broken = true; renderer.setRenderTarget(null); return; } }
       on = hold = true; gl.blendColor(0, 0, 0, 0.85); fresh();
     },
+    still: false,
+    // how bright the eye takes the picture to be (a logarithm). Only for tests: it makes the graphics chip wait
+    eye() { const b = new Uint16Array(4); renderer.readRenderTargetPixels(sight[seen_], 0, 0, 1, 1, half === THREE.HalfFloatType ? b : new Uint8Array(4)); return THREE.DataUtils.fromHalfFloat(b[0]); },
+    impact({ x, y, z, color = '#ff3b2e' }) { const now = performance.now(); if (api.still || !api.quality || now - printed < 1000) return false; printed = now; print = { x, y, z, n: 0, t: now, seed: Math.random() * 50 }; mEnd.uniforms.hitC.value.set(color).convertLinearToSRGB(); return true; },
     end(camera, { glow: g = 1, grade = null, sun = null, plate = false } = {}) {
       if (!on) return; hold = false; const clear = renderer.autoClear, shade = renderer.shadowMap.autoUpdate; renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(shot); renderer.render(empty, flat); on = false; fresh();
       const e = camera.projectionMatrix.elements, dark = quality > 1; for (const m of [mAO, mVeil, mEnd]) { m.uniforms.P.value.set(e[0], e[5], e[8], e[9]); m.uniforms.Q.value.set(e[10], e[14]); }
@@ -84,6 +101,11 @@ export function makeLens(renderer) {
         }
       }
       if (dark) { mEdge.uniforms.px.value.set(1 / glow[0].width, 1 / glow[0].height); pass(mEdge, line[0]); const L = mLine.uniforms; L.tMap.value = line[0].texture; L.step_.value = 1.3 / line[0].width; pass(mLine, line[1]); L.tMap.value = line[1].texture; L.step_.value = 8.5 / line[0].width; pass(mLine, line[2]); fx.y = 0.8; }
+      // the eye
+      const now = performance.now(), dt = Math.min(0.1, (now - lastT) / 1000), E = mEnd.uniforms; if (now - lastT > 1500) waking = true; lastT = now;
+      if (!plate && !(api.still && !waking)) { const S = mSight.uniforms; pass(mMeter, meter); S.was.value = sight[seen_].texture; S.k.value.set(1 - Math.exp(-dt * 2.6), 1 - Math.exp(-dt * 0.9), waking ? 1 : 0); seen_ ^= 1; pass(mSight, sight[seen_]); waking = false; } if (plate) waking = true; E.eMap.value = sight[seen_].texture; E.eye.value = plate ? 0 : 1;
+      // the impact frame: one picture black on white, one white on black, one fading. It counts time and pictures, so that it is seen on a slow phone and does not linger on a quick one
+      E.hit.value.w = 0; if (print && !api.still) { const t = now - print.t, i = Math.max(t < 45 ? 0 : t < 90 ? 1 : t < 135 ? 2 : 3, 0), step = Math.min(i, print.n); print.n = step + 1; if (step > 2 || t > 600) print = null; else { E.hit.value.set(print.x, print.y, print.z, step === 1 ? 2 : 1); E.hitK.value.set(size.x / size.y, print.seed + step * 7, step === 2 ? 0.45 : 1, 0); } }
       mEnd.uniforms.k.value.set(dark ? 1 : 0, g); mEnd.uniforms.plate.value = plate ? 1 : 0; film.look(grade); pass(mEnd, null); renderer.autoClear = clear; renderer.shadowMap.autoUpdate = shade;
     },
   };

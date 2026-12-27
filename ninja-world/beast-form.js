@@ -7,6 +7,7 @@
 //   beast.strike()  beast.cast()  beast.slam()
 // While it is out G.giant = { scale, radius, reach, power, tough, hurt(dmg, { x, z, heavy }), shove(x, z) }, which the titans use (titans.js).
 // Its strength runs down with time, blows it takes and breath it spends, comes back a little with every hit, and fills up again while the ninja is out.
+import { Shake } from './shake.js';
 import * as THREE from 'three';
 import { Beast, beastLook, loadBeast, beastReady } from './beasts.js';
 import { BeastFX } from './beast-fx.js';
@@ -19,7 +20,7 @@ export const beastHeight = rank => 60 + rank;
 
 export function makeBeastForm(G, C) {
   const { hero, sound, calm, motion } = G, { world, scene, camera, pos, vel, puff, pieces, craters, view } = C, fx = new BeastFX(scene, calm), button = $('beast'), a = V(), b = V(), c = V(), dir = V(), look = V(), eye = V();
-  let on = false, beast = null, H = 75, power = 1, stage = '', t = 0, facing = 0, air = false, vy = 0, speed = 0, shake = 0, chain = 0, queued = false, landed = [], clock = 0, tilt = 0, dist = 150, lookT = 0, glow = ['#fff', '#fff'], aimed = null, breath = null, fast = false, pound = false, treeT = 0, sway = 0, bright = 0, name = '', sinceHit = 9, downWas = false, downTap = false, form = null, wet = false, camH = 0, wish = 0, told = -9;
+  const shaker = new Shake(); let on = false, beast = null, H = 75, power = 1, stage = '', t = 0, facing = 0, air = false, vy = 0, speed = 0, shake = 0, chain = 0, queued = false, landed = [], clock = 0, tilt = 0, dist = 150, lookT = 0, glow = ['#fff', '#fff'], aimed = null, breath = null, fast = false, pound = false, treeT = 0, sway = 0, bright = 0, name = '', sinceHit = 9, downWas = false, downTap = false, form = null, wet = false, camH = 0, wish = 0, told = -9;
   const titans = () => C.titans?.() || null, foe = () => { const T = titans(); return T?.now && T.now.hp > 0 ? T.now : null; };
   const floor = (x, z) => Math.max(world.heightAt(x, z), -0.30 * H), bump = k => { shake = calm ? 0 : Math.max(shake, k); }, dusty = (x, z) => world.heightAt(x, z) < 0 ? '#ffffff' : C.dust(x, z);
   const cloud = (x, y, z, n, s, v) => { const tone = dusty(x, z); for (let i = 0; i < n; i++) { const w = i / n * 6.283 + Math.random(); puff(x + Math.cos(w) * s, y + s * 0.3, z + Math.sin(w) * s, s * (0.6 + 0.7 * Math.random()), v, tone); } };
@@ -134,7 +135,7 @@ export function makeBeastForm(G, C) {
     if (both && view.idle > 0.9 && stage === 'live') { view.yaw += wrap(Math.atan2(enemy.pos.x - pos.x, enemy.pos.z - pos.z) - view.yaw) * (1 - Math.exp(-dt * 1.6)); view.pitch = damp(view.pitch, 0.02, 1.2, dt); }
     const swing_ = stage === 'rise' ? (t < 2.9 ? 2.35 - 0.12 * t : 2.0 * Math.max(0, (3.1 - t) / 0.2)) : 0; { const w = { quad: 0.46, spider: 0.36 }[beast.info.plan] || 0.26; api.side = damp(api.side ?? 0, stage !== 'live' ? 0 : close < 2.4 * H ? 0.86 : breath || !calmBody() ? w + 0.22 : fast ? w * 0.6 : w, 2.5, dt); } api.swing = damp(api.swing ?? 0, stage === 'rise' && t < 2.75 ? swing_ : 0, stage === 'rise' && t < 0.3 ? 30 : 3, dt); const yaw = view.yaw + api.swing + api.side, pitch = view.pitch - 0.10 + (stage === 'rise' ? 0.10 : 0), cp = Math.cos(pitch), sp = Math.sin(pitch); dir.set(Math.sin(yaw) * cp, sp, Math.cos(yaw) * cp);
     eye.set(pos.x, pos.y + camH, pos.z); camera.position.copy(eye).addScaledVector(dir, -dist); camera.position.y += dist * 0.05; const low = Math.max(1.5, world.heightAt(camera.position.x, camera.position.z) + 0.05 * H * Math.min(1, dist / H) + 1); if (camera.position.y < low) camera.position.y = low; look.copy(eye).addScaledVector(dir, 0.6 * H); if (stage === 'rise') look.copy(eye); else if (both) { api.pair = damp(api.pair ?? 0, 1, 2.5, dt); } else api.pair = damp(api.pair ?? 0, 0, 2.5, dt); if (enemy && stage === 'live') look.lerp(b.set((pos.x + enemy.pos.x) / 2, pos.y + 0.62 * H, (pos.z + enemy.pos.z) / 2), 0.8 * api.pair * clamp(2.6 - close / H, 0, 1)); if (stage !== 'rise') look.addScaledVector(b.set(Math.cos(yaw), 0, -Math.sin(yaw)), -0.42 * api.side * H); camera.lookAt(look);
-    shake *= Math.exp(-dt * 5); if (shake > 0.02) { const k = Math.min(1, dist / 100); camera.position.x += Math.sin(clock * 47) * shake * 0.45 * k; camera.position.y += Math.sin(clock * 59 + 1) * shake * 0.55 * k; if (!calm) camera.rotateZ(Math.sin(clock * 37) * shake * 0.0016); }
+    shake *= Math.exp(-dt * 5); shaker.move(camera, shake, dt, { metres: 0.6 * Math.min(1, dist / 100), turn: 0.003 });
   };
   $('down').addEventListener('pointerdown', () => { downTap = on; });      // a tap shorter than one picture still counts
   button.addEventListener('pointerdown', e => { e.preventDefault(); api.toggle(); }); button.addEventListener('click', e => { if (e.detail === 0) api.toggle(); });

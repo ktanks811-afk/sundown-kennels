@@ -1,4 +1,5 @@
 // The dojo: the home screen. Look at your ninja, try your forms, open the character creator, or practise against the rival.
+import { Shake } from './shake.js';
 import * as THREE from 'three';
 import { SIGNATURES } from './ninja-specials.js';
 import { creator } from './ninja-creator.js';
@@ -75,7 +76,7 @@ export function makeDojo(G) {
   // ---------- what happens on screen when a move lands or a form changes
   const star = new THREE.Shape(); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.2832, r = i % 2 ? 0.32 : (i % 4 ? 0.65 : 1); star[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
   const flashes = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.ShapeGeometry(star), new THREE.MeshBasicMaterial({ color: '#fffbe0', transparent: true, depthWrite: false, fog: false })); m.visible = false; m.userData = { t: 9, r: 0 }; m.renderOrder = 6; stage.scene.add(m); return m; });
-  let nf = 0, cardT = 0, push = 0, pushTo = 0, shake = 0, was = 1, clock = 0; const title = (a, b, s) => { card.querySelector('b').textContent = a; card.querySelector('span').textContent = b; card.classList.add('on'); cardT = s; };
+  const shaker = new Shake(), still = new THREE.Vector3(), turned = new THREE.Quaternion(); let nf = 0, cardT = 0, push = 0, pushTo = 0, shake = 0, was = 1, clock = 0; const title = (a, b, s) => { card.querySelector('b').textContent = a; card.querySelector('span').textContent = b; card.classList.add('on'); cardT = s; };
   // the signature attack with nobody to hit; also used in the open world
   G.castSpecial = (who, onHit) => { const el = who.form?.sig || who.form?.element || 'Ember', from = new THREE.Vector3(), dir = new THREE.Vector3(0, 0, 1).applyQuaternion(who.object.quaternion).setY(0).normalize(); palms(from); const floor = who.object.position.clone().addScaledVector(dir, 3.6); sound.special(el, 'cast'); fx.special(el, { from, to: floor.clone().setY(floor.y + 1.2), floor, colors: glowOf(), hit: (k, last) => { if (last || k > 0.35) { sound.special(el, 'land'); onHit?.(last); } } }); return el; };
   const showHit = ({ move, position }) => {
@@ -121,12 +122,12 @@ export function makeDojo(G) {
       }
       G.fusion.step(dt); drift(dt); controls.update(); push += (pushTo - push) * (1 - Math.exp(-dt * (pushTo < 0 ? 12 : 2.2))); shake *= Math.exp(-dt * 7);
       const zoom = 1 / (1 - push * (calm ? 0.4 : 1)); if (Math.abs(zoom - was) > 1e-4) { camera.zoom = zoom; camera.updateProjectionMatrix(); was = zoom; }
-      this.kick = [shake * 0.030 * Math.sin(clock * 61), shake * 0.030 * Math.sin(clock * 73 + 1)];
+      this.dt = dt;
     },
     // small star where a strike lands
     flash(dt, cam) { for (const f of flashes) { f.userData.t += dt; const u = f.userData.t / 0.16; f.visible = u < 1; f.scale.setScalar(0.08 + 0.30 * Math.sqrt(u)); f.material.opacity = Math.max(0, 1 - u); f.quaternion.copy(cam.quaternion); f.rotateZ(f.userData.r); } },
     // the low sun of the canyon, for the rays between the rocks (lens.js)
     get sun() { stage.sunset.k = (stage.lobby.group.visible ? 0.15 : 0.62) * (1 - 0.9 * stage.dark); return stage.sunset; },
-    draw() { const k = this.kick || [0, 0], f = fighting(); if (!f) { camera.position.x += k[0]; camera.position.y += k[1]; } renderer.render(stage.scene, camera); if (!f) { camera.position.x -= k[0]; camera.position.y -= k[1]; } },
+    draw() { const f = fighting(); if (!f) { still.copy(camera.position); turned.copy(camera.quaternion); shaker.move(camera, shake, this.dt || 0, { metres: 0.045 }); this.dt = 0; } renderer.render(stage.scene, camera); if (!f) { camera.position.copy(still); camera.quaternion.copy(turned); } },
   };
 }

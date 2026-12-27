@@ -3,6 +3,7 @@ import { holds } from './saves.js';
 import { emoteEnd, LYING } from './emotes.js';
 import { erupt, seal } from './race-arts.js';
 import { rivalLook } from './lineage.js';
+import { Shake } from './shake.js';
 import * as THREE from 'three';
 import { PUFF, smoke as vapour } from './cutout.js';
 import { gfx } from './gfx.js';
@@ -80,7 +81,7 @@ export async function makeExplore(G, saved) {
   const puff = (x, y, z, s, v, c) => { const i = dn++ % NP, d = DP[i]; d.p.set(x, y, z); d.v.set((Math.random() - 0.5) * v, Math.random() * v * 0.6, (Math.random() - 0.5) * v); d.t = 0; d.s = s; dust.setColorAt(i, DC.set(c)); dust.instanceColor.needsUpdate = true; };
 
   // ---------- the ninja. The body stays near the stage's origin at `seat`, and `base` says where that origin lies in the world, so cloth and effects never lose precision.
-  const Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0), seat = new THREE.Vector3(), base = new THREE.Vector3(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.Vector3(), dir = new THREE.Vector3(), eye = new THREE.Vector3(), slip = new THREE.Vector3(), slide = new THREE.Vector3(); let flips = 0, dist = 9, speed = 0, boosting = false, wake = 0, far = 0, shake = 0, tip = 0, clock = 0, acting = false, casting = 0, leaping = false, aside = 0;
+  const shaker = new Shake(), Z = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0), seat = new THREE.Vector3(), base = new THREE.Vector3(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.Vector3(), dir = new THREE.Vector3(), eye = new THREE.Vector3(), slip = new THREE.Vector3(), slide = new THREE.Vector3(); let flips = 0, dist = 9, speed = 0, boosting = false, wake = 0, far = 0, shake = 0, tip = 0, clock = 0, acting = false, casting = 0, leaping = false, aside = 0;
   const resting = () => !!emoting && hero.current === emoting && emoteEnd(emoting) === Infinity, busy = () => hero.transforming || acting && !hero.moves[hero.current].loop && !resting(), act = n => { if (busy() || resting()) return; acting = leaping = false; hero.rest = n; if (hero.current !== n) hero.play(n); };
   // the last blow of a special flies on, or tears the ground open, in the direction the player looks (scars.js). A level 1 form leaves a hole of 16 m, the last ones over 50
   const might = (n, level) => { const f = n.form, p = f ? f.race ? 0.35 + 0.65 * Math.min(1, f.rank / 30) : Math.min(1, f.level / 300) : level / 1200; return 15 + 38 * p ** 0.65; }, tints = n => [...(n.form?.glow || G.glow || ['#ffb050', '#ffffff'])];
@@ -156,7 +157,7 @@ export async function makeExplore(G, saved) {
   const chase = dt => {
     dist = damp(dist, (stride.on ? 13 + Math.min(speed, 270) * 0.022 : flying ? 9 + Math.min(speed, 270) * 0.024 : 6.8) * zoom * (camera.aspect < 0.8 ? 1.12 : 1) * (emoting ? 0.6 : 1), 4, dt); brow = damp(brow, emoting ? 1.25 : 1.9, 4, dt); const fov = (camera.aspect < 0.8 ? 68 : 58) + (calm ? 0 : clamp((speed - 60) / 210, 0, 1) * 18); if (Math.abs(fov - camera.fov) > 0.02) { camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); }
     /* beside a dummy the camera swings round, so the player does not hide it */ const cp = Math.cos(pitch), sp = Math.sin(pitch); aside = damp(aside, hall.near(pos, 3.2) ? 0.62 : 0, 3, dt); const cy = yaw + aside; dir.set(Math.sin(cy) * cp, sp, Math.cos(cy) * cp); slide.multiplyScalar(Math.exp(-dt * 7)); eye.copy(pos).add(slide); eye.y += brow; camera.position.copy(eye).addScaledVector(dir, -dist).y += dist * 0.09; ground(); peek(dt);
-    camera.lookAt(eye.x + dir.x * 40, eye.y + dir.y * 40, eye.z + dir.z * 40); if (!calm) camera.rotateZ(tip = damp(tip, -roll * 0.32, 5, dt)); shake *= Math.exp(-dt * 6); if (shake > 0.01) { camera.position.x += Math.sin(clock * 71) * shake * 0.2; camera.position.y += Math.sin(clock * 83) * shake * 0.2; }
+    camera.lookAt(eye.x + dir.x * 40, eye.y + dir.y * 40, eye.z + dir.z * 40); if (!calm) camera.rotateZ(tip = damp(tip, -roll * 0.32, 5, dt)); shake *= Math.exp(-dt * 6); shaker.move(camera, shake, dt, { metres: 0.22, turn: 0.008 });
   };
   const Q1 = new THREE.Quaternion(), S1 = new THREE.Vector3(), V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), effects = dt => {
     const k = calm ? 0 : clamp((speed - 70) / 160, 0, 1); lines.material.opacity = k * 0.5; lines.visible = k > 0.01; if (lines.visible) { dir.copy(vel).normalize(); Q1.setFromUnitVectors(Z, dir); S1.set(1, 1, 4 + k * 22); LP.forEach((p, i) => { p.z -= speed * dt * 0.9; if (p.z < -70) { p.set((Math.random() - 0.5) * 70, (Math.random() - 0.5) * 60, 60 + Math.random() * 40); if (Math.hypot(p.x, p.y) < 9) p.x += 14 * Math.sign(p.x || 1); } lines.setMatrixAt(i, DM.compose(V1.copy(p).applyQuaternion(Q1).add(pos), Q1, S1)); }); lines.instanceMatrix.needsUpdate = true; } pieces.step(dt); crack.step(dt); craters.step(dt);

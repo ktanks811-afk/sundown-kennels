@@ -6,6 +6,7 @@
 // With a recording (voice: { time, seek, wait }) the scene follows it instead: `from` is where in the recording a shot starts, end_ where the scene ends, lines are [from, to, who, text], and mouth and rate say how far mouths are open (tools/voice.py). Presses do nothing then, only Skip does.
 // In a script x is to the right and z leads away towards the landmark behind the ring, so the same picture works at every ring. face is in degrees, clockwise: 0 looks at the landmark, 90 to the right, 180 at the usual camera.
 // Cameras: face, body, over, two, around, free. Each returns (S, u, t, c) => sets c.p, c.l, c.fov and c.roll; u runs 0 to 1 through the shot.
+import { Shake } from './shake.js';
 import * as THREE from 'three';
 import { SkyShow } from './story-fx.js';
 import { CAST, act, dress, undress, pieces, levelOf, faceOf } from './story-cast.js';
@@ -57,7 +58,7 @@ class Actor {
 // ---------- the scene
 export class Scene {
   constructor(G, ui, o) {
-    this.G = G; this.ui = ui; this.o = o; this.north = o.north || 0; this.a = {}; this.shots = [...o.shots]; this.i = -1; this.t = 0; this.held = V(); this.kept = V(); this.c = { p: V(), l: V(), fov: 40, roll: 0, fresh: true }; this.jolt = 0; this.slow = 1; this.bag = {}; this.clock = 0; this.quiet = false; this.over = false; this.lead = o.lead || 1; this.eyes = {}; this.waited = 0; this.finger = null; this.stick = [0, 0]; this.drawn = 0;
+    this.G = G; this.ui = ui; this.o = o; this.north = o.north || 0; this.a = {}; this.shots = [...o.shots]; this.i = -1; this.t = 0; this.held = V(); this.kept = V(); this.c = { p: V(), l: V(), fov: 40, roll: 0, fresh: true }; this.jolt = 0; this.quake = new Shake(); this.slow = 1; this.bag = {}; this.clock = 0; this.quiet = false; this.over = false; this.lead = o.lead || 1; this.eyes = {}; this.waited = 0; this.finger = null; this.stick = [0, 0]; this.drawn = 0;
     if (o.voice) this.shots = o.shots.map((s, i) => ({ ...s, d: (o.shots[i + 1]?.from ?? o.end_) - s.from }));
     this.sky = new SkyShow(G.stage.scene, G.calm); const free = [...G.explore.camps.crew]; for (const [id, part] of Object.entries(o.cast)) { const n = part === 'hero' ? G.hero : part === 'rival' ? G.rival : free[part]; this.a[id] = new Actor(this, id, n); }
   }
@@ -121,7 +122,7 @@ export class Scene {
     if (this.o.lines) this.speak();
     for (const k in this.a) this.a[k].step(h); G.fx.update(h); this.sky.tall = G.view.h; const s = this.shot || this.last; this.last = s; if (s?.cam) { s.cam(this, clamp(this.t / this.d), this.t, c); c.fresh = false; }
     // a hand held camera breathes a little
-    const q = G.calm ? 0 : 0.012 * (c.fov / 30); camera.position.copy(c.p); camera.position.x += q * Math.sin(this.clock * 0.9); camera.position.y += q * Math.sin(this.clock * 1.27 + 1); v1.copy(c.l); this.jolt *= Math.exp(-dt * 5.5); if (this.jolt > 0.01) { v1.x += this.jolt * 0.05 * Math.sin(this.clock * 67); v1.y += this.jolt * 0.05 * Math.sin(this.clock * 79 + 1); } camera.up.set(0, 1, 0); camera.lookAt(v1); if (c.roll) camera.rotateZ(c.roll * D); { const fov = c.fov * WIDE; if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); } }
+    const q = G.calm ? 0 : 0.012 * (c.fov / 30); camera.position.copy(c.p); camera.position.x += q * Math.sin(this.clock * 0.9); camera.position.y += q * Math.sin(this.clock * 1.27 + 1); v1.copy(c.l); this.jolt *= Math.exp(-dt * 5.5); camera.up.set(0, 1, 0); camera.lookAt(v1); this.quake.move(camera, this.jolt, dt, { metres: 0.03, turn: 0.012 }); if (c.roll) camera.rotateZ(c.roll * D); { const fov = c.fov * WIDE; if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); } }
     if (this.shot?.trace && !this.over) { camera.updateMatrixWorld(); this.draw(dt, camera); }
     if (this.hands) { const [w, l, up] = this.hands; if (l.gone) this.hands = null; else if (!l.end) this.bone(w, 'RightFingers1', l.at).y += up; }
     this.sky.step(h || dt, camera); const U = G.explore.world.uniforms.stars; U.value += (this.wantStars - U.value) * (1 - Math.exp(-dt * 1.8)); s?.tick?.(this, h, this.t);
