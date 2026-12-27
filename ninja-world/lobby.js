@@ -24,7 +24,8 @@ export function makeLobby(scene) {
     vertexShader: 'varying vec3 d;void main(){vec4 w=modelMatrix*vec4(position,1.);d=w.xyz-cameraPosition;gl_Position=projectionMatrix*viewMatrix*w;}',
     fragmentShader: `uniform sampler2D ahead,round;uniform float p;uniform vec3 tone;varying vec3 d;void main(){vec3 n=normalize(d);float a=mod(atan(n.x,n.z)-(${AHEAD.toFixed(4)})+9.42478,6.28319)-3.14159,e=asin(clamp(n.y,-1.,1.))-(${RISE.toFixed(4)});a=-a;
       vec2 q=vec2(a/1.81514+.5,(e+.34907)/.76794),b=smoothstep(vec2(0.),vec2(.07),min(q,1.-q));
-      float k=b.x*b.y;vec3 c=k<1.?textureLod(round,vec2(a/6.28319+.5,clamp((e+.69813)/1.39626,.002,.998)),0.).rgb:vec3(0.);if(k>0.)c=mix(c,textureLod(ahead,q,0.).rgb,k);c=mix(c,vec3(.10,.30,.14),smoothstep(-.62,-1.,e));
+      float k=b.x*b.y;vec3 c=k<1.?textureLod(round,vec2(a/6.28319+.5,clamp((e+.69813)/1.39626,.002,.998)),0.).rgb:vec3(0.);if(k>0.)c=mix(c,textureLod(ahead,q,0.).rgb,k);c=mix(c,vec3(.10,.30,.14),smoothstep(-.62,-1.,e));c=mix(c,vec3(.10,.42,.62),smoothstep(.46,.68,e));      // over the picture: open sky, for the free cam
+     
       // powering up turns the day into a storm in the colour of the player's element
       float l=dot(c,vec3(.3,.59,.11));gl_FragColor=vec4(mix(c,mix(vec3(l),c,.5)*vec3(.20,.21,.36)+tone*.10*(.3+l),p*.92),1.);}` })); view.renderOrder = 10; group.add(view);      // after everything solid, so that nothing is painted twice
 

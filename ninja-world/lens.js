@@ -37,6 +37,8 @@ export function makeLens(renderer) {
   // quarter size: the open sky round the sun, without what stands or floats in front of it. Then everything is smeared away from the sun, twice, so that eight looks count as sixty-four
   const mVeil = mat({ dMap: shot.depthTexture, cMap: null, P: new THREE.Vector4(), Q: new THREE.Vector2(), sun: new THREE.Vector4(), far_: 1, cK: 0 }, DEPTH + `uniform sampler2D cMap;uniform vec4 sun;uniform float far_,cK;void main(){vec2 q=(v-sun.xy)*vec2(sun.z,1.);float r=dot(q,q),o=exp(-r*9.)*.8+exp(-r*90.);if(o<.004){gl_FragColor=vec4(0.);return;}o*=smoothstep(far_*.7,far_,abs(far(v)));if(cK>0.)o*=1.-.94*smoothstep(.05,.75,texture2D(cMap,v).g);gl_FragColor=vec4(o,0.,0.,1.);}`);
   const mRay = mat({ tMap: null, sun: new THREE.Vector4(), len: 1, fall: 1 }, `uniform sampler2D tMap;uniform vec4 sun;uniform float len,fall;void main(){vec2 dt=(sun.xy-v)*len/8.,u=v+dt*.5;float s=0.,k=1.,w=0.;for(int i=0;i<8;i++){s+=texture2D(tMap,clamp(u,.001,.999)).r*k;w+=k;k*=fall;u+=dt;}gl_FragColor=vec4(s/w,0.,0.,1.);}`);
+  // how far away everything in the last picture is, written into colours, for the free cam (freecam.js)
+  const mFar = mat({ dMap: shot.depthTexture, P: new THREE.Vector4(), Q: new THREE.Vector2() }, DEPTH + PACK + 'void main(){gl_FragColor=vec4(pk(abs(far(v))),0.,1.);}');
   // eighth size: lights that are small from top to bottom, drawn out to both sides
   const mEdge = mat({ tMap: glow[0].texture, px: new THREE.Vector2() }, 'uniform sampler2D tMap;uniform vec2 px;void main(){vec3 c=texture2D(tMap,v).rgb,o=max(texture2D(tMap,v+vec2(0.,px.y*7.)).rgb,texture2D(tMap,v-vec2(0.,px.y*7.)).rgb);c=max(c-o*.8-.10,0.);gl_FragColor=vec4(min(c,2.),1.);}');
   const mLine = mat({ tMap: null, step_: 1 }, 'uniform sampler2D tMap;uniform float step_;void main(){vec3 c=vec3(0.);float w=0.;for(int i=-4;i<5;i++){float k=exp(-abs(float(i))*.42);c+=texture2D(tMap,v+vec2(float(i)*step_,0.)).rgb*k;w+=k;}gl_FragColor=vec4(c/w,1.);}');
@@ -59,7 +61,10 @@ export function makeLens(renderer) {
   const at = new THREE.Vector4(), to = new THREE.Vector3(), pass = (m, to) => { sheet.material = m; renderer.setRenderTarget(to); renderer.render(page, flat); };
   const fit = () => { renderer.getDrawingBufferSize(size); const { x: w, y: h } = size; if (shot.width === w && shot.height === h) return; const d = n => [Math.max(2, Math.ceil(w / n)), Math.max(2, Math.ceil(h / n))]; shot.setSize(w, h); ao.setSize(...d(2)); ao2.setSize(...d(2)); glow.forEach((g, i) => g.setSize(...d(4 << i))); veil.forEach(g => g.setSize(...d(4))); line.forEach(g => g.setSize(...d(8))); rise.forEach((g, i) => g.setSize(...d(4 << i))); };
   const api = {
-    get quality() { return broken ? 0 : quality; }, set quality(q) { quality = q; }, get on() { return on; }, targets: { shot, ao, ao2, glow, rise, veil, line, film: film.target }, film,
+    get quality() { return broken ? 0 : quality; }, set quality(q) { quality = q; }, get on() { return on; }, 
+    // the logarithm of the distance, log2(metres + 1), for w x h dots from the top left, right after a picture was drawn. null where the lens does not work
+    depth(w, h) { if (!api.quality) return null; const to = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }), b = new Uint8Array(w * h * 4), d = new Float32Array(w * h), clear = renderer.autoClear; renderer.autoClear = false; pass(mFar, to); renderer.readRenderTargetPixels(to, 0, 0, w, h, b); renderer.setRenderTarget(null); renderer.autoClear = clear; to.dispose(); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((h - 1 - y) * w + x) * 4; d[y * w + x] = (b[i] + b[i + 1] / 255) / 255 * 15; } return { w, h, d }; }, still: false,
+    targets: { shot, ao, ao2, glow, rise, veil, line, film: film.target }, film,
     begin() {
       if (!api.quality) return; fit(); renderer.setRenderTarget(shot);
       // a phone whose graphics cannot do this gets the picture as it was before
@@ -68,7 +73,7 @@ export function makeLens(renderer) {
     },
     end(camera, { glow: g = 1, grade = null, sun = null, plate = false } = {}) {
       if (!on) return; hold = false; const clear = renderer.autoClear, shade = renderer.shadowMap.autoUpdate; renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(shot); renderer.render(empty, flat); on = false; fresh();
-      const e = camera.projectionMatrix.elements, dark = quality > 1; for (const m of [mAO, mVeil, mEnd]) { m.uniforms.P.value.set(e[0], e[5], e[8], e[9]); m.uniforms.Q.value.set(e[10], e[14]); }
+      const e = camera.projectionMatrix.elements, dark = quality > 1; for (const m of [mAO, mVeil, mEnd, mFar]) { m.uniforms.P.value.set(e[0], e[5], e[8], e[9]); m.uniforms.Q.value.set(e[10], e[14]); }
       if (dark) { mAO.uniforms.px.value.set(1 / size.x, 1 / size.y); pass(mAO, ao); pass(mSoft, ao2); }
       mPick.uniforms.px.value.set(1 / size.x, 1 / size.y); pass(mPick, glow[0]); for (let i = 1; i < 4; i++) { mDown.uniforms.tMap.value = glow[i - 1].texture; mDown.uniforms.px.value.set(1 / glow[i - 1].width, 1 / glow[i - 1].height); pass(mDown, glow[i]); }
       let from = glow[3]; for (let i = 2; i >= 0; i--) { const u = mUp.uniforms; u.tMap.value = from.texture; u.own.value = glow[i].texture; u.px.value.set(1 / from.width, 1 / from.height); u.k.value = 0.9; pass(mUp, rise[i]); from = rise[i]; }
