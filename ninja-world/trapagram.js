@@ -28,6 +28,9 @@ export function makeTrapagram(G) {
   let which = 'feed', open = null, player = null, L = [], who = null, talk = [], turn = 0, sure = '', more = '', end = false, loading = false, news = null, fresh = 0, seen = '';
   const btn = (text, onclick, className = 'tbtn', extra = {}) => el('button', { type: 'button', textContent: text, onclick, className, ...extra }), tell = t => { say.textContent = t || ''; }, oops = e => { console.warn(e.message); tell(/ 404/.test(e.message) ? 'Trapagram opens soon.' : 'No connection. Check your internet, then try again.'); };
   const db = (fn, body, opt) => { const s = session(); return s ? call(fn, { p_token: s.token, ...body }, opt) : Promise.resolve({ error: 'session' }); };
+  // the tab stays away until the database has Trapagram (server/trapagram.sql); once it was seen there, this phone remembers
+  let there = false; try { there = localStorage.getItem('ninja-trap-there') === '1'; } catch {}
+  const knock = async () => { if (there || self.__accounts === false) return; try { await call('nw_trap', { p_token: '', p_what: 'count' }); } catch { return; } there = true; try { localStorage.setItem('ninja-trap-there', '1'); } catch {} api.onThere?.(); };
   const count = n => { if (!Number.isFinite(+n)) return; fresh = +n; api.onNews?.(fresh); };
   const ago = at => { const s = Math.max(0, Date.now() / 1000 - at); return s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : s < 172800 ? 'yesterday' : `${Math.floor(s / 86400)} days ago`; }, many = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 
@@ -94,11 +97,11 @@ export function makeTrapagram(G) {
       : loading || !done ? [] : [which === 'all' ? none('Nobody has posted yet. Be the first.') : none('Follow players and their pictures show up here.', btn('Explore', () => api.onGo?.('all'), 'tbtn go'))])); list.scrollTop = seen === k ? y : 0; seen = k; if (!locked && loading && !L.length && !news) tell('One moment'); else if (say.textContent === 'One moment') tell('');
   };
   const api = {
-    get fresh() { return fresh; }, onNews: null, onGo: null, drawing: false, ready: () => !!session(), home() { open = player = null; who = null; L = []; news = null; done = false; more = sure = ''; which = ''; },
+    get fresh() { return fresh; }, get there() { return there; }, onThere: null, onNews: null, onGo: null, drawing: false, ready: () => !!session(), home() { open = player = null; who = null; L = []; news = null; done = false; more = sure = ''; which = ''; },
     part(k) { if (k !== which) { which = k; open = player = null; who = null; L = []; news = null; done = false; more = sure = ''; turn++; load(); } api.drawing = true; paint(); api.drawing = false; return root; },
     post: o => db('nw_trap_post', { p_pic: o.pic, p_small: o.small, p_w: o.w, p_h: o.h, p_words: o.words, p_place: o.place }, { wait: 45000 }),
     posted() { api.home(); api.onGo?.('feed'); },
-    async peek() { if (!session()) return; try { const r = await db('nw_trap', { p_what: 'count' }); if (!r.error) count(r.new); } catch {} },
+    async peek() { await knock(); if (!there || !session()) return; try { const r = await db('nw_trap', { p_what: 'count' }); if (!r.error) count(r.new); } catch {} },
   };
   return api;
 }
