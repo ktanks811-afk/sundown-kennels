@@ -10,6 +10,7 @@
 //   events.target(pos, reach)               the meteor's core as something to hit, events.knock(target, points) hits it
 // Each player has their own events: they are not shared online. How many were finished is saved as `events` in ninja-game-v1.
 import * as THREE from 'three';
+import { PUFF, smoke as vapour } from './cutout.js';
 import { Kit, propMaterial, xf } from './kit.js';
 import { FORMS } from './ninja-fighter.js';
 import { PURSE } from './armory.js';
@@ -34,8 +35,8 @@ export function makeEvents(G, W) {
   const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }, view = 'gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);';
   const NOISE = 'float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}';
 
-  // ---------- round cartoon clouds for smoke, dust and steam: lit from above in two flat tones
-  const NC = 170, cloud = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 3), new THREE.ShaderMaterial({ transparent: true, depthWrite: true, uniforms: { fogC: world.uniforms.hor, amb: world.uniforms.amb }, vertexShader: 'varying vec3 n,c;varying float d;void main(){n=normalize(mat3(instanceMatrix)*normal);c=instanceColor;vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);d=-p.z;gl_Position=projectionMatrix*p;}', fragmentShader: 'uniform vec3 fogC;uniform float amb;varying vec3 n,c;varying float d;void main(){vec3 k=c*(.66+.20*smoothstep(-.42,-.28,n.y)+.26*smoothstep(.10,.24,n.y))*mix(.55,1.,amb);gl_FragColor=vec4(mix(k,fogC,1.-exp(-d*d*1.6e-7)),1.);\n#include <colorspace_fragment>\n}' }), NC), CP = Array.from({ length: NC }, () => ({ t: 9, life: 1, p: V(), v: V(), s: 1, g: 0 })); cloud.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(NC * 3).fill(1), 3); cloud.frustumCulled = false; cloud.count = 0; scene.add(cloud);
+  // ---------- clouds for smoke, dust and steam: plume.js gives them a body
+  const NC = 170, cloud = new THREE.InstancedMesh(PUFF, vapour({ opacity: 0.95, fog: false }), NC), CP = Array.from({ length: NC }, () => ({ t: 9, life: 1, p: V(), v: V(), s: 1, g: 0 })); cloud.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(NC * 3).fill(1), 3); cloud.frustumCulled = false; cloud.count = 0; scene.add(cloud);
   let ci = 0; const C1 = new THREE.Color(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = V(), P = V(), D = V();
   const smoke = (x, y, z, s, life, color, vx = 0, vy = 3, vz = 0, g = 0) => { const i = ci++ % NC, c = CP[i]; c.t = 0; c.life = life; c.s = s; c.g = g; c.p.set(x, y, z); c.v.set(vx, vy, vz); cloud.setColorAt(i, C1.set(color)); cloud.instanceColor.needsUpdate = true; c.live = true; };
   const clouds = dt => { let any = false; Q.identity(); CP.forEach((c, i) => { if ((c.t += dt) < c.life) { any = true; c.v.y += c.g * dt; c.p.addScaledVector(c.v, dt); c.v.multiplyScalar(Math.exp(-dt * 0.9)); const u = c.t / c.life; S.setScalar(c.s * (0.35 + 0.9 * ease(u * 1.6)) * (1 - u ** 3)); } else S.setScalar(0); cloud.setMatrixAt(i, M.compose(c.p, Q, S)); }); cloud.count = any ? NC : 0; if (any) cloud.instanceMatrix.needsUpdate = true; };

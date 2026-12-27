@@ -113,7 +113,7 @@ export function makeScars(G, W) {
     cloud(p, r, 34); for (let i = 0; i < 9; i++) fx.smoke(p.x + (R() - 0.5) * r * 0.5, p.y + i * r * 0.14, p.z + (R() - 0.5) * r * 0.5, r * (0.11 + R() * 0.12), 2.6, wet ? '#eef8ff' : i % 2 ? '#7a666a' : '#5a4a52', 0, r * (0.32 + i * 0.035), 0);
     pieces.burst(p.clone().setY(p.y + 1), wet ? ['#e8f8ff', '#9fdcf0'] : [tone, '#6a5048', '#4a3a40'], { n: 46, size: 0.03 * r + 0.25, speed: r * 0.9, up: r * 0.8, life: 2.4 }); sound.play('impact', { level: 300 * Math.max(0.2, loud) }); if (loud > 0.3) sound.play('crash'); W.shakeBy(2.6 * k * near(p, 60 + r * 9)); if (near(p, 500) > 0) motion.burst(colors[0], 0.6);
   };
-  const splash = (p, r) => { for (let i = 0; i < 12; i++) { const w = i / 12 * TAU; fx.smoke(p.x + Math.cos(w) * r * 0.4, 0.6, p.z + Math.sin(w) * r * 0.4, r * (0.12 + R() * 0.1), 1.1, i % 2 ? '#ffffff' : '#cfeefa', Math.cos(w) * r * 0.7, r * (0.5 + R() * 0.6), Math.sin(w) * r * 0.7, -r * 1.1); } };
+  const splash = (p, r) => { world.ripple?.(p.x, p.z, r * 0.6, 1.2); for (let i = 0; i < 12; i++) { const w = i / 12 * TAU; fx.smoke(p.x + Math.cos(w) * r * 0.4, 0.6, p.z + Math.sin(w) * r * 0.4, r * (0.12 + R() * 0.1), 1.1, i % 2 ? '#ffffff' : '#cfeefa', Math.cos(w) * r * 0.7, r * (0.5 + R() * 0.6), Math.sin(w) * r * 0.7, -r * 1.1); } };
 
   // ---------- a line torn into the ground, wherever its head goes
   const drag = (r, d, colors) => {
