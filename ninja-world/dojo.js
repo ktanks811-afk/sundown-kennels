@@ -125,6 +125,8 @@ export function makeDojo(G) {
     },
     // small star where a strike lands
     flash(dt, cam) { for (const f of flashes) { f.userData.t += dt; const u = f.userData.t / 0.16; f.visible = u < 1; f.scale.setScalar(0.08 + 0.30 * Math.sqrt(u)); f.material.opacity = Math.max(0, 1 - u); f.quaternion.copy(cam.quaternion); f.rotateZ(f.userData.r); } },
+    // the low sun of the canyon, for the rays between the rocks (lens.js)
+    get sun() { stage.sunset.k = 0.62 * (1 - 0.9 * stage.dark); return stage.sunset; },
     draw() { const k = this.kick || [0, 0], f = fighting(); if (!f) { camera.position.x += k[0]; camera.position.y += k[1]; } renderer.render(stage.scene, camera); if (!f) { camera.position.x -= k[0]; camera.position.y -= k[1]; } },
   };
 }

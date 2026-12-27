@@ -45,7 +45,7 @@ export function makeStage() {
   const ground = new THREE.Group(); scene.add(ground);
   let dark = 0, clock = 0; const earth = [groundMat, rockMat].map(m => [m, m.color.clone(), m.color.clone().multiplyScalar(0.30)]), c1 = new THREE.Color().setRGB(1, 0.74, 0.42), c2 = new THREE.Color(), tone = new THREE.Color('#35e0e6');
   return {
-    scene, ground, rocks: spires, broken(r) { if (r.o) r.o.visible = false; }, mend() { for (const r of this.rocks) r.o.visible = true; }, sun, hemi, tone, catcher, shadowSize, get dark() { return dark; },
+    scene, sunset: { dir: new THREE.Vector3(-0.42, 0.10, -0.90).normalize(), color: new THREE.Color('#ffc27a'), k: 0, clouds: null, sky: 62 }, ground, rocks: spires, broken(r) { if (r.o) r.o.visible = false; }, mend() { for (const r of this.rocks) r.o.visible = true; }, sun, hemi, tone, catcher, shadowSize, get dark() { return dark; },
     // the canyon and its light. at: middle of the action, hero: position the loose rocks stay around, deep: 0 to 1 darkness
     dojo(dt, { at, hero, deep, fighting, camera, glow, life = 0, tall = 700 }) {
       clock += dt; ray.set(glow?.[0] || '#ffd060'); alive += (life - alive) * (1 - Math.exp(-dt * 2)); sky.material.uniforms.t.value = clock; sky.material.uniforms.ray.value.lerp(ray, 1 - Math.exp(-dt * 3)); { const m = motes.material.uniforms; m.t.value = clock; m.tall.value = tall; m.k.value = alive; m.c.value.lerp(ray, 1 - Math.exp(-dt * 3)); motes.position.copy(at); } canyon.visible = true; catcher.visible = false; dark += (deep - dark) * (1 - Math.exp(-dt * 4)); const u = sky.material.uniforms; u.p.value = dark; u.tone.value.lerp(tone, 1 - Math.exp(-dt * 3)); c2.setRGB(0.10, 0.11, 0.20).lerp(u.tone.value, 0.16);

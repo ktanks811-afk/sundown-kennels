@@ -45,7 +45,7 @@ export function bark(k, pts, { seg = 8, rings = 8, lo = '#5a3d30', hi = '#7d5a40
 export function stone(k, r, x, y, z, { seed = 1, s = [1, 1, 1], cuts = 11, detail = 2, lo = '#8a8a8a', hi = '#ffffff', tint = 1, turn = 0 } = {}) {
   const q = rng(seed), planes = Array.from({ length: cuts }, (_, i) => { const u = 1 - 2 * (i + 0.5) / cuts, w = i * 2.39996 + q() * 0.9, h = Math.sqrt(1 - u * u); return [V(Math.cos(w) * h, u * 0.9 + 0.1 * q(), Math.sin(w) * h).normalize(), 0.70 + q() * 0.20]; }), g = new THREE.IcosahedronGeometry(1, detail), P = g.attributes.position, p = V(), a = lin(lo), b = lin(hi), c = Math.cos(turn), S = Math.sin(turn);
   const at = i => { p.fromBufferAttribute(P, i); let far = 1; for (const [n, d] of planes) { const e = p.dot(n); if (e > 1e-3) far = Math.min(far, d / e); } p.multiplyScalar(far * (1 + 0.02 * wave(p.x * 2, p.y * 2, p.z * 2, seed))); const X = p.x * r * s[0], Z = p.z * r * s[2]; return [x + X * c + Z * S, y + p.y * r * s[1], z - X * S + Z * c]; };
-  for (let i = 0; i < P.count; i += 3) { const T = [at(i), at(i + 1), at(i + 2)], up = nn.crossVectors(e1.set(T[1][0] - T[0][0], T[1][1] - T[0][1], T[1][2] - T[0][2]), e2.set(T[2][0] - T[0][0], T[2][1] - T[0][1], T[2][2] - T[0][2])).normalize().y, f = Math.min(1, Math.max(0, up * 0.5 + 0.5)) ** 0.9 * (0.94 + 0.12 * Math.abs(Math.sin(Math.round(up * 5) * 7.1 + Math.round(nn.x * 3) * 3.7))); tri(k, T, mix(a, b, f), tint); }
+  for (let i = 0; i < P.count; i += 3) { const T = [at(i), at(i + 1), at(i + 2)], up = nn.crossVectors(e1.set(T[1][0] - T[0][0], T[1][1] - T[0][1], T[1][2] - T[0][2]), e2.set(T[2][0] - T[0][0], T[2][1] - T[0][1], T[2][2] - T[0][2])).normalize().y, f = Math.min(1, Math.max(0, up * 0.5 + 0.5)) ** 0.9 * (0.94 + 0.12 * Math.abs(Math.sin(Math.round(up * 5) * 7.1 + Math.round(nn.x * 3) * 3.7))); tri(k, T, mix(a, b, f), tint === 1 ? 0.998 : tint); }      // not quite 1: it takes the colour of its copy, but it is no leaf (kit.js)
 }
 // a leaf or blade that bends over: seen from both sides
 export const blade = (k, x, y, z, w, len, wide, up, droop, lo, hi, { seg = 2, tint = 1, both = true } = {}) => {
@@ -114,6 +114,17 @@ export function flora() {
     drift: make('l.drift', k => { for (const [x, z, r, h] of [[0, 0, 1.2, 0.34], [0.9, 0.5, 0.8, 0.24]]) k.add(new THREE.SphereGeometry(1, 10, 4, 0, TAU, 0, Math.PI / 2), '#dcebf8', xf(x, -0.05, z, 0.5, [r * 1.3, h, r]), { smooth: true, top: '#ffffff' }); }),
     coal: make('l.coal', k => { stone(k, 0.42, 0, 0.05, 0, { seed: 41, s: [1.3, 0.7, 1], detail: 1, tint: 0, lo: '#1e151b', hi: '#4d3a42' }); stone(k, 0.26, 0.55, 0.02, 0.2, { seed: 42, detail: 1, tint: 0, lo: '#1e151b', hi: '#4d3a42' }); for (const [x, z, w] of [[0.3, 0.3, 0.2], [-0.4, 0.25, 1.4], [0.1, -0.42, 2.7]]) k.add(new THREE.OctahedronGeometry(0.12, 0), '#ff6a1f', xf(x, 0.03, z, w, [2.2, 0.35, 0.7]), { tint: -1, top: '#ffd06a' }); }),
     spark: make('l.spark', k => { for (const [x, z, h, a, b] of [[0, 0, 0.75, 0.1, 0.15], [0.22, 0.1, 0.5, -0.4, 0.3], [-0.2, 0.14, 0.42, 0.3, -0.5]]) crystal(k, x, z, h, 0.09, a, b, '#6a45e0', '#fbe8ff', -0.05); }),
+    // a young tree: every branch splits into three smaller ones, each time (a fractal), and leaves stand on the last ones
+    sapling: make('l.sapling', k => {
+      const r = rng(23), grow = (x, y, z, w, up, len, n) => {
+        const c = Math.cos(up) * len, X = x + Math.cos(w) * c, Y = y + Math.sin(up) * len, Z = z + Math.sin(w) * c, t = 0.012 + 0.017 * n; bark(k, [[x, y, z, t], [(x + X) / 2 + 0.05 * len * (r() - 0.5), (y + Y) / 2, (z + Z) / 2, t * 0.8], [X, Y, Z, t * 0.6]], { seg: 3, rings: 2, lo: '#5a4030', hi: '#8a6446', ridge: 0 });
+        if (!n) { for (let i = 0; i < 5; i++) blade(k, X, Y, Z, w + i * 1.257 + r(), 0.26 + r() * 0.12, 0.09, 0.5 - i * 0.12, 0.10, '#9a9a9a', '#ffffff', { seg: 1 }); return; }
+        const a = r() * 6; for (let i = 0; i < 3; i++) grow(X, Y, Z, a + i * 2.094 + r() * 0.5, Math.max(0.35, up - 0.35 - r() * 0.35), len * (0.62 + r() * 0.12), n - 1);
+      }; grow(0, -0.05, 0, 0.4, 1.45, 0.75, 2); }),
+    // tall spikes of flowers, set round the stem in the spiral that real ones follow (137.5 degrees)
+    bloom: make('l.bloom', k => { const r = rng(29); for (let i = 0; i < 4; i++) {
+      const a = i * 1.9, q = 0.10 + i * 0.09, x = Math.cos(a) * q, z = Math.sin(a) * q, h = 0.75 + r() * 0.45; blade(k, x, 0, z, a, h, 0.03, 1.5, 0, '#3f8a34', '#69b04a', { seg: 1, tint: 0 }); for (let j = 0; j < 3; j++) blade(k, x, 0.02, z, a + j * 2.1, 0.38, 0.06, 0.9, 0.16, '#3f8a34', '#7cc45a', { tint: 0 });
+      for (let j = 0; j < 13; j++) { const t = j / 13; blade(k, x, h * (0.50 + 0.52 * t), z, j * 2.39996, 0.15 * (1 - t * 0.6), 0.10 * (1 - t * 0.5), 0.55, 0.03, '#b8b8b8', '#ffffff', { seg: 1 }); } } }),
     reed: make('l.reed', k => { const r = rng(9); for (let i = 0; i < 9; i++) { const a = i * 2.4, d = 0.12 * Math.sqrt(i); blade(k, Math.cos(a) * d, 0, Math.sin(a) * d, a, 1.3 + r() * 0.8, 0.06, 1.35, 0.25 + r() * 0.25, '#777777', '#ffffff', { seg: 3 }); } for (const [x, z] of [[0.1, 0.1], [-0.2, 0.15]]) { k.cyl(0.02, 0.025, 1.7, 3, '#7f9a4a', x, 0, z); k.cyl(0.055, 0.055, 0.4, 5, '#6b4326', x, 1.55, z); } }),
   };
 

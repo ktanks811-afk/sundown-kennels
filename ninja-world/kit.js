@@ -41,26 +41,34 @@ export class Kit {
 // swap: 1 only nearer than uniforms.swap, -1 only farther: the detailed and the plain copy of one thing.
 // tall: it throws its own long shadow in the picture of the whole land (light.js), so it must not stand in it.
 export function propMaterial({ near = 0, far = 0, wind = 0, uniforms = {}, side = THREE.FrontSide, tall = false, swap = 0 } = {}) {
+  const leafy = wind || tall || near;      // these draw trees and bushes: what has a tint of 1 there is a leaf (stone has 0.998, flora.js)
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, side }); m.userData.prop = true;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, LU, GU, uniforms);
-    s.vertexShader = 'attribute float tint;varying float vGlow;varying vec3 vAt;uniform float time' + (swap ? ',swap' : '') + ';uniform vec3 origin;\n' + s.vertexShader.replace('#include <color_vertex>', `vGlow = tint < 0. ? 1. : 0.; vColor = vec4(color, 1.);
+    s.vertexShader = 'attribute float tint;varying float vGlow,vLeaf;varying vec3 vAt;uniform float time' + (swap ? ',swap' : '') + ';uniform vec3 origin;\n' + s.vertexShader.replace('#include <color_vertex>', `vGlow = tint < 0. ? 1. : 0.; vColor = vec4(color, 1.); vLeaf = ${leafy ? 'step(.9985, tint)' : '0.'};
       #ifdef USE_INSTANCING_COLOR
       vColor.rgb *= mix(vec3(1.), instanceColor.rgb, max(tint, 0.));
+      ${leafy ? `{ vec2 q = instanceMatrix[3].xz; float v = sin(q.x * .021 + sin(q.y * .017) * 2.) * sin(q.y * .019 + sin(q.x * .013) * 1.7) * .5 + .5, h = fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); vColor.rgb *= mix(vec3(1.), mix(vec3(.84, .98, 1.03), vec3(1.24, 1.07, .66), clamp(v * .75 + h * .45 - .1, 0., 1.)), vLeaf * .8); }` : ''}
       #endif`).replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
       { vec3 at = instanceMatrix[3].xyz; float d = distance(at.xz, cameraPosition.xz);
         ${far ? `transformed *= 1. - smoothstep(${(far * 0.86).toFixed(1)}, ${far.toFixed(1)}, d);` : ''} ${near ? `transformed *= smoothstep(${(near * 0.86).toFixed(1)}, ${near.toFixed(1)}, d);` : ''}
-        ${swap ? `if (d ${swap > 0 ? '>=' : '<'} swap) transformed *= 0.;` : ''} ${wind ? `float w = position.y * position.y * ${wind.toFixed(4)}; transformed.x += w * sin(time * 1.7 + at.x * .05 + at.z * .03); transformed.z += w * .6 * sin(time * 1.3 + at.z * .06);` : ''} }
+        ${swap ? `if (d ${swap > 0 ? '>=' : '<'} swap) transformed *= 0.;` : ''} ${wind ? `float w = position.y * position.y * ${wind.toFixed(4)}; transformed.x += w * sin(time * 1.7 + at.x * .05 + at.z * .03); transformed.z += w * .6 * sin(time * 1.3 + at.z * .06);
+          // leaves tremble on their own, more when a gust runs through
+          if (vLeaf > .5 && d < 130.) { float g = sin(time * .7 + at.x * .021 + at.z * .013); transformed += vec3(sin(time * 4.1 + position.y * 3.3 + position.z * 2.1), .7 * sin(time * 5.3 + position.x * 3.7), sin(time * 3.7 + position.x * 2.9 + position.y)) * ${wind > 0.05 ? '.012' : '.035'} * (.6 + g * g); }` : ''} }
       #endif`).replace('#include <project_vertex>', `#include <project_vertex>
       { vec4 q = vec4(transformed, 1.);
       #ifdef USE_INSTANCING
       q = instanceMatrix * q;
       #endif
       vAt = (modelMatrix * q).xyz + origin; }`);
-    s.fragmentShader = `varying float vGlow;varying vec3 vAt;uniform float time;uniform vec3 sunDir,sunCol;${NOISE}\n${LIGHT}\n${GLEAM}\n${MIST}\n${BUMP}\n${WORLDLY}\nfloat propSun=1.;\n` + s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+    s.fragmentShader = `varying float vGlow,vLeaf;varying vec3 vAt;uniform float time;uniform vec3 sunDir,sunCol;${NOISE}\n${LIGHT}\n${GLEAM}\n${MIST}\n${BUMP}\n${WORLDLY}\nfloat propSun=1.;\n` + s.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { /* bright plaster and paint stay smooth */ float far_ = length(vViewPosition), k = (1. - smoothstep(25., 150., far_)) * (1. - vGlow); if (k > .01) { vec3 p = vAt * 1.6; k *= 1. - smoothstep(.10, .45, length(fwidth(p))); k *= 1. - .72 * smoothstep(.34, .66, dot(diffuseColor.rgb, vec3(.3, .6, .1))); float h = ns(p.xz + p.y * .6) + .55 * ns(p.zy * 2.3 + p.x) + .22 * ns(p.yx * 3.7 + p.z * 3.1); normal = bumped(normal, -vViewPosition, h, .085 * k); diffuseColor.rgb *= 1. + k * .22 * (h - .95); } }`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       if (lK.x + lK.y + lK.z > 0.) { vec4 l = landAt(vAt); float s = sunOn(vAt, l, ${tall}); reflectedLight.directDiffuse *= s; propSun = s; float up = dot(normal, mat3(viewMatrix) * vec3(0., 1., 0.)); reflectedLight.directDiffuse += diffuseColor.rgb * sunCol * dance(vAt, clamp(up, 0., 1.), l.a, distance(vAt, cameraPosition + origin)) * s * .5; }`).replace('#include <opaque_fragment>', `outgoingLight = mix(outgoingLight, vColor.rgb * 1.15, vGlow);
+      if (gRim > 0. && lK.z > 0.) { vec3 N = worldly(normal), V = worldly(vViewPosition); float e = 1. - max(dot(N, V), 0.), r = e * e * e, back = pow(max(dot(-V, sunDir), 0.), 3.), s = mix(.3, 1., propSun);
+        // the sun shines through leaves, and an edge against the light is bright
+        ${leafy ? 'outgoingLight += vLeaf * diffuseColor.rgb * sunCol * (vec3(1.05, 1.10, .42) * back * s * .85 + r * s * (.16 + .5 * back)) * gRim;' : ''}
+        outgoingLight += (1. - vGlow) * gRim * r * (diffuseColor.rgb * .7 + .06) * (gHi * .16 * smoothstep(-.2, .7, N.y) + sunCol * s * .34 * back); }
       { vec3 N = worldly(normal); float wt = max(gWet * smoothstep(-.1, .7, N.y), lK.z * smoothstep(1.8, .4, vAt.y)) * (1. - vGlow) * (1. - smoothstep(200., 500., length(vViewPosition))), k = max(wt, vGlow); if (k > .01) { vec3 g = shineOf(N, worldly(vViewPosition), vColor.rgb, vGlow * .35, mix(.5, .2, k), propSun); outgoingLight = outgoingLight * (1. - .35 * wt) + g * k * (1. - .25 * vGlow); } }
       outgoingLight = deep(outgoingLight, vAt, cameraPosition + origin); if (lK.z > 0.) outgoingLight = misted(outgoingLight, vAt, cameraPosition + origin, length(vViewPosition));\n#include <opaque_fragment>\ngl_FragColor.a = 1. - vGlow * .7;`);
   };

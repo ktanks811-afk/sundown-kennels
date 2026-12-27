@@ -10,7 +10,7 @@ import { ACT, FACE, SKIN_LIGHT } from './flesh.js';
 import { gfx } from './gfx.js';
 import { plainRegal, setOf } from './honors.js';
 import * as THREE from 'three';
-import { GU } from './gleam.js';
+import { GU, rim } from './gleam.js';
 export const SLOTS = [['head', 'Headwear'], ['face', 'Masks'], ['neck', 'Neck'], ['top', 'Tops'], ['shoulder', 'Shoulders'], ['arms', 'Arms'], ['belt', 'Belts'], ['legs', 'Legs'], ['feet', 'Footwear'], ['back', 'Back']];
 export const NEEDED = { top: 'Chest bindings', legs: 'Ninja trousers' };           // these two can be changed but never empty
 export const PATTERNS = ['plain', 'net', 'scale', 'tiger', 'stripes', 'pinstripe', 'check', 'waves', 'star', 'clouds', 'camo', 'dots', 'hex', 'lightning', 'brush'];
@@ -290,7 +290,7 @@ export function suitMaterial(ramp, u) {
     Object.assign(s.uniforms, GU, u);
     swung(s, u);
     s.vertexShader = ACT + 'varying float vFace;varying vec4 vDrape;attribute float zone,pat,shade;varying float vShade;attribute vec3 dye2;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed=acted(transformed);vFace=face;vZone=zone;vShade=shade;vPat=pat;vDye2=dye2;vRest=position;vRestN=normal;vDrape=vec4(step(1.5,drape.z),fract(drape.y)/.9,drape.z,swAir.w*drape.x);');
-    s.fragmentShader = `${LOOK}${TEXTILE}${WEAR}${MARKS}${FACE}varying vec4 vDrape;uniform vec3 cloth0,cloth1,cloth2,glowC,evoC;uniform float wornBy,evoEye;varying float vShade;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;
+    s.fragmentShader = `${LOOK}${TEXTILE}${WEAR}${MARKS}${FACE}varying vec4 vDrape;uniform vec3 cloth0,cloth1,cloth2,glowC,evoC,auraC;uniform float wornBy,evoEye;varying float vShade;varying float vZone,vPat;varying vec3 vDye2,vRest,vRestN;
 float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
 float ed(float d){return smoothstep(-1.,1.,d/max(fwidth(d),1e-5));}
@@ -316,7 +316,7 @@ float pattern(int k,vec2 p){
       if(z==4)metalK=.75;else if(z==5)sheenK=.35;else if(z==2)sheenK=.55;else if(z==0||z==1)sheenK=vDrape.y<.02?.6:.10;if(z==10){vec4 fr=folds(vRest*vec3(75.,28.,75.));diffuseColor.rgb*=.72+.5*smoothstep(.38,.62,fr.x);}
       if(z!=${GLOW}&&z!=${IRIS})diffuseColor.rgb=battered(diffuseColor.rgb,vRest,vRestN,z<3?1.:0.,vShade);
       if(z==${SKIN})diffuseColor.rgb=mix(diffuseColor.rgb,tintC*(.55+.45*vShade),tintK);if(z==${SKIN}){skinK=1.;diffuseColor.rgb=visage(diffuseColor.rgb*mix(vec3(.80,.62,.62),vec3(1.),smoothstep(.62,.97,vShade)),vRest);}if(z==${IRIS}&&vFace>1.5){irisK=iris(vRest);}if(vFace>1.5&&vFace<2.5){float closed=1.-smoothstep(.72,.9,act.y);irisK*=closed;diffuseColor.rgb*=mix(.03,irisK*step(11.5,vZone)+step(vZone,11.5),closed);}if(z<6||z==${SKIN})diffuseColor.rgb=mix(diffuseColor.rgb,markC,marks(vRest,vRestN)*.85); }`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FOLDS).replace('#include <opaque_fragment>', SKIN_LIGHT + SHINE + '\n#include <opaque_fragment>')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FOLDS).replace('#include <opaque_fragment>', SKIN_LIGHT + SHINE + rim('auraC') + '\n#include <opaque_fragment>')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
     { int z=int(vZone+.5);if(z==${GLOW}||z==${IRIS})totalEmissiveRadiance+=mix(z==${IRIS}?mix(vColor.rgb,evoC,evoEye)*irisK:vColor.rgb,glowC,wornBy*.8)*(z==${IRIS}?.75+evoEye*.9*(1.-wornBy):.75);if(z<6||z==${SKIN})totalEmissiveRadiance+=markC*marks(vRest,vRestN)*.55; }`);
   };

@@ -27,7 +27,7 @@ export function tile() {
 }
 
 // for each region: rolling hills, sharp ridges and gullies, dunes, and small bumps, in metres
-const KIND = [[0, 0, 0, 0], [17, 0, 0, 1.0], [15, 4, 0, 1.4], [8, 16, 0, 1.7], [5, 0, 15, 0.7], [9, 28, 0, 2.0], [9, 24, 0, 2.2], [15, 5, 0, 1.3], [14, 0, 0, 1.0], [9, 20, 0, 2.0], [14, 11, 0, 1.6]];
+const KIND = [[0, 0, 0, 0], [17, 0, 0, 1.0], [15, 4, 0, 1.4], [8, 24, 0, 1.7], [5, 0, 16, 0.7], [9, 42, 0, 2.1], [9, 36, 0, 2.3], [15, 9, 0, 1.4], [14, 0, 0, 1.0], [9, 30, 0, 2.1], [14, 15, 0, 1.7]];
 
 export function relief({ N, CELL, HALF, rough }, base, biomes, guard, keep = []) {
   // how much each spot may change: nothing on roads and in towns, more and more beside them
@@ -46,7 +46,10 @@ export function relief({ N, CELL, HALF, rough }, base, biomes, guard, keep = [])
     { const u = clamp((i + 0.5) / Q - 0.5, 0, M - 1.001), v = clamp((j + 0.5) / Q - 0.5, 0, M - 1.001), a = u | 0, b = v | 0, f = u - a, e = v - b, m = (b * M + a) * 4; for (let k = 0; k < 4; k++) kind[k] = (mean[m + k] * (1 - f) + mean[m + 4 + k] * f) * (1 - e) + (mean[m + M * 4 + k] * (1 - f) + mean[m + M * 4 + 4 + k] * f) * e; }
     const wx = x + 45 * noise(x / 210, z / 210, 11), wz = z + 45 * noise(x / 210, z / 210, 12); let d = 0;
     if (kind[0] > 0.05) d += kind[0] * (0.95 * noise(wx / 150, wz / 150, 21) + 0.45 * noise(wx / 71, wz / 71, 22) + 0.2 * noise(wx / 37, wz / 37, 23));
-    if (kind[1] > 0.05) { let w = 1, sum = 0; for (let k = 0, L = 190, a = 0.62; k < 3; k++, L *= 0.47, a *= 0.5) { let r = 1 - Math.abs(noise(wx / L, wz / L, 31 + k)); r *= r; sum += a * r * w; w = clamp(r * 1.5, 0, 1); } d += kind[1] * (sum * 2 - 0.85); }
+    if (kind[1] > 0.05) {
+      // a ridged multifractal: noise folded at zero into sharp crests, five sizes on top of each other. Small ridges only grow on big ones, so the crests get rough and the valleys stay smooth, as if water had cleared them. The ground is pushed along twice, which bends the ridges into spurs
+      const qx = wx + 38 * noise(wx / 120, wz / 120, 13), qz = wz + 38 * noise(wx / 120, wz / 120, 14); let w = 1, sum = 0; for (let k = 0, L = 350, a = 0.50; k < 5; k++, L *= 0.52, a *= 0.54) { let r = 1 - Math.abs(noise(qx / L, qz / L, 31 + k)); r *= r; sum += a * r * w; w = clamp(r * 1.9, 0, 1); } d += kind[1] * (sum * 1.75 - 0.72);
+    }
     if (kind[2] > 0.05) { const r = 1 - Math.abs(noise((wx * 0.87 + wz * 0.49) / 95, (wz * 0.87 - wx * 0.49) / 260, 41)); d += kind[2] * (r * r * 1.5 - 0.7); }
     // near the water there is little room: no new ponds, and the beaches stay
     const room = (h - 3) * 0.45; base[n] = h + g * clamp(d, -room, room); rough[n] = Math.round(clamp(kind[3] * g * ss(3, 12, h) / FINE, 0, 1) * 255);

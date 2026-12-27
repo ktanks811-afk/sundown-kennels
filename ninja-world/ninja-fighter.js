@@ -15,7 +15,7 @@
 // loadNinja(null, { from: ninja, moves: ninja }) makes another one from what is already loaded, for other players.
 // The character faces +Z, stands on y = 0 and is about 2 units tall.
 import * as THREE from 'three';
-import { GU } from './gleam.js';
+import { GU, rim, RIM_U } from './gleam.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as copyRig } from 'three/addons/utils/SkeletonUtils.js';
 import { FORMS, FormFX, calmAura } from './ninja-forms.js';
@@ -66,20 +66,20 @@ function outline(mesh, width, color, sway, thin, drape, face) {
 function recolour(shader, u) {
   Object.assign(shader.uniforms, GU, u);
   shader.vertexShader = 'varying vec3 vAt,vAtN;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt=position;vAtN=normal;');
-  shader.fragmentShader = LOOK + TEXTILE + WEAR + MARKS + 'float skinK=0.;varying vec3 vAt,vAtN;uniform vec3 cloth0,cloth1,cloth2;uniform float mixIn;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  shader.fragmentShader = LOOK + TEXTILE + WEAR + MARKS + 'uniform vec3 auraC;float skinK=0.;varying vec3 vAt,vAtN;uniform vec3 cloth0,cloth1,cloth2;uniform float mixIn;\n' + shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
     { vec3 k = diffuseColor.rgb; float top = max(k.r, max(k.g, k.b)) + 1e-4; vec3 n = k / top;
       float navy = smoothstep(.0, .25, n.b - n.r) * (1. - smoothstep(.55, .8, n.g)), red = smoothstep(.70, .82, n.r - n.g) * smoothstep(.62, .72, n.r - n.b), gold = smoothstep(.72, .84, n.r - n.b) * smoothstep(.30, .42, n.g) * step(.15, top);
       vec3 sk = normalize(skinC + 1e-3); float isSkin = smoothstep(.985, .997, dot(sk, normalize(k + 1e-3))); gold *= (1. - red) * (1. - isSkin); vec3 o = mix(k, cloth0 * clamp(top / .14, .25, 1.6), navy); o = mix(o, cloth1 * clamp(top / .62, .2, 1.15), red); o = mix(o, cloth2 * clamp(top / .85, .3, 1.1), gold);
       vec3 worn = mix(k, o, mixIn); float soft = max(navy, red); worn = textile(worn, vAt, 0., 0., 1., gold, soft * .8); metalK = gold * .6; sheenK = .1 * soft;
       diffuseColor.rgb = battered(worn, vAt, vAtN, max(navy, red), 1.); float bare = isSkin * step(.2, top) * (1. - max(navy, max(red, gold)));
       skinK = bare; diffuseColor.rgb = mix(diffuseColor.rgb, tintC * clamp(top / .8, .4, 1.1), tintK * bare); diffuseColor.rgb = mix(diffuseColor.rgb, markC, marks(vAt, vAtN) * .85 * step(vAt.y, 1.62)); }`)
-    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FOLDS).replace('#include <opaque_fragment>', SKIN_LIGHT + SHINE + '\n#include <opaque_fragment>')
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FOLDS).replace('#include <opaque_fragment>', SKIN_LIGHT + SHINE + rim('auraC') + '\n#include <opaque_fragment>')
     .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += markC * marks(vAt, vAtN) * .55 * step(vAt.y, 1.62);');
 }
 function recolourHair(shader, u) {
-  Object.assign(shader.uniforms, u);
+  Object.assign(shader.uniforms, GU, u);
   shader.vertexShader = 'varying float vTip,vLock;\n' + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvTip = 1.0 - uv.y; vLock = uv.x;\n#ifdef USE_MAP\nvMapUv.x = .5;\n#endif');
-  shader.fragmentShader = STRANDS + 'varying float vTip;uniform vec3 root,ends,evoA,evoB;uniform float mixIn,evoK;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(root, ends, smoothstep(.15, .95, vTip)), mixIn);\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(evoA, evoB, smoothstep(.15, .85, vTip)), evoK < .01 ? 0. : smoothstep(1.02 - evoK * 1.4, 1.22 - evoK * 1.4, vTip));\ndiffuseColor.rgb = strands(diffuseColor.rgb, vTip);').replace('#include <opaque_fragment>', GLINT + '\n#include <opaque_fragment>');
+  shader.fragmentShader = STRANDS + RIM_U + 'varying float vTip;uniform vec3 auraC,root,ends,evoA,evoB;uniform float mixIn,evoK;\n' + shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(root, ends, smoothstep(.15, .95, vTip)), mixIn);\ndiffuseColor.rgb = mix(diffuseColor.rgb, mix(evoA, evoB, smoothstep(.15, .85, vTip)), evoK < .01 ? 0. : smoothstep(1.02 - evoK * 1.4, 1.22 - evoK * 1.4, vTip));\ndiffuseColor.rgb = strands(diffuseColor.rgb, vTip);').replace('#include <opaque_fragment>', GLINT + rim('auraC', 0.5) + '\n#include <opaque_fragment>');
 }
 
 // ---------- cloth: each tail is a chain of points that swings, drags in the wind and slides off the body
@@ -167,7 +167,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
   const ramp = new THREE.DataTexture(new Uint8Array([105, 105, 190, 255, 255, 255]), 6, 1, THREE.RedFormat);
   ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
   const skins = [], lines = []; model.traverse(o => { if (o.isSkinnedMesh) skins.push(o); });
-  let hair, suit; const col = () => ({ value: new THREE.Color() }), paint = { cloth0: col(), cloth1: col(), cloth2: col(), root: col(), ends: col(), mixIn: { value: 0 }, evoA: col(), evoB: col(), evoK: { value: 0 }, ...markUniforms() }, battle = { torn: { value: 0 }, dusty: { value: 0 }, skinC: { value: new THREE.Color(palette ? '#aaa59a' : '#e2a070') } }, hurt = { torn: 0, dusty: 0 };
+  let hair, suit; const col = () => ({ value: new THREE.Color() }), paint = { cloth0: col(), cloth1: col(), cloth2: col(), root: col(), ends: col(), mixIn: { value: 0 }, evoA: col(), evoB: col(), evoK: { value: 0 }, auraC: col(), ...markUniforms() }, battle = { torn: { value: 0 }, dusty: { value: 0 }, skinC: { value: new THREE.Color(palette ? '#aaa59a' : '#e2a070') } }, hurt = { torn: 0, dusty: 0 };
   const sway = { value: new THREE.Vector3() };
   for (const m of skins) {
     m.boundingSphere = ROOM; m.castShadow = true;      // outside the picture, or away from the shadow, nothing of them is drawn
@@ -359,7 +359,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
       const tn = form ? form.gear?.skin : evo.gear?.skin; if (tn) paint.tintC.value.set(tn.c); paint.tintK.value += ((tn ? tn.k : 0) - paint.tintK.value) * (1 - Math.exp(-dt * 4));
       const own = paint.evoK.value; hair.material.emissive.copy(paint.ends.value).lerp(evoB, own * (1 - worn)); hair.material.emissiveIntensity = Math.max(0, flick * 0.30 * (palette || outfit ? worn : 1)) + own * 0.22;
       if (suit && !outfit) suit.material.emissive.copy(baseEye).lerp(glow, worn * 0.8);
-      light.intensity = flick * 6; if (Math.abs(power) < 0.01 && !form && !seq) { if (fx.form && fx.level.aura < 0.02) { fx.clear(); fx.form = null; } } fx.update(dt, seq ? seq.form.pace : 1);
+      light.intensity = flick * 6; paint.auraC.value.copy(glow).multiplyScalar(Math.min(1, Math.max(0, flick)) * 0.8); if (Math.abs(power) < 0.01 && !form && !seq) { if (fx.form && fx.level.aura < 0.02) { fx.clear(); fx.form = null; } } fx.update(dt, seq ? seq.form.pace : 1);
       if (outfit) visage.update(dt, current, actions[current].time, info[current], seq ? seq.i : -1);
       api.emote?.step(dt);
       api.layer?.step(dt);      // blood, scars and worse, see horror-body.js
@@ -400,7 +400,7 @@ export async function loadNinja(url, { onProgress, toon = true, color = '#35e0e6
     if (!look) { battle.skinC.value.set(palette ? '#aaa59a' : '#e2a070'); hair = skins.find(m => m.name.includes('Hair')); suit = skins.find(m => m !== hair); if (form) COLS.forEach((k, i) => paint[k].value.copy(wornCols[i])); return; }
     visage.masked = !!look.masked; battle.skinC.value.set(look.skin || '#e2a070'); if (!capeBones) growCape(look.capes || CAPE_REST); if (look.capes) { cloths.push(...capeCloth); capeCloth.forEach(c => { c.fresh = true; }); }
     if (!bones53) { const b = look.bones.map(n => model.getObjectByName(n)); bones53 = new THREE.Skeleton(b, look.bones.map(n => bindWorld[n].clone().invert().multiply(modelBind))); build.dress(bones53); }
-    const S = new THREE.SkinnedMesh(look.suit, suitMaterial(ramp, { cloth0: paint.cloth0, cloth1: paint.cloth1, cloth2: paint.cloth2, wornBy, glowC, evoC, evoEye, markK: paint.markK, markT: paint.markT, markKind: paint.markKind, markC: paint.markC, tintK: paint.tintK, tintC: paint.tintC, ...battle, ...drape.u, ...visage.u })), hm = new THREE.MeshToonMaterial({ name: 'Hair', color: '#ffffff', gradientMap: ramp, map: white }), H = new THREE.SkinnedMesh(look.hair, hm);
+    const S = new THREE.SkinnedMesh(look.suit, suitMaterial(ramp, { cloth0: paint.cloth0, cloth1: paint.cloth1, cloth2: paint.cloth2, wornBy, glowC, evoC, evoEye, markK: paint.markK, markT: paint.markT, markKind: paint.markKind, markC: paint.markC, tintK: paint.tintK, tintC: paint.tintC, auraC: paint.auraC, ...battle, ...drape.u, ...visage.u })), hm = new THREE.MeshToonMaterial({ name: 'Hair', color: '#ffffff', gradientMap: ramp, map: white }), H = new THREE.SkinnedMesh(look.hair, hm);
     hm.onBeforeCompile = sh => { swayHair(sh, sway); recolourHair(sh, paint); };
     look.hairColors.forEach((c, i) => ownCols[3 + i].set(c)); const I = new THREE.Matrix4(); dressed = [];
     for (const m of [S, H]) { m.bind(bones53, I); m.boundingSphere = ROOM; m.castShadow = true; model.add(m); dressed.push(m); }

@@ -12,6 +12,7 @@ import { Kit, propMaterial, rng, xf } from './kit.js';
 import { Shape, Roofs } from './surface.js';
 import { LU, LIGHT, NOISE } from './light.js';
 import { GU, GLEAM } from './gleam.js';
+import { SU, SWELL, SIDES } from './swell.js';
 import { makeMeadow } from './meadow.js';
 import { tile, TILE, FINE, SLOPE } from './relief.js';
 import { flora } from './flora.js';
@@ -69,7 +70,7 @@ export async function loadWorld(onProgress = () => {}) {
 
   // ---------- shared shading
   const sunDir = new THREE.Vector3(...info.sun), group = new THREE.Group();
-  LU.sunDir.value = sunDir; const U = { ...LU, ...GU, mirror: { value: null }, mirM: { value: new THREE.Matrix4() }, mirK: { value: 0 }, hor: { value: MOOD[1].sky[0].clone() }, mid: { value: MOOD[1].sky[1].clone() }, top: { value: MOOD[1].sky[2].clone() }, haze: { value: 0.000165 }, hMap: { value: hTex }, nMap: { value: nTex }, gMap: { value: gTex }, rMap: { value: rTex }, fMap: { value: fTex }, eye: { value: 100 }, shade: { value: new THREE.Vector4(0, 0, 1, 0) }, amb: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, omen: { value: new THREE.Vector4(1, 1, 1, 0) }, waves: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
+  LU.sunDir.value = sunDir; const U = { ...LU, ...GU, ...SU, mirror: { value: null }, mirM: { value: new THREE.Matrix4() }, mirK: { value: 0 }, hor: { value: MOOD[1].sky[0].clone() }, mid: { value: MOOD[1].sky[1].clone() }, top: { value: MOOD[1].sky[2].clone() }, haze: { value: 0.000165 }, hMap: { value: hTex }, nMap: { value: nTex }, gMap: { value: gTex }, rMap: { value: rTex }, fMap: { value: fTex }, eye: { value: 100 }, shade: { value: new THREE.Vector4(0, 0, 1, 0) }, amb: { value: 1 }, night: { value: 0 }, stars: { value: 1 }, omen: { value: new THREE.Vector4(1, 1, 1, 0) }, waves: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
     // the newest scars still glow: from (x, z) to (x, z), then width and strength, then colour. part: a strip of sea pushed aside, from, to, and its half width
     hot: { value: [0, 1, 2].map(() => new THREE.Vector4(1e6, 1e6, 1e6, 1e6)) }, hotK: { value: [0, 1, 2].map(() => new THREE.Vector2(1, 0)) }, hotC: { value: [0, 1, 2].map(() => new THREE.Color('#ff7a2c')) }, part: { value: new THREE.Vector4(1e6, 1e6, 1e6, 1e6) }, partW: { value: 0 } };
   const common = `precision highp float;precision highp sampler2D;uniform float time,haze,eye,amb,night,stars;uniform vec3 sunDir,hor,mid,top,sunCol;uniform sampler2D nMap,gMap;uniform vec4 shade;const float S=${S.toFixed(1)};
@@ -110,6 +111,9 @@ export async function loadWorld(onProgress = () => {}) {
       // the noise of relief.js: big patches of warmer and cooler ground, and light and shade on the small bumps
       float ro=texture2D(rMap,uv).r*${FINE.toFixed(1)},p1=texture2D(fMap,w.xz/2900.+.37).a,p2=texture2D(fMap,w.zx/610.).a,pt=p1*.55+p2*.45+(ns(w.xz*.05)-.5)*.05,on=smoothstep(0.,.45,ro),hi=max(c.r,max(c.g,c.b)),sat=smoothstep(.12,.45,1.-min(c.r,min(c.g,c.b))/max(hi,.01));c*=1.+on*(mix(vec3(-.05,-.02,.02),vec3(.24,.10,-.12),sat)*(.5*smoothstep(.53,.55,pt)+.5*smoothstep(.60,.62,pt))-vec3(.24,.12,.06)*(.5*smoothstep(.47,.45,pt)+.5*smoothstep(.40,.38,pt)));
       vec2 g1=texture2D(fMap,w.xz/${TILE.toFixed(1)}).gb*2.-1.,g2=texture2D(fMap,w.zx/137.).bg*2.-1.;n.xz-=(g1+g2*.4*near)*1.3*ro*${SLOPE.toFixed(2)};n.xz+=gn;n=normalize(n);
+      // rock is folded into ridges, each with smaller ridges on it (a ridged fractal, read from the same tile): a sharp bright edge, a dark crack below it
+      float rk=max(smoothstep(.90,.72,n.y)*.8,smoothstep(1.3,1.9,ro)*smoothstep(.97,.88,n.y))*(1.-smoothstep(600.,2400.,d));if(rk>.02){float f2=1.-smoothstep(70.,420.,d);vec4 r1=texture2D(fMap,w.xz/310.+vec2(.13,.71)+w.y*.0006),r2=texture2D(fMap,w.zx/71.+w.y*.0021);vec2 k=vec2(r1.r,r2.r)*2.-1.,e=1.-abs(k);
+        float h=e.x*e.x*.65+e.y*e.y*e.x*.5*f2;n.xz+=rk*((r1.gb*2.-1.)*sign(k.x)*e.x*.62+(r2.gb*2.-1.).yx*sign(k.y)*e.y*e.x*.42*f2);n=normalize(n);c*=1.+rk*(.20*smoothstep(.62,.95,h)-.26*smoothstep(.34,.10,h));}
       float l=dot(n,sunDir),r=.34*smoothstep(-.02,.06,l)+.36*smoothstep(.30,.38,l)+.24*smoothstep(.62,.72,l);
       vec4 ld=landAt(w);float sun_=sunOn(w,ld,false);
       vec3 lit=mix(1.,ld.g,lK.z)*mix(vec3(.50,.50,.62),mix(vec3(1.),hor,.25),.35)*.62*amb*mix(vec3(1.),vec3(.72,.86,1.35),night)+sunCol*r*.74*sun_;c*=lit;
@@ -141,20 +145,40 @@ export async function loadWorld(onProgress = () => {}) {
   const mirrored = (camera, on) => { land.visible = !on; land2.visible = on; const V_ = result.vapor; if (V_) { if (on) { V_.userData.was = V_.visible; V_.visible = false; } else V_.visible = V_.userData.was; } sky.position.set(0, 0, 0); if (!on) return; const c = count; frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); count = 0; half = true; put_ = pa2.array; pick(0, 0, LEVELS - 1); patch2.instanceCount = count; pa2.clearUpdateRanges(); pa2.addUpdateRange(0, count * 4); pa2.needsUpdate = true; count = c; half = false; put_ = pa.array; };
 
   // ---------- sea, rivers and lakes share one sheet at height 0
-  const sea = new THREE.Mesh(new THREE.CircleGeometry(26000, 64).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ uniforms: U, transparent: true,
-    vertexShader: 'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
-    fragmentShader: common + LIGHT + `uniform sampler2D mirror;uniform highp mat4 mirM;uniform float mirK;uniform vec4 part,omen,waves[4];uniform float partW;varying vec3 w;void main(){float gap=partW>.1?toSeg(w.xz,part)-partW*(.86+.28*ns(w.xz*.08+time*.5)):1e3;if(gap<0.)discard;vec2 uv=w.xz/S+.5;float out_=max(abs(uv.x-.5),abs(uv.y-.5)),dep=out_>.499?40.:40.-texture2D(nMap,uv).a*50.;float d=distance(w,cameraPosition);
-      vec2 p=w.xz;float t=time,n1=ns(p*.045+t*.12),n2=ns(p*.11-t*.17+n1*2.),n3=ns(p*.45+vec2(t*.5,-t*.4)+n2);
-      vec3 v=normalize(cameraPosition-w);float way=dep/sqrt(1.-(1.-v.y*v.y)*.565);vec3 c=mix(vec3(.012,.165,.36),vec3(.16,.72,.66),exp(-vec3(.34,.085,.060)*dep))*mix(1.,amb,.8);c=mix(c,c*1.35+.02,smoothstep(.50,.56,n1*.6+n2*.4)*.55);
-      float fr=pow(1.-max(v.y,0.),4.);float sun_=sunOn(w,landAt(w),false);c*=mix(1.,.62+.38*sun_,1.-fr);
-      // what stands on the shore, the sky and the fighters lie upside down in the water, broken up by the waves: long streaks from afar, whole pictures from near
-      vec3 rf=mix(mid,hor,.4);float rk=fr*.6;if(mirK>0.){vec4 m=mirM*vec4(w,1.);vec2 mu=m.xy/m.w*.5+.5,wob=vec2(n3-.5,(n2-.5)+(n1-.5))*vec2(.022,.055)*smoothstep(2.,40.,d);mu=clamp(mu+wob+vec2(n3-.5)*.012,.002,.998);vec3 q=texture2D(mirror,mu).rgb;rf=q*q*(q*.305+.682)+q*.0125;rk=mix(.15,.78,pow(1.-max(v.y,0.),2.6))*smoothstep(0.,2.5,dep);}c=mix(c,rf,rk);
-      float fade=1.-smoothstep(200.,1600.,d);c=mix(c,vec3(1.),fade*.75*smoothstep(.80,.84,n3)*smoothstep(.52,.6,n2));
-      vec3 hv=normalize(v+sunDir);c+=sunCol*.8*smoothstep(.75,.9,hv.y)*smoothstep(.70,.80,n3)*fade*.5*sun_;
+  // rings of corners, close together near the camera and wide apart far away, so that the waves (swell.js) have a shape there and not only a shade
+  const water = () => { const R = 58, T = 96, p = [0, 0, 0], ix = []; for (let i = 0; i < R; i++) { const r = 1.6 * (26000 / 1.6) ** (i / (R - 1)); for (let j = 0; j < T; j++) { const a = (j + (i & 1) * 0.5) / T * Math.PI * 2; p.push(Math.sin(a) * r, 0, Math.cos(a) * r); } }
+    const at = (i, j) => 1 + i * T + j % T; for (let j = 0; j < T; j++) ix.push(0, at(0, j), at(0, j + 1)); for (let i = 0; i < R - 1; i++) for (let j = 0; j < T; j++) { const o = i & 1, a = at(i, j), b = at(i, j + 1), c = at(i + 1, j), d = at(i + 1, j + 1); if (o) ix.push(a, d, b, a, c, d); else ix.push(a, c, b, b, c, d); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); return g; };
+  const DEEP = 'float depthAt(vec2 uv){return max(abs(uv.x-.5),abs(uv.y-.5))>.499?40.:40.-textureLod(nMap,uv,0.).a*50.;}';
+  const sea = new THREE.Mesh(water(), new THREE.ShaderMaterial({ uniforms: U, transparent: true,
+    vertexShader: `precision highp float;precision highp sampler2D;uniform sampler2D nMap;uniform vec4 shade;varying vec3 w;varying float hi;const float S=${S.toFixed(1)};${SWELL}${DEEP}
+      void main(){w=(modelMatrix*vec4(position,1.)).xyz;hi=0.;float r=length(position.xz);if(swK>0.&&r<1500.){float gap=r*.11,open=smoothstep(2.,17.,depthAt(w.xz/S+.5));
+          hi=(textureLod(swA,w.xz/${SIDES[0].toFixed(1)},max(0.,log2(gap/${(SIDES[0] / 128).toFixed(3)}))).r+textureLod(swB,swR*w.xz/${SIDES[1].toFixed(1)},max(0.,log2(gap/${(SIDES[1] / 128).toFixed(3)}))).r)*swK*open*(1.-smoothstep(700.,1500.,r));
+          // water stays flat where somebody stands on it
+          hi*=smoothstep(2.,14.,distance(w.xz,shade.xy));w.y+=hi;}
+        gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+    fragmentShader: common + LIGHT + SWELL + DEEP + `uniform sampler2D mirror;uniform highp mat4 mirM;uniform float mirK;uniform vec4 part,omen,waves[4];uniform float partW;varying vec3 w;varying float hi;void main(){float gap=partW>.1?toSeg(w.xz,part)-partW*(.86+.28*ns(w.xz*.08+time*.5)):1e3;if(gap<0.)discard;vec2 uv=w.xz/S+.5;float dep=max(abs(uv.x-.5),abs(uv.y-.5))>.499?40.:40.-texture2D(nMap,uv).a*50.;float d=distance(w,cameraPosition);
+      vec2 p=w.xz;float t=time,n1=ns(p*.045+t*.12),n2=ns(p*.11-t*.17+n1*2.);
+      // the slope of the water here: long waves only where it is deep, short ones everywhere, and ripples close by
+      float open=smoothstep(1.,16.,dep),near=1.-smoothstep(40.,260.,d);vec4 qa=texture2D(swA,p/${SIDES[0].toFixed(1)}),qb=texture2D(swB,swR*p/${SIDES[1].toFixed(1)}),qc=texture2D(swB,(p*swR*3.7+vec2(3.,7.))/${SIDES[1].toFixed(1)});
+      vec2 big=(qa.yz*open+(qb.yz*swR)*mix(.30,1.,open))*swK,sl=big+(swR*qc.yz)*(.55*near+.25)*swK;vec3 n=normalize(vec3(-sl.x*1.25,1.,-sl.y*1.25)),v=normalize(cameraPosition-w);
+      float way=dep/sqrt(1.-(1.-v.y*v.y)*.565);vec3 c=mix(vec3(.012,.165,.36),vec3(.16,.72,.66),exp(-vec3(.34,.085,.060)*dep))*mix(1.,amb,.8);
+      // painted in two tones, the side of a wave that looks to the sun and the one that looks away, and a crest is thin enough to let the light through
+      float face_=dot(mix(qa.yz*open*swK*1.25,big,1.-.8*smoothstep(50.,200.,d)),-sunDir.xz),tone=smoothstep(-.015,.03,face_)-.5;c*=1.+swK*(.30*tone*open+.10*tone)*(1.-smoothstep(500.,2600.,d));c=mix(c,c*1.3+.015,smoothstep(.50,.56,n1*.6+n2*.4)*mix(.5,.25,min(1.,swK)));
+      float crest=smoothstep(.15,1.05,(qa.r+qb.r)*swK)*open,back_=pow(max(dot(-v,normalize(sunDir*vec3(1.,.35,1.))),0.),3.);c+=vec3(.02,.34,.30)*crest*amb*(.32+.9*back_)*(1.-smoothstep(500.,1800.,d));
+      float ndv=max(dot(n,v),0.),fr=pow(1.-ndv,4.);float sun_=sunOn(vec3(p.x,0.,p.y),landAt(w),false);c*=mix(1.,.62+.38*sun_,1.-fr);
+      // what stands on the shore, the sky and the fighters lie upside down in the water, bent by every wave: long streaks from afar, whole pictures from near
+      vec3 rf=mix(mid,hor,.4);float rk=fr*.6;if(mirK>0.){vec4 m=mirM*vec4(p.x,0.,p.y,1.);vec2 mu=m.xy/m.w*.5+.5,wob=(viewMatrix*vec4(n.x,0.,n.z,0.)).xy*vec2(.10,.16)*smoothstep(0.,30.,d)+vec2(n2-.5,n1-.5)*vec2(.010,.035)*smoothstep(2.,40.,d);mu=clamp(mu+wob,.002,.998);vec3 q=texture2D(mirror,mu).rgb;rf=q*q*(q*.305+.682)+q*.0125;rk=mix(.12,.80,pow(1.-ndv,2.6))*smoothstep(0.,2.5,dep);}c=mix(c,rf,rk);
+      // the sun on the water: a road of sparks towards it. Far away many waves share one dot, so the road grows wider and softer there
+      vec3 hv=normalize(v+sunDir);float far_=smoothstep(60.,900.,d),nh=max(dot(normalize(vec3(n.x*1.5,n.y,n.z*1.5)),hv),0.),glit=pow(nh,mix(520.,70.,far_));c+=sunCol*(smoothstep(.30,.55,glit)*mix(1.1,.35,far_)+glit*.30)*sun_*(1.-.6*night)*smoothstep(0.,2.,dep);
+      float fade=1.-smoothstep(200.,1600.,d),n3=ns(p*.45+vec2(t*.5,-t*.4)+n2);
+      // where a crest is squeezed together it breaks: torn white caps, and thin lines of foam behind them
+      float sq=(qa.w*open*1.15+qb.w*open*.85)*swK,cap_=smoothstep(.40,.50,sq+(n3-.5)*.30),lace=smoothstep(.16,.36,sq)*smoothstep(.06,.02,abs(n3-.5))*near;c=mix(c,vec3(.94,.98,1.)*mix(1.,amb,.75),(1.-smoothstep(500.,2400.,d))*max(cap_*.88,lace*.55));if(swK<=0.)c=mix(c,vec3(1.),fade*.75*smoothstep(.80,.84,n3)*smoothstep(.52,.6,n2));
+      c*=1.+(tone*.34*open+(face_)*.8)*min(swK,1.3)*(1.-smoothstep(300.,1800.,d));
       float edge=dep+1.2*sin(t*1.1+n1*8.)+(n2-.5)*3.;float foam=max(1.-smoothstep(1.2,1.8,edge),smoothstep(5.0,5.4,edge)*(1.-smoothstep(6.3,6.8,edge))*.6*smoothstep(.35,.5,n2))*(1.-smoothstep(1500.,4000.,d));foam=max(foam,1.-smoothstep(1.5,4.+5.*n2,gap));c=mix(c,vec3(.93,.98,1.)*mix(1.,amb,.75),foam);
       // rings that run away from somebody who powers up (omen.js)
       for(int i=0;i<4;i++){vec4 q=waves[i];if(q.w<=0.)continue;float r=distance(p,q.xy)+(n2-.5)*2.4,f=r-q.z*(24.+22.*q.w),a=q.w*exp(-q.z*.8)*smoothstep(0.,.12,q.z)*exp(-max(-f,0.)*.09)*step(f,2.);if(a<.01)continue;float s=sin(f*.85);c*=1.-.45*a*smoothstep(-.2,-.9,s);float w=a*smoothstep(.45,.75,s);c=mix(c,mix(vec3(.93,.98,1.),omen.rgb,.35),min(.95,w*1.5));foam=max(foam,w);}
-      c*=mix(vec3(1.),sunCol,.4*(1.-night));gl_FragColor=vec4(fogged(c,d,w),max(foam*.9,mix(.16,1.,max(1.-exp(-way*.105),max(fr,rk*.8)))));
+      c*=mix(vec3(1.),sunCol,.4*(1.-night));gl_FragColor=vec4(fogged(c,d,w),max(max(foam,cap_*step(.01,swK))*.9,mix(.16,1.,max(1.-exp(-way*.105),max(fr,rk*.8)))));
       #include <colorspace_fragment>
       }` })); sea.frustumCulled = false; sea.renderOrder = 1; group.add(sea);
 
@@ -239,13 +263,13 @@ export async function loadWorld(onProgress = () => {}) {
   const meadow = makeMeadow({ world: { N, CELL, HALF, B, nd, uniforms: U }, common, shape, small: matchMedia('(pointer: coarse)').matches, cleared }); group.add(meadow.mesh);
   // tufts, flowers and what else lies about close to your feet. GROW: how many to a square of 12 by 12, size, colours
   const GR = { 1: ['#7ccb4a', '#93d857', '#66b43f'], 2: ['#4fa545', '#63b84c'], 7: ['#5fc68a', '#7fdc9a'], 8: ['#9fd465', '#c5de74'], 10: ['#3fa052', '#5bbd57'], 5: ['#cfe0ef'], 4: ['#d9b765'], 3: ['#d98a4c'] }, GD = { 1: 9, 2: 8, 7: 8, 8: 9, 10: 9, 5: 1.5, 4: 1, 3: 1 }, GROW = {
-    1: [['bush', 0.16, 0.7, 1.5, ['#69b544', '#82c74e']], ['pebble', 0.3, 0.6, 1.5, ['#b0a794', '#948d7c']], ['reed', 0.10, 0.6, 0.9, ['#9ccf55']]],
-    2: [['fern', 1.5, 0.7, 1.5, ['#4c9c45', '#62b04e', '#3b8840']], ['bush', 0.55, 0.8, 1.7, ['#3f8f45', '#4f9f48']], ['shroom', 0.42, 0.6, 1.5, ['#d8473a', '#e08a3a', '#c9a06a']], ['pebble', 0.4, 0.7, 1.7, ['#7f8a74', '#6d7a66']]],
+    1: [['sapling', 0.05, 0.8, 1.7, ['#7ccb4a', '#93d857']], ['bloom', 0.34, 0.7, 1.4, ['#b79bff', '#ff8fb0', '#ffe25a', '#8fc4ff']], ['bush', 0.16, 0.7, 1.5, ['#69b544', '#82c74e']], ['pebble', 0.3, 0.6, 1.5, ['#b0a794', '#948d7c']], ['reed', 0.10, 0.6, 0.9, ['#9ccf55']]],
+    2: [['sapling', 0.40, 0.8, 1.7, ['#4fa545', '#63b84c']], ['bloom', 0.10, 0.7, 1.4, ['#c9b4ff', '#f4f0ff']], ['fern', 1.5, 0.7, 1.5, ['#4c9c45', '#62b04e', '#3b8840']], ['bush', 0.55, 0.8, 1.7, ['#3f8f45', '#4f9f48']], ['shroom', 0.42, 0.6, 1.5, ['#d8473a', '#e08a3a', '#c9a06a']], ['pebble', 0.4, 0.7, 1.7, ['#7f8a74', '#6d7a66']]],
     3: [['pebble', 1.7, 0.7, 2.4, ['#c25a33', '#a9472c', '#d4703f']], ['bone', 0.05, 0.8, 1.6, ['#ffffff']]], 4: [['pebble', 0.6, 0.6, 1.8, ['#d6a55f', '#c18f4e']], ['bone', 0.07, 0.8, 1.7, ['#ffffff']]],
     5: [['drift', 0.8, 0.7, 1.7, ['#ffffff']], ['pebble', 0.4, 0.7, 1.8, ['#8f9cb8', '#a9b6cc']]], 6: [['coal', 1.0, 0.7, 1.9, ['#ffffff']], ['pebble', 1.0, 0.7, 2.2, ['#4a3440', '#5c414a']]],
-    7: [['fern', 0.7, 0.6, 1.2, ['#5fc68a', '#7fdc9a']], ['bush', 0.28, 0.7, 1.4, ['#4fb07c', '#66c48c']], ['pebble', 0.5, 0.6, 1.8, ['#8fa39c', '#a3b2a2']], ['reed', 0.3, 0.7, 1.1, ['#8fd87a']]],
-    8: [['bush', 0.34, 0.7, 1.4, ['#f59cbf', '#ffb9d2', '#8fca5a']], ['pebble', 0.25, 0.6, 1.3, ['#b8a9b0']], ['fern', 0.2, 0.6, 1, ['#9fd465']]], 9: [['spark', 1.1, 0.6, 2.0, ['#ffffff']], ['pebble', 0.9, 0.7, 2, ['#5d5496', '#4c4484']]],
-    10: [['fern', 2.0, 0.9, 1.9, ['#3a9c50', '#54b456', '#2f8848']], ['bush', 0.6, 0.8, 1.8, ['#2f8a48', '#43a050']], ['shroom', 0.16, 0.7, 1.5, ['#58d8c0', '#e0709a']], ['reed', 0.5, 0.8, 1.3, ['#6cbf52']]] };
+    7: [['sapling', 0.14, 0.8, 1.7, ['#5fc68a', '#7fdc9a']], ['bloom', 0.20, 0.7, 1.4, ['#7fe8dc', '#f4f0ff']], ['fern', 0.7, 0.6, 1.2, ['#5fc68a', '#7fdc9a']], ['bush', 0.28, 0.7, 1.4, ['#4fb07c', '#66c48c']], ['pebble', 0.5, 0.6, 1.8, ['#8fa39c', '#a3b2a2']], ['reed', 0.3, 0.7, 1.1, ['#8fd87a']]],
+    8: [['sapling', 0.16, 0.8, 1.7, ['#ffb9d2', '#f59cbf']], ['bloom', 0.45, 0.7, 1.4, ['#ff8fc0', '#ffffff', '#c9a0ff']], ['bush', 0.34, 0.7, 1.4, ['#f59cbf', '#ffb9d2', '#8fca5a']], ['pebble', 0.25, 0.6, 1.3, ['#b8a9b0']], ['fern', 0.2, 0.6, 1, ['#9fd465']]], 9: [['spark', 1.1, 0.6, 2.0, ['#ffffff']], ['pebble', 0.9, 0.7, 2, ['#5d5496', '#4c4484']]],
+    10: [['sapling', 0.34, 0.8, 1.7, ['#3a9c50', '#54b456']], ['bloom', 0.16, 0.7, 1.4, ['#ff7a5a', '#ffb84a']], ['fern', 2.0, 0.9, 1.9, ['#3a9c50', '#54b456', '#2f8848']], ['bush', 0.6, 0.8, 1.8, ['#2f8a48', '#43a050']], ['shroom', 0.16, 0.7, 1.5, ['#58d8c0', '#e0709a']], ['reed', 0.5, 0.8, 1.3, ['#6cbf52']]] };
   const NOISY = (x, y) => 0.5 + 0.5 * Math.sin(x * 1.7 + Math.sin(y * 1.3) * 2) * Math.sin(y * 1.9 + Math.sin(x * 0.7) * 1.6);
   const grass = new Scatter([{ shapes: litter, cap: 1700 }], 12, 74, (a, b, r, put) => {
     const bio = biomeAt((a + 0.5) * 12, (b + 0.5) * 12), clump = 0.35 + 1.3 * NOISY(a * 0.31, b * 0.31);

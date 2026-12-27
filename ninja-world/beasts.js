@@ -4,6 +4,7 @@
 //   b.play('swipeL')  b.go(speed)  b.update(dt)    clips are in beast-moves.js; speed is in its own heights per second
 //   b.at('head', out)                              where a part of it is now, in the scene
 // It is about 2 units tall before `unit`, stands on y = 0 and looks along +Z. Every bone rests without a turn, so turns are about the beast's own axes.
+import { GU, rim, RIM_U } from './gleam.js';
 import * as THREE from 'three';
 import { strands } from './race-gear.js';
 import { Mover } from './beast-moves.js';
@@ -43,10 +44,10 @@ export class Beast {
     for (const b of list) { const p = list[b.up_]; b.position.copy(b.rest); if (p) { b.position.sub(p.rest); p.add(b); } else body.add(b); b.home = b.position.clone(); }
     const skeleton = this.skeleton = new THREE.Skeleton(list, list.map(b => new THREE.Matrix4().makeTranslation(-b.rest.x, -b.rest.y, -b.rest.z)));
     const cols = (COATS[race] || coat)(look.colors); this.cols = cols; const U = this.U = { pals: { value: cols.map(c => new THREE.Color(c)) }, heat: { value: 0.75 }, white: { value: 0 }, flash: { value: new THREE.Color(look.glow[0]) }, tb: { value: 0 }, lit: { value: 0.16 } };
-    const m = new THREE.MeshToonMaterial({ gradientMap: ramp }); m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
+    const m = new THREE.MeshToonMaterial({ gradientMap: ramp }); m.onBeforeCompile = s => { Object.assign(s.uniforms, GU, U);
       s.vertexShader = 'attribute float pal;varying float vPal;varying vec3 vBP;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPal=pal;vBP=position;');
-      s.fragmentShader = 'uniform vec3 pals[8];uniform float heat,white,tb,lit;uniform vec3 flash;varying float vPal;varying vec3 vBP;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nint pi=int(vPal+.5);diffuseColor.rgb=pals[pi];float hot=pi==4||pi==7?1.:0.;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance+=diffuseColor.rgb*lit;totalEmissiveRadiance+=pals[pi]*hot*heat*(pi==7?1.35:.85+.25*sin(tb*3.+vBP.y*5.));float rim=1.-max(0.,dot(normalize(normal),normalize(vViewPosition)));totalEmissiveRadiance+=flash*(smoothstep(.62,.70,rim)*.34*heat+white*1.6);`); };
+      s.fragmentShader = RIM_U + 'uniform vec3 pals[8];uniform float heat,white,tb,lit;uniform vec3 flash;varying float vPal;varying vec3 vBP;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nint pi=int(vPal+.5);diffuseColor.rgb=pals[pi];float hot=pi==4||pi==7?1.:0.;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance+=diffuseColor.rgb*lit;totalEmissiveRadiance+=pals[pi]*hot*heat*(pi==7?1.35:.85+.25*sin(tb*3.+vBP.y*5.));float rim=1.-max(0.,dot(normalize(normal),normalize(vViewPosition)));totalEmissiveRadiance+=flash*(smoothstep(.62,.70,rim)*.34*heat+white*1.6);`).replace('#include <opaque_fragment>', rim() + '\n#include <opaque_fragment>'); };
     m.customProgramCacheKey = () => 'beast'; const ink = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide }); ink.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>').replace('#include <begin_vertex>', 'vec3 transformed=position+normalize(normal)*.0085;'); }; ink.customProgramCacheKey = () => 'beastink';
     for (const mat of [m, ink]) { const s = new THREE.SkinnedMesh(src.geometry, mat); s.frustumCulled = false; s.castShadow = mat === m; body.add(s); s.bind(skeleton, new THREE.Matrix4()); } this.mats = [m, ink];
     this.ctx = { flow: 0, unit }; this.ticks = []; this.soft = []; this.time = 0; for (const o of this.extras()) { const [g, tick] = strands({ fine: 1.8, ...o, ...(look.duo && o.count > 1 && { duo: [look.glow[1], mix(look.glow[1], '#ffffff', 0.55)] }) }, this.ctx), b = this.bones[o.bone]; g.position.set(...o.at).sub(b.rest); if (o.turn) g.rotation.set(...o.turn); b.add(g); g.traverse(q => { if (q.isMesh) q.castShadow = !q.material.transparent; }); this.ticks.push(tick); for (const q of g.children) { const k = q.material; if (k.isMeshToonMaterial) { k.emissive.set(o.c[0]); this.soft.push(k); } else if (k.transparent) k.blending = THREE.NormalBlending; this.mats.push(k); } (this.hair ||= []).push(g); }
