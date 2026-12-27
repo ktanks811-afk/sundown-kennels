@@ -101,8 +101,9 @@ export async function loadWorld(onProgress = () => {}) {
         g-=fract(g*.5)*2.*k;p=at.xy+g*s;w=vec3(p.x,land(p)+bump(p),p.y);gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
     fragmentShader: common + LIGHT + GLEAM + `uniform sampler2D rMap,fMap,soilT;uniform vec4 hot[3];uniform vec2 hotK[3];uniform vec3 hotC[3];varying vec3 w;void main(){vec2 uv=w.xz/S+.5;vec3 c=texture2D(gMap,uv).rgb,gr=c;vec4 q=texture2D(nMap,uv);vec3 n;n.xz=q.rg*2.-1.;n.y=sqrt(max(.02,1.-dot(n.xz,n.xz)));
       float d=distance(w,cameraPosition),near=1.-smoothstep(60.,420.,d),close=1.-smoothstep(12.,90.,d),flat_=smoothstep(.72,.86,n.y);
-      float a=ns(w.xz*.11)+.5*ns(w.xz*.31),b=ns(w.xz*1.7+a*3.);c*=1.+near*flat_*(.16*smoothstep(.72,.78,a)-.13*smoothstep(.52,.46,a));c*=1.+close*flat_*(.13*step(.70,b)-.10*step(b,.26));
-      float cliff=1.-smoothstep(.62,.80,n.y),st=ns(vec2(w.y*.34+2.*ns(w.xz*.06),dot(w.xz,vec2(.013))))+.35*ns(vec2(w.y*1.3,dot(w.xz,vec2(.21,.17))));c*=1.+(1.-smoothstep(400.,2200.,d))*cliff*(.20*smoothstep(.66,.72,st)-.24*smoothstep(.42,.36,st));
+      // every noise only where it can be seen: this runs for half of all dots on the screen
+      if(near*flat_>0.){float a=ns(w.xz*.11)+.5*ns(w.xz*.31);c*=1.+near*flat_*(.16*smoothstep(.72,.78,a)-.13*smoothstep(.52,.46,a));if(close>0.){float b=ns(w.xz*1.7+a*3.);c*=1.+close*flat_*(.13*step(.70,b)-.10*step(b,.26));}}
+      float cliff=(1.-smoothstep(.62,.80,n.y))*(1.-smoothstep(400.,2200.,d));if(cliff>0.){float st=ns(vec2(w.y*.34+2.*ns(w.xz*.06),dot(w.xz,vec2(.013))))+.35*ns(vec2(w.y*1.3,dot(w.xz,vec2(.21,.17))));c*=1.+cliff*(.20*smoothstep(.66,.72,st)-.24*smoothstep(.42,.36,st));}
       vec2 gn=vec2(0.);if(d<240.){${SOIL}}
       // broken ground: torn-up earth with a ragged edge and cracks, and embers in the cracks while it is fresh
       float ember=0.;vec3 emberC=vec3(0.);if(q.b>.03){float e1=ns(w.xz*.09),e2=ns(w.xz*.42),bk=q.b+(e1-.5)*.34+(e2-.5)*.16,torn=smoothstep(.20,.34,bk),burnt=smoothstep(.48,.66,bk),deep=smoothstep(.80,.99,q.b+(e1-.5)*.12);
@@ -127,7 +128,7 @@ export async function loadWorld(onProgress = () => {}) {
       gl_FragColor=vec4(fogged(c,d,w),1.-.8*min(1.,ember));
       #include <colorspace_fragment>
       }` });
-  const land = new THREE.Mesh(patch, landMat); land.frustumCulled = false; group.add(land);
+  const land = new THREE.Mesh(patch, landMat); land.frustumCulled = false; land.renderOrder = 2; group.add(land);      // after what stands on it, and the sky after that: what is hidden is not painted
   // lowest and highest ground in every square, so hidden squares can be skipped
   const bounds = []; for (let l = 0; l < LEVELS; l++) { const n = 128 >> l, a = new Float32Array(n * n * 2); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let lo = 1e9, up = -1e9; if (!l) { const k = N / n; for (let b = -1; b <= k; b++) for (let c = -1; c <= k; c++) { const h = texel(i * k + c, j * k + b); lo = Math.min(lo, h); up = Math.max(up, h); } } else for (const o of [0, 1, n * 2, n * 2 + 1]) { const q = ((j * 2) * n * 2 + i * 2 + o) * 2; lo = Math.min(lo, bounds[l - 1][q]); up = Math.max(up, bounds[l - 1][q + 1]); } a[(j * n + i) * 2] = lo; a[(j * n + i) * 2 + 1] = up; } bounds.push(a); }
   const frustum = new THREE.Frustum(), box = new THREE.Box3(), pm = new THREE.Matrix4(); let count = 0, cx = 0, cz = 0, ey = 0;
@@ -142,7 +143,7 @@ export async function loadWorld(onProgress = () => {}) {
   };
 
   // the land in the mirror is a drawing of its own, with its own squares
-  const patch2 = new THREE.InstancedBufferGeometry(), pa2 = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 4), 4); pa2.setUsage(THREE.DynamicDrawUsage); patch2.setAttribute('position', patch.attributes.position); patch2.setIndex(patch.index); patch2.setAttribute('at', pa2); const land2 = new THREE.Mesh(patch2, landMat); land2.frustumCulled = false; land2.visible = false; group.add(land2);
+  const patch2 = new THREE.InstancedBufferGeometry(), pa2 = new THREE.InstancedBufferAttribute(new Float32Array(MAXP * 4), 4); pa2.setUsage(THREE.DynamicDrawUsage); patch2.setAttribute('position', patch.attributes.position); patch2.setIndex(patch.index); patch2.setAttribute('at', pa2); const land2 = new THREE.Mesh(patch2, landMat); land2.frustumCulled = false; land2.visible = false; land2.renderOrder = 2; group.add(land2);
   const mirrored = (camera, on) => { land.visible = !on; land2.visible = on; const V_ = result.vapor; if (V_) { if (on) { V_.userData.was = V_.visible; V_.visible = false; } else V_.visible = V_.userData.was; } sky.position.set(0, 0, 0); if (!on) return; const c = count; frustum.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); count = 0; half = true; put_ = pa2.array; pick(0, 0, LEVELS - 1); patch2.instanceCount = count; pa2.clearUpdateRanges(); pa2.addUpdateRange(0, count * 4); pa2.needsUpdate = true; count = c; half = false; put_ = pa.array; };
 
   // ---------- sea, rivers and lakes share one sheet at height 0
@@ -199,7 +200,7 @@ export async function loadWorld(onProgress = () => {}) {
       if(omen.w>.02){vec2 q2=d.xz/(d.y+.22);float r2=length(q2),a2=atan(q2.y,q2.x)+2.6*log(r2+.12)+time*.55,n4=ns(vec2(cos(a2),sin(a2))*2.2+r2*1.3),arm=smoothstep(.38,.62,.5+.32*sin(a2*3.)+(n4-.5)*.9),up=smoothstep(.0,.22,d.y)*omen.w;c*=1.-.72*up*arm;c+=omen.rgb*up*((1.-arm)*.20*smoothstep(3.2,.3,r2)+.75*smoothstep(.34+.1*n4,.05,r2)*omen.w);}
       gl_FragColor=vec4(c,1.-.55*smoothstep(disc-.0004,disc+.0006,s)*smoothstep(.0,.03,d.y)*(1.-cl)-omen.w*.3*smoothstep(.0,.22,d.y)*smoothstep(.34,.05,length(d.xz/(d.y+.22))));
       #include <colorspace_fragment>
-      }` })); sky.frustumCulled = false; sky.renderOrder = -10; group.add(sky);
+      }` })); sky.frustumCulled = false; sky.renderOrder = 3; group.add(sky);
 
   // ---------- puffy clouds you can fly through
   const R = rng(77), ck = new Kit(); for (const [x, y, z, r] of [[0, 0, 0, 1], [1.05, -0.18, 0.1, 0.74], [-1.0, -0.2, -0.1, 0.70], [0.35, 0.25, 0.55, 0.62], [1.75, -0.38, 0, 0.42]]) ck.ball(r, '#fff', x, y, z, { detail: 2, s: [1, 0.72, 1] });
