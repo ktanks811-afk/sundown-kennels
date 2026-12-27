@@ -7,7 +7,7 @@
 /* ---------- the home screen is a page of a manga: every way to play is a panel */
 @container (orientation:landscape){
 /* title, level, coins, Codex and bounties share one strip along the top, so nothing lies over the ninja's face; the panels start under it */
-#home0{left:18px;right:10px;top:max(var(--t,0px),6px);display:flex;align-items:flex-start;gap:12px}#home0 h1{flex:none;margin-right:4px}#home0 h1 img{width:clamp(170px,33cqw,420px)}
+#home0{left:18px;right:10px;top:max(var(--t,0px),6px);display:flex;align-items:flex-start;gap:12px}#home0 h1{flex:none;margin:-2px 4px 0 -4px}#home0 h1 img{width:clamp(150px,min(21.500cqw,46cqh),360px)}
 #home0 #mypower{flex:0 1 210px;min-width:0;width:auto;margin:2px 0 0}#mypower span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}body:not(.nopower) #home0 .coins{position:static;flex:none;margin:0;height:40px;font-size:18px}#home0 .coins i{width:16px;height:16px}#home0 .line{flex:none;flex-wrap:nowrap;max-width:none;gap:6px;margin:0}
 #game :is(#hrace,#gift,#install){position:fixed;left:16px;bottom:124px;margin:0}#game #hrace:not([hidden])~#install,#game #install:not([hidden])~#hrace{bottom:172px}#home0 .line button:not(#hstory,#online,#hwaves,#orgo,#hfriends){min-height:40px}
 #game :is(#enter,#hstory,#online,#hwaves,#orgo,#make,#drills,#toshop,#fight,#hfriends){--edge:var(--paper);--d:calc(var(--h)*.2*var(--u));--at:calc(var(--x)*1cqw - (var(--y) + var(--h))*.2*var(--u));position:fixed;z-index:0;isolation:isolate;box-sizing:border-box;left:var(--at);top:calc(var(--strip) + var(--y)*var(--u));width:calc(var(--w)*1cqw + var(--d));height:calc(var(--h)*var(--u));min-width:0;min-height:0!important;margin:0;padding:0 0 9px 16px;border:0;border-radius:0;transform:none;overflow:hidden;display:flex;align-items:flex-end;text-align:left;pointer-events:auto;background:var(--edge);color:#fff;font:400 clamp(17px,min(7.200cqh,3.100cqw),40px)/.95 Bangers,Impact,sans-serif;letter-spacing:.03em;-webkit-text-stroke:6px #0d0b14;paint-order:stroke fill;clip-path:polygon(var(--d) 0,100% 0,calc(100% - var(--d)) 100%,0 100%);box-shadow:none;animation:panelin .42s calc(var(--n)*.05s) var(--cut) backwards}
@@ -36,7 +36,7 @@
 #game #side .mute{position:fixed;left:16px;bottom:72px;width:48px;min-width:0;height:44px;padding:0;margin:0;font-size:0;border:2px solid var(--paper);background:#0d0b14}#side .mute::before{margin:auto}
 #game #side #music{position:fixed;left:72px;bottom:72px;width:150px;height:44px;margin:0;border:2px solid var(--paper);background:#0d0b14}
 }
-@container (orientation:landscape) and (max-width:760px){#home0{gap:8px}#home0 h1{margin:0}#home0 h1 img{width:158px}#home0 #mypower,body:not(.nopower) #home0 .coins{font-size:16px}#home0 .coins{gap:4px}}
+@container (orientation:landscape) and (max-width:760px){#home0{gap:8px}#home0 h1{margin:0}#home0 h1 img{width:146px}#home0 #mypower,body:not(.nopower) #home0 .coins{font-size:16px}#home0 .coins{gap:4px}}
 @keyframes panelin{from{translate:60cqw 0;opacity:0}}
 #pick{padding:0 8px;gap:7px;font-size:clamp(15px,4.300cqh,18px)}#pick i{width:16px;height:16px}#power{padding:0 11px}#pick,#power{border:2px solid var(--paper)!important}#power{background:linear-gradient(#ff5262,#c3102a)!important}
 

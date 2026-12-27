@@ -1,0 +1,11 @@
+// TOUCH=1 node tests/run.cjs tests/village.cjs 844 390   the lobby: Emberleaf Village behind the ninja, the canyon in a practice fight, neither in the open world, and nothing over the ninja's face
+module.exports = async ({ p, run, shot }) => {
+  let bad = 0; const ok = (n, v, m = '') => { if (!v) bad++; console.log(v ? 'ok  ' : 'FAIL', n, m); }, ev = (f, a) => p.evaluate(f, a), gl = []; p.on('console', m => /GL_|WebGL|Shader/i.test(m.text()) && !/Performance/.test(m.text()) && gl.push(m.text().slice(0, 200)));
+  const seen = () => ev(() => { const L = __g.G.stage.lobby.group, all = []; __g.G.stage.scene.traverseVisible(o => all.push(o)); return { village: all.includes(L), canyon: all.includes(__g.G.stage.rocks[0].o) }; });
+  ok('the pictures of the village load', await ev(() => __g.G.stage.lobby.ready)); await run(70); let s = await seen(); ok('home: the village, not the canyon', s.village && !s.canyon, JSON.stringify(s)); await shot('village-home');
+  const f = await ev(() => { const { camera: c, hero, view } = __g.G, v = hero.object.position.clone(); hero.bone('Head', v); c.updateMatrixWorld(); v.project(c); const x = (v.x * .5 + .5) * innerWidth, y = (.5 - v.y * .5) * innerHeight, r = document.querySelector('#home0 h1 img').getBoundingClientRect(); return { x: Math.round(x), y: Math.round(y), title: [r.left, r.top, r.right, r.bottom].map(Math.round), over: x > r.left && x < r.right && y > r.top && y < r.bottom, wide: document.querySelector('#home0 h1 img').naturalWidth }; }); ok('the title is there and not over the face', !f.over && f.wide > 0, JSON.stringify(f));
+  await ev(() => document.getElementById('fight').click()); await p.waitForTimeout(300); await ev(() => document.getElementById('begin').click()); await run(120); await shot('village-fight'); s = await seen(); ok('practice fight: the canyon, not the village', s.canyon && !s.village, JSON.stringify(s));
+  await ev(() => { __g.G.duel.leave?.(); __g.setMode(__g.explore); }); await run(5); s = await seen(); ok('open world: neither', !s.canyon && !s.village, JSON.stringify(s));
+  await ev(() => __g.setMode(__g.dojo)); await run(30); s = await seen(); ok('home again: the village', s.village && !s.canyon, JSON.stringify(s)); ok('no errors from the graphics', !gl.length, gl[0]);
+  console.log(bad ? `${bad} failed` : 'all ok');
+};
