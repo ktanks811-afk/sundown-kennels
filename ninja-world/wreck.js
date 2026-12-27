@@ -51,7 +51,7 @@ const SPLIT = { rock: ['rock', [1.9, 1.35, 1.7]], wall: ['wall', [1.85, 1.75, 0.
 const SPOTS = [[6.7, -3.3], [-5.9, -4.6], [7.4, 1.3]];
 
 export function makeWreck({ scene, fx, sound }) {
-  const pieces = new Chips(scene, 520), blades = new Cleave(scene, { n: 4 }), craters = new Craters(scene, 9), crack = new Shatter(scene, 7), mat = propMaterial(), made = {}, props = []; let look = LOOKS.canyon; const line = V(), v = V();
+  const pieces = new Chips(scene, 520), blades = new Cleave(scene, { n: 4 }), craters = new Craters(scene, 9), crack = new Shatter(scene, 7, {}), mat = propMaterial(), made = {}, props = []; let look = LOOKS.canyon; const line = V(), v = V();
   const clear = () => { for (const p of props) scene.remove(p.o); props.length = 0; craters.clear(); crack.clear(); blades.clear(); };
   const model = (name, kind) => made[name + kind] ||= (() => { const k = new Kit(), [r, h] = MAKE[kind](k, LOOKS[name]); return { g: k.geometry(), r, h }; })();
   const tones = p => p.kind === 'tree' ? [look.wood, look.leaf, look.leaf] : p.kind === 'pine' ? [look.wood, look.leaf, '#5f8f86'] : p.kind === 'wall' ? [look.wood, look.wood, '#3a2630'] : p.kind === 'dummy' ? [look.rock, look.leaf, look.wood] : p.kind === 'shard' ? ['#b79bff', '#7c5fe6'] : [look.rock, '#fff4e0', look.rock];
@@ -64,11 +64,11 @@ export function makeWreck({ scene, fx, sound }) {
       fx.dust(p.at.clone().setY(0.1), 1.8); fx.ring(p.at.clone().setY(0.06), '#fff3d0', { size: 2.2, life: 0.35 }); if (loud) sound?.play('crash');
     },
     mind(f) {
-      if (api.air) return null;
+      if (api.air) return null; const ov = f.rubble ||= V(); crack.push(f.pos, v.copy(f.pos).sub(ov).multiplyScalar(60)); ov.copy(f.pos);
       const at = f.pos; let hit = null; for (const p of [...props]) { v.copy(at).sub(p.at).setY(0); const d = v.length(), m = p.r + 0.42; if (d >= m) continue;
         if (f.down && !(f.n.current === 'GetUp')) { if (d < m - 0.1) { v.negate().normalize(); api.break(p, v.clone()); hit = p; } } else if (!f.away) at.copy(p.at).addScaledVector(d > 1e-3 ? v.divideScalar(d) : v.set(1, 0, 0), m).setY(0); } return hit;
     },
-    blast(at, r) { let n = 0; if (api.air) return n; for (const p of [...props]) if (Math.hypot(p.at.x - at.x, p.at.z - at.z) < r + p.r) { v.copy(p.at).sub(at).setY(0).normalize(); api.break(p, v.clone(), !n++); } return n; },
+    blast(at, r) { let n = 0; if (api.air) return n; crack.blast(at, r * 1.4, 8); for (const p of [...props]) if (Math.hypot(p.at.x - at.x, p.at.z - at.z) < r + p.r) { v.copy(p.at).sub(at).setY(0).normalize(); api.break(p, v.clone(), !n++); } return n; },
     // a blade goes clean through: the upper part slides off
     slice(p, dir) {
       const i = props.indexOf(p); if (i < 0) return; props.splice(i, 1); scene.remove(p.o); p.o.updateMatrix(); const wood = SPLIT[p.kind][2], tree = /tree|pine/.test(p.kind);

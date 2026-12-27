@@ -8,7 +8,7 @@ import { houses, tiled } from './houses.js';
 import { leafy, stone, bark } from './flora.js';
 import { Nearby } from './nearby.js';
 import { shade } from './shade.js';
-import { HEAT } from './heat.js';
+import { HEAT } from './blackbody.js';
 const K = f => { const k = new Kit(); f(k); return k.geometry(); }, TAU = Math.PI * 2;
 const RED = '#c8362f', DARK = '#3a2630', WOOD = '#7a4f38', CREAM = '#f3e3c2', GOLD = '#ffcf4a', STONE = '#a9a7a2';
 

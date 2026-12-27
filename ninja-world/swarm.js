@@ -7,7 +7,7 @@
 //   makeDrift(world, scene, small)       what hangs in the air of each region: pollen, petals, embers, snow, fireflies at night. drift.step(dt, camera, on)
 import * as THREE from 'three';
 import { gfx } from './gfx.js';
-import { HEAT } from './heat.js';
+import { HEAT } from './blackbody.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), R = Math.random, C = new THREE.Color();
 
 export class Ring {

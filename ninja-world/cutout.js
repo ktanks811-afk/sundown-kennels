@@ -5,6 +5,7 @@
 // How much of a dot a leaf covers is handed to the graphics chip (alpha to coverage), which has four samples for every dot anyway: edges are as smooth as those of the shapes, and nothing is drawn twice.
 // The alpha of the picture says what gives light (lens.js), so what is cut out here must leave it alone: that is what the blending below does.
 import * as THREE from 'three';
+import { caught } from './plume.js';
 const SOLID = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, alphaToCoverage: true, transparent: false };
 export const cutout = m => Object.assign(m, SOLID);
 const seeded = a => () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -38,5 +39,5 @@ export function smoke({ color = '#ffffff', opacity = 1, fog = true, lit = false 
     // painted light: two flat tones with a soft step between them. As it fades it is eaten away from its thin edges, instead of only growing pale
     s.fragmentShader = 'varying float vNear;\n' + s.fragmentShader.replace('#include <alphamap_fragment>', `{ vec2 q = texture2D(alphaMap, vAlphaMapUv).rg; float gone = (1. - clamp(opacity * 1.6, 0., 1.)) * .55; diffuseColor.a = min(1., opacity * 1.12) * vNear * smoothstep(gone, gone + .30, q.g); diffuseColor.rgb *= .80 + .12 * smoothstep(.42, .56, q.r) + .14 * smoothstep(.70, .82, q.r); }`);
   };
-  m.customProgramCacheKey = () => 'puff'; return m;
+  m.customProgramCacheKey = () => 'puff'; m.onBeforeRender = caught; return m;      // with the lens on, plume.js draws it instead, as a body one can look into
 }
